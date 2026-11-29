@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildFinanceMonthPage,
   buildFinanceOverview,
   computeBudgetStatuses,
   deriveLedgerState,
@@ -301,5 +302,73 @@ describe("repository derivation with workbook history", () => {
       financeNetWorth(deriveLedgerState(ledger, seededTransactions))
     );
     expect(totalTransactionAmounts([repay]).expense).toBe(0);
+  });
+});
+
+describe("finance month pages", () => {
+  it("carries prior-month closing cash into the new month's opening", () => {
+    const page = buildFinanceMonthPage({
+      month: "2026-10",
+      accounts: [account("cash", 100_000)],
+      debts: [],
+      goals: [],
+      transactions: [
+        transaction({ id: "sep-income", type: "income", amount: 40_000, occurredOn: "2026-09-20" }),
+        transaction({ id: "oct-expense", type: "expense", amount: 15_000, occurredOn: "2026-10-05" }),
+        transaction({ id: "nov-expense", type: "expense", amount: 9_000, occurredOn: "2026-11-05" }),
+      ],
+    });
+    expect(page.openingCash).toBe(140_000);
+    expect(page.closingCash).toBe(125_000);
+    expect(page.transactions.map((item) => item.id)).toEqual(["oct-expense"]);
+  });
+
+  it("carries loans still unpaid into the new month's opening", () => {
+    const page = buildFinanceMonthPage({
+      month: "2026-10",
+      accounts: [account("cash", 0)],
+      debts: [debt("loan", 0)],
+      goals: [],
+      transactions: [
+        transaction({ id: "borrow", type: "loan_received", amount: 300_000, occurredOn: "2026-09-02", debtId: "loan" }),
+        transaction({ id: "repay-before", type: "loan_repayment", amount: 80_000, occurredOn: "2026-09-20", debtId: "loan" }),
+        transaction({ id: "repay-in-month", type: "loan_repayment", amount: 50_000, occurredOn: "2026-10-10", debtId: "loan" }),
+      ],
+    });
+    expect(page.openingDebt).toBe(220_000);
+    expect(page.closingDebt).toBe(170_000);
+    expect(page.openingDebts[0]!.value).toBe(220_000);
+  });
+
+  it("keeps balances unchanged when the month has no records", () => {
+    const page = buildFinanceMonthPage({
+      month: "2026-12",
+      accounts: [account("cash", 100_000)],
+      debts: [],
+      goals: [],
+      transactions: [
+        transaction({ id: "oct-expense", type: "expense", amount: 10_000, occurredOn: "2026-10-01" }),
+      ],
+    });
+    expect(page.openingCash).toBe(90_000);
+    expect(page.closingCash).toBe(90_000);
+    expect(page.transactions).toHaveLength(0);
+  });
+
+  it("leaves undated and later-dated rows out of the month page", () => {
+    const page = buildFinanceMonthPage({
+      month: "2026-10",
+      accounts: [account("cash", 100_000)],
+      debts: [],
+      goals: [],
+      transactions: [
+        transaction({ id: "undated", type: "expense", amount: 5_000, occurredOn: null }),
+        transaction({ id: "future", type: "income", amount: 7_000, occurredOn: "2026-11-01" }),
+      ],
+    });
+    expect(page.undatedCount).toBe(1);
+    expect(page.transactions).toHaveLength(0);
+    expect(page.openingCash).toBe(100_000);
+    expect(page.closingCash).toBe(100_000);
   });
 });

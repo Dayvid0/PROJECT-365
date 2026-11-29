@@ -5,6 +5,7 @@ import {
   FinanceCharts,
   FinanceInsights,
   FinanceKpis,
+  FinanceMonthOpening,
   FinanceStatus,
   FinanceTransactionTable,
 } from "@/components/finance/finance-panels";
@@ -18,8 +19,8 @@ import styles from "@/components/finance/finance.module.css";
 
 export default function FinanceOverviewPage() {
   const userId = useWorkspaceUserId();
-  const { period } = useFinancePeriod();
-  const { data, isLoading, isError } = useFinance(userId, period);
+  const { period, month } = useFinancePeriod();
+  const { data, isLoading, isError } = useFinance(userId, period, month);
 
   const currency = data?.accounts[0]?.currency ?? FINANCE_DEFAULT_CURRENCY;
   const hasData = Boolean(data);
@@ -34,6 +35,7 @@ export default function FinanceOverviewPage() {
               accounts={data.accounts}
               categories={data.categories}
             />
+            <FinanceMonthOpening page={data.monthPage} currency={currency} />
             <FinanceKpis metrics={data.overview.metrics} currency={currency} />
             {data.overview.undatedCount > 0 ? (
               <div className={styles.warning}>
@@ -115,13 +117,15 @@ export default function FinanceOverviewPage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
-              <h2 className={styles.panelTitle}>Recent activity</h2>
-              <p className={styles.panelDescription}>Newest first, including undated records.</p>
+              <h2 className={styles.panelTitle}>{data.monthPage.label} records</h2>
+              <p className={styles.panelDescription}>
+                Only this month. Use the month selector above to open another page; older months stay intact.
+              </p>
             </div>
           </div>
           <div className={styles.panelBody}>
             <FinanceTransactionTable
-              transactions={data.overview.recentTransactions}
+              transactions={data.monthPage.transactions}
               categories={data.categories}
               accounts={data.accounts}
               currency={currency}

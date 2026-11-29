@@ -2,15 +2,23 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { currentFinanceMonth } from "@/domain/finance/calculations";
 import type { FinanceBootstrap, FinanceImportPreview, FinancePeriod } from "@/domain/finance/types";
 import type { FinanceImportCommitInput } from "@/domain/finance/validation";
 import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
 import { workspaceKeys } from "@/lib/query/query-keys";
 
-export function useFinance(userId: string, period: FinancePeriod = "monthly") {
+export function useFinance(
+  userId: string,
+  period: FinancePeriod = "monthly",
+  month: string = currentFinanceMonth()
+) {
   return useQuery({
-    queryKey: workspaceKeys.finance(userId, period),
-    queryFn: () => apiFetch<FinanceBootstrap>(`/api/workspace/finance/bootstrap?period=${period}`),
+    queryKey: workspaceKeys.finance(userId, period, month),
+    queryFn: () =>
+      apiFetch<FinanceBootstrap>(
+        `/api/workspace/finance/bootstrap?period=${period}&month=${encodeURIComponent(month)}`
+      ),
     staleTime: 30_000,
   });
 }

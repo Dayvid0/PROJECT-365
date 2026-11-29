@@ -34,7 +34,21 @@ Because the result is a running balance, a loan entered with a backdated day can
 - **Borrowed** — `loan_received` total, shown separately so borrowing cannot be mistaken for income.
 - **Principal paid** — `loan_repayment` total, shown separately so debt reduction cannot be mistaken for spending.
 
-Changing the period selector recomputes all metrics and charts server-side; the client cache is partitioned by period.
+Changing the period selector recomputes all metrics and charts server-side; the client cache is partitioned by period and selected month.
+
+## Monthly fresh pages
+
+`buildFinanceMonthPage()` creates a fresh page for one `YYYY-MM` month without writing to the database:
+
+- **Opening cash** = sum of account balances after replaying every dated record with `occurredOn` before the first of the month.
+- **Loans still unpaid** = sum of debt outstanding balances after that same replay. Principal already repaid before the month is not carried forward.
+- **Month-end cash / loans** = the same replay with the selected month's dated records added.
+- **Records on the page** = dated records inside the month, newest first. Undated and later-dated records are excluded; the count of undated records is reported separately.
+- No balance is reset, archived, or invented. "Fresh page" means a clean view of one month, not a new ledger.
+
+The selected month also anchors `financeMonthNow()` (mid-month) for overview and report period ranges, so 1W/1M/3M/1Y follow the month being viewed. Query: `GET /api/workspace/finance/bootstrap?period=monthly&month=2026-12`.
+
+December 2026 QA example: opening cash 743,566 UGX (546,066 cash + 197,500 savings) and loans still unpaid 280,000 UGX, derived entirely from records dated before 1 December. With zero December records, closing values equal opening values. The 3,800 UGX undated workbook row appears in lifetime balances but not in this page.
 
 ## Budgets
 

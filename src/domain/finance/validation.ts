@@ -28,6 +28,14 @@ export const financePeriodSchema = z.object({
   period: z.enum(FINANCE_PERIODS).default("monthly"),
 });
 
+const financeMonth = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be YYYY-MM.");
+
+export const financeBootstrapQuerySchema = financePeriodSchema.extend({
+  month: financeMonth.optional(),
+});
+
 export const createFinanceAccountSchema = z.object({
   name: shortText,
   type: z.enum(FINANCE_ACCOUNT_TYPES),

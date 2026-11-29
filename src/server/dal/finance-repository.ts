@@ -1,9 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { ulid } from "ulidx";
 import {
+  buildFinanceMonthPage,
   buildFinanceOverview,
   buildFinanceReports,
+  currentFinanceMonth,
   deriveLedgerState,
+  financeMonthNow,
 } from "@/domain/finance/calculations";
 import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
 import type { FinanceBackupInput } from "@/domain/finance/backup";
@@ -311,7 +314,11 @@ export interface FinanceCreateResult {
 }
 
 export const financeRepository = {
-  async getBootstrap(userId: string, period: FinancePeriod = "monthly"): Promise<FinanceBootstrap> {
+  async getBootstrap(
+    userId: string,
+    period: FinancePeriod = "monthly",
+    month?: string
+  ): Promise<FinanceBootstrap> {
     await ensureWorkbookSeed(userId);
     const [accountRows, categoryRows, transactionRows, budgetRows, goalRows, debtRows, recurringRows, batchRows] =
       await Promise.all([
@@ -331,12 +338,17 @@ export const financeRepository = {
     const goals = goalRows.map(toGoal);
     const debts = debtRows.map(toDebt);
     const recurring = recurringRows.map(toRecurring);
+    const selectedMonth = month ?? currentFinanceMonth();
+    const now = financeMonthNow(selectedMonth);
     const common = { period, accounts, categories, transactions, budgets, goals, debts, recurring };
     return {
       ...common,
       importBatches: batchRows.map(toBatch),
-      overview: buildFinanceOverview(common),
-      reports: buildFinanceReports(common),
+      overview: buildFinanceOverview({ ...common, now }),
+      reports: buildFinanceReports({ ...common, now }),
+      monthPage: buildFinanceMonthPage({
+        accounts, debts, goals, transactions, month: selectedMonth,
+      }),
     };
   },
 

@@ -6,7 +6,7 @@ import { FINANCE_TRANSACTION_LABELS } from "@/domain/finance/constants";
 import { formatFinanceMoney } from "@/domain/finance/format";
 import { FINANCE_TRANSACTION_TYPES, type FinanceImportPreview, type FinanceTransactionType } from "@/domain/finance/types";
 import { FinanceCategoryManager, FinanceQuickEntry, TransactionForm } from "@/components/finance/finance-forms";
-import { FinanceStatus, FinanceTransactionTable } from "@/components/finance/finance-panels";
+import { FinanceMonthOpening, FinanceStatus, FinanceTransactionTable } from "@/components/finance/finance-panels";
 import { useFinancePeriod } from "@/components/finance/finance-period-context";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useFinance, useFinanceDelete, useFinanceImport } from "@/lib/hooks/use-finance";
@@ -14,14 +14,15 @@ import styles from "@/components/finance/finance.module.css";
 
 export default function FinanceTransactionsPage() {
   const userId = useWorkspaceUserId();
-  const { period } = useFinancePeriod();
-  const { data, isLoading, isError } = useFinance(userId, period);
+  const { period, month } = useFinancePeriod();
+  const { data, isLoading, isError } = useFinance(userId, period, month);
   const remove = useFinanceDelete();
   const importer = useFinanceImport();
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<FinanceImportPreview | null>(null);
   const [filter, setFilter] = useState<FinanceTransactionType | "all">("all");
   const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<"month" | "all">("month");
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -29,7 +30,10 @@ export default function FinanceTransactionsPage() {
     if (result) setPreview(result);
   }
 
-  const transactions = (data?.transactions ?? [])
+  const visibleSource = scope === "month"
+    ? (data?.monthPage.transactions ?? [])
+    : (data?.transactions ?? []);
+  const transactions = visibleSource
     .filter((transaction) => filter === "all" || transaction.type === filter)
     .filter((transaction) => transaction.description.toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => (b.occurredOn ?? "9999").localeCompare(a.occurredOn ?? "9999"));
@@ -52,6 +56,10 @@ export default function FinanceTransactionsPage() {
               categories={data.categories}
               showMoreLink={false}
             />
+            <FinanceMonthOpening
+              page={data.monthPage}
+              currency={data.accounts[0]?.currency ?? "UGX"}
+            />
             <FinanceCategoryManager
               userId={userId}
               categories={data.categories}
@@ -62,10 +70,25 @@ export default function FinanceTransactionsPage() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <div>
-                  <h2 className={styles.panelTitle}>All transactions</h2>
-                  <p className={styles.panelDescription}>{data.transactions.length} private records. Delete removes a single row.</p>
+                  <h2 className={styles.panelTitle}>
+                    {scope === "month" ? `${data.monthPage.label} records` : "All transactions"}
+                  </h2>
+                  <p className={styles.panelDescription}>
+                    {visibleSource.length} private records in this view. Delete removes a single row.
+                  </p>
                 </div>
                 <div className={styles.actions}>
+                  <label className={styles.field}>
+                    <span className={styles.label}>Records</span>
+                    <select
+                      className={styles.select}
+                      value={scope}
+                      onChange={(event) => setScope(event.target.value as typeof scope)}
+                    >
+                      <option value="month">{data.monthPage.label} only</option>
+                      <option value="all">All history</option>
+                    </select>
+                  </label>
                   <label className={styles.field}>
                     <span className={styles.label}>Find</span>
                     <input className={styles.input} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search descriptions" />

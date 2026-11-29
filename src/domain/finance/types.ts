@@ -271,6 +271,31 @@ export interface FinanceReportData {
   insights: FinanceInsight[];
 }
 
+/** One account balance or one loan's outstanding principal on a month page. */
+export interface FinanceMonthBalance {
+  id: string;
+  name: string;
+  value: number;
+}
+
+/**
+ * A fresh month page. Opening values are derived from real records dated before
+ * the first of the month; nothing is invented or reset. Undated records belong
+ * to no month and are reported separately rather than being folded in.
+ */
+export interface FinanceMonthPage {
+  month: string;
+  label: string;
+  openingCash: number;
+  openingDebt: number;
+  closingCash: number;
+  closingDebt: number;
+  openingAccounts: FinanceMonthBalance[];
+  openingDebts: FinanceMonthBalance[];
+  transactions: FinanceTransaction[];
+  undatedCount: number;
+}
+
 export interface FinanceBootstrap {
   accounts: FinanceAccount[];
   categories: FinanceCategory[];
@@ -282,4 +307,5 @@ export interface FinanceBootstrap {
   importBatches: FinanceImportBatch[];
   overview: FinanceOverview;
   reports: FinanceReportData;
+  monthPage: FinanceMonthPage;
 }

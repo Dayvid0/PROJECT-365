@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   LayoutDashboard,
   PiggyBank,
@@ -12,6 +14,10 @@ import {
   TrendingUp,
   WalletCards,
 } from "lucide-react";
+import {
+  currentFinanceMonth,
+  shiftFinanceMonth,
+} from "@/domain/finance/calculations";
 import { FINANCE_PERIODS } from "@/domain/finance/types";
 import { cn } from "@/lib/utils";
 import { useFinancePeriod } from "./finance-period-context";
@@ -29,7 +35,7 @@ const SECTIONS = [
 
 export function FinanceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { period, setPeriod } = useFinancePeriod();
+  const { period, setPeriod, month, setMonth } = useFinancePeriod();
 
   return (
     <div className={styles.page}>
@@ -41,18 +47,54 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
             Your own records only. No connected accounts, no sharing, no scoring.
           </p>
         </div>
-        <div className={styles.periodGroup} role="group" aria-label="Finance reporting period">
-          {FINANCE_PERIODS.map((option) => (
+        <div className={styles.headerControls}>
+          <div className={styles.monthGroup} role="group" aria-label="Finance month page">
             <button
-              key={option}
               type="button"
-              className={cn(styles.periodButton, option === period && styles.periodButtonActive)}
-              aria-pressed={option === period}
-              onClick={() => setPeriod(option)}
+              className={styles.monthButton}
+              aria-label="Previous month"
+              onClick={() => setMonth(shiftFinanceMonth(month, -1))}
             >
-              {option === "weekly" ? "1W" : option === "monthly" ? "1M" : option === "quarterly" ? "3M" : "1Y"}
+              <ChevronLeft aria-hidden="true" />
             </button>
-          ))}
+            <input
+              className={styles.monthInput}
+              type="month"
+              value={month}
+              aria-label="Month page"
+              onChange={(event) => setMonth(event.target.value)}
+            />
+            <button
+              type="button"
+              className={styles.monthButton}
+              aria-label="Next month"
+              onClick={() => setMonth(shiftFinanceMonth(month, 1))}
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+            {month === currentFinanceMonth() ? null : (
+              <button
+                type="button"
+                className={styles.monthToday}
+                onClick={() => setMonth(currentFinanceMonth())}
+              >
+                This month
+              </button>
+            )}
+          </div>
+          <div className={styles.periodGroup} role="group" aria-label="Finance reporting period">
+            {FINANCE_PERIODS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={cn(styles.periodButton, option === period && styles.periodButtonActive)}
+                aria-pressed={option === period}
+                onClick={() => setPeriod(option)}
+              >
+                {option === "weekly" ? "1W" : option === "monthly" ? "1M" : option === "quarterly" ? "3M" : "1Y"}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 

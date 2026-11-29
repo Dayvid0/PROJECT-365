@@ -11,8 +11,8 @@ import styles from "@/components/finance/finance.module.css";
 
 export default function FinanceBudgetsPage() {
   const userId = useWorkspaceUserId();
-  const { period } = useFinancePeriod();
-  const { data, isLoading, isError } = useFinance(userId, period);
+  const { period, month } = useFinancePeriod();
+  const { data, isLoading, isError } = useFinance(userId, period, month);
   const remove = useFinanceDelete();
   const currency = data?.accounts[0]?.currency ?? "UGX";
 

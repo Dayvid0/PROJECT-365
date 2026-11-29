@@ -23,8 +23,8 @@ const axisStyle = { fontSize: 11, fill: "var(--muted-foreground)" };
 
 export default function FinanceReportsPage() {
   const userId = useWorkspaceUserId();
-  const { period } = useFinancePeriod();
-  const { data, isLoading, isError } = useFinance(userId, period);
+  const { period, month } = useFinancePeriod();
+  const { data, isLoading, isError } = useFinance(userId, period, month);
   const currency = data?.accounts[0]?.currency ?? "UGX";
 
   return (

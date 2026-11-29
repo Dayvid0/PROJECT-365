@@ -23,11 +23,69 @@ import type {
   FinanceCategory,
   FinanceInsight,
   FinanceMetric,
+  FinanceMonthPage,
   FinanceSeriesPoint,
   FinanceTransaction,
 } from "@/domain/finance/types";
 import { cn } from "@/lib/utils";
 import styles from "./finance.module.css";
+
+export function FinanceMonthOpening({
+  page,
+  currency,
+}: {
+  page: FinanceMonthPage;
+  currency: string;
+}) {
+  const money = (value: number) => formatFinanceMoney(value, currency);
+  const accounts = page.openingAccounts.map((item) => `${item.name}: ${money(item.value)}`).join(" · ");
+  const debts = page.openingDebts
+    .filter((item) => item.value > 0)
+    .map((item) => `${item.name}: ${money(item.value)}`)
+    .join(" · ");
+
+  return (
+    <section className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <div>
+          <h2 className={styles.panelTitle}>{page.label} opening</h2>
+          <p className={styles.panelDescription}>
+            Carried forward from records dated before this month. Nothing is reset or invented.
+          </p>
+        </div>
+      </div>
+      <div className={styles.panelBody}>
+        <div className={styles.openingGrid}>
+          <div className={styles.openingCard}>
+            <span className={styles.openingLabel}>Opening cash</span>
+            <span className={styles.openingValue}>{money(page.openingCash)}</span>
+          </div>
+          <div className={styles.openingCard}>
+            <span className={styles.openingLabel}>Loans still unpaid</span>
+            <span className={styles.openingValue}>{money(page.openingDebt)}</span>
+          </div>
+          <div className={styles.openingCard}>
+            <span className={styles.openingLabel}>Month-end cash</span>
+            <span className={styles.openingValue}>{money(page.closingCash)}</span>
+          </div>
+          <div className={styles.openingCard}>
+            <span className={styles.openingLabel}>Month-end loans</span>
+            <span className={styles.openingValue}>{money(page.closingDebt)}</span>
+          </div>
+        </div>
+        <p className={styles.openingDetail}>Accounts on the 1st: {accounts || "No accounts yet."}</p>
+        <p className={styles.openingDetail}>
+          Outstanding loans on the 1st: {debts || "None outstanding."}
+        </p>
+        {page.undatedCount > 0 ? (
+          <p className={styles.meta}>
+            {page.undatedCount} record(s) still need a date. They are not part of any month until dated.
+          </p>
+        ) : null}
+      </div>
+    </section>
+  );
+}
 
 export function FinanceStatus({
   isLoading,

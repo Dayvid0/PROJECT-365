@@ -38,12 +38,16 @@ Reminder-style rules with cadence and next expected date. Nothing is posted auto
 
 ## API contract
 
-- `GET /api/workspace/finance/bootstrap?period=weekly|monthly|quarterly|yearly` — all lists plus overview and reports. Seeds the workbook once if the workspace is empty.
+- `GET /api/workspace/finance/bootstrap?period=weekly|monthly|quarterly|yearly&month=YYYY-MM` — all lists plus overview, reports, and the derived `monthPage`. `month` is optional and defaults to the real current month. Seeds the workbook once if the workspace is empty.
 - `POST /api/workspace/finance/seed` — explicitly load the supplied workbook history.
 - `POST|PATCH|DELETE /api/workspace/finance/{resource}` — CRUD for `accounts`, `categories`, `transactions`, `budgets`, `goals`, `debts`, `recurring`.
 - `POST /api/workspace/finance/import/preview` — multipart file upload, returns rows and issues without writing.
 - `POST /api/workspace/finance/import/commit` — validates and writes previewed rows atomically.
 - `GET /api/workspace/finance/export` — private JSON download.
+
+## Monthly pages
+
+There is no month table, snapshot table, or stored opening-balance row. `monthPage` is derived on read from the same `finance_transactions`, `finance_accounts`, `finance_debts`, and `finance_goals` rows used by the lifetime ledger. The API accepts a validated `YYYY-MM` value; the client keeps it in Finance context and includes it in the React Query cache key so switching months fetches a distinct derived page. Editing history therefore changes later months' opening values instead of leaving stale snapshots behind.
 
 ## Backup and restore
 

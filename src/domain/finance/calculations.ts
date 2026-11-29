@@ -29,6 +29,7 @@ import type {
   FinanceDebt,
   FinanceInsight,
   FinanceMetric,
+  FinanceMonthPage,
   FinanceOverview,
   FinancePeriod,
   FinanceRecurringRule,
@@ -87,6 +88,40 @@ export function financePeriodRange(period: FinancePeriod, now: Date = new Date()
     : period === "quarterly" ? `Q${Math.floor(now.getMonth() / 3) + 1} ${format(now, "yyyy")}`
     : format(now, "yyyy");
   return { start: iso(start), end: iso(end), label };
+}
+
+/** Month key for "today", e.g. "2026-12". */
+export function currentFinanceMonth(now: Date = new Date()): string {
+  return format(startOfMonth(now), "yyyy-MM");
+}
+
+function parseFinanceMonth(month: string): { year: number; monthNumber: number } | null {
+  const parts = month.split("-");
+  const year = Number(parts[0]);
+  const monthNumber = Number(parts[1]);
+  if (!Number.isFinite(year) || !Number.isFinite(monthNumber)) return null;
+  return { year, monthNumber };
+}
+
+export function shiftFinanceMonth(month: string, amount: number): string {
+  const parsed = parseFinanceMonth(month);
+  if (!parsed) return currentFinanceMonth();
+  return format(new Date(parsed.year, parsed.monthNumber - 1 + amount, 1), "yyyy-MM");
+}
+
+export function financeMonthRange(month: string): FinancePeriodRange {
+  const parsed = parseFinanceMonth(month);
+  if (!parsed) return financePeriodRange("monthly");
+  const start = new Date(parsed.year, parsed.monthNumber - 1, 1);
+  const end = endOfMonth(start);
+  return { start: iso(start), end: iso(end), label: format(start, "MMMM yyyy") };
+}
+
+/** Mid-month anchor so every period view follows the selected month page. */
+export function financeMonthNow(month: string): Date {
+  const parsed = parseFinanceMonth(month);
+  if (!parsed) return new Date();
+  return new Date(parsed.year, parsed.monthNumber - 1, 15, 12);
 }
 
 export function isInFinanceRange(
@@ -266,6 +301,54 @@ export function deriveLedgerState(
   });
   for (const transaction of ordered) state = applyTransactionToLedger(state, transaction);
   return state;
+}
+
+/**
+ * Builds the fresh page for one calendar month. Opening cash and outstanding
+ * loans are the balances after replaying every dated record before the first
+ * of that month, so they are carried forward from real history. Records dated
+ * after the month and undated records are deliberately excluded.
+ */
+export function buildFinanceMonthPage(
+  input: Pick<FinanceLedgerState, "accounts" | "debts" | "goals"> & {
+    month: string;
+    transactions: FinanceTransaction[];
+  }
+): FinanceMonthPage {
+  const range = financeMonthRange(input.month);
+  const dated = input.transactions.filter((transaction) => transaction.occurredOn !== null);
+  const before = dated.filter((transaction) => transaction.occurredOn! < range.start);
+  const inMonth = dated.filter(
+    (transaction) => transaction.occurredOn! >= range.start && transaction.occurredOn! <= range.end
+  );
+  const opening = deriveLedgerState(input, before);
+  const closing = deriveLedgerState(input, [...before, ...inMonth]);
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+  return {
+    month: input.month,
+    label: range.label,
+    openingCash: sum(opening.accounts.map((account) => account.currentBalance)),
+    openingDebt: sum(opening.debts.map((debt) => debt.outstandingBalance)),
+    closingCash: sum(closing.accounts.map((account) => account.currentBalance)),
+    closingDebt: sum(closing.debts.map((debt) => debt.outstandingBalance)),
+    openingAccounts: opening.accounts.map((account) => ({
+      id: account.id,
+      name: account.name,
+      value: account.currentBalance,
+    })),
+    openingDebts: opening.debts.map((debt) => ({
+      id: debt.id,
+      name: debt.lender,
+      value: debt.outstandingBalance,
+    })),
+    transactions: [...inMonth].sort((a, b) =>
+      (b.occurredOn ?? "").localeCompare(a.occurredOn ?? "") ||
+      b.createdAt - a.createdAt ||
+      a.id.localeCompare(b.id)
+    ),
+    undatedCount: input.transactions.length - dated.length,
+  };
 }
 
 function emptyPoint(label: string): FinanceSeriesPoint {
