@@ -116,6 +116,20 @@
   font-size: 0.75rem;
 }
 
+.helperText,
+.historyNote {
+  margin: 0.35rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.historyNote {
+  grid-column: 1 / -1;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
 .chipRow {
   display: flex;
   flex-wrap: wrap;

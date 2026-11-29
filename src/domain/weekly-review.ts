@@ -38,6 +38,24 @@ function rateChange(current: ProgressSummary, previous: ProgressSummary): number
   return (current.completionRate - previous.completionRate) * 100;
 }
 
+const PLAN_FIT_LOW_RATE = 0.5;
+
+/**
+ * Self-referential plan-fit signal: a habit is a candidate only when both this
+ * week and the prior week stayed below half of its own scheduled opportunities.
+ * The UI only offers an edit; it never changes a target automatically.
+ */
+export function planFitHabitIds(review: WeeklyReview): string[] {
+  return review.habits
+    .filter((habit) =>
+      habit.current.scheduled > 0 &&
+      habit.previous.scheduled > 0 &&
+      habit.current.completionRate < PLAN_FIT_LOW_RATE &&
+      habit.previous.completionRate < PLAN_FIT_LOW_RATE
+    )
+    .map((habit) => habit.habitId);
+}
+
 function contextNotesFor(
   logs: HabitLog[],
   habits: Habit[],

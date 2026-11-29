@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWeeklyReview, weekStartFor } from "../weekly-review";
+import { buildWeeklyReview, planFitHabitIds, weekStartFor } from "../weekly-review";
 import type {
   Habit,
   HabitLog,
@@ -157,5 +157,35 @@ describe("buildWeeklyReview", () => {
     ]);
     expect(review.note).toBe("Keep the week small.");
     expect(JSON.stringify(review)).not.toContain("partner");
+  });
+});
+
+describe("planFitHabitIds", () => {
+  it("does not suggest a change from one difficult week", () => {
+    const mixedReview = buildWeeklyReview({
+      weekStart: "2026-03-04",
+      habits: [habitA, habitB],
+      logs,
+      schedules,
+      exceptions,
+    });
+
+    expect(planFitHabitIds(mixedReview)).toEqual([]);
+  });
+
+  it("flags only habits below half in both the current and prior week", () => {
+    const lowReview = buildWeeklyReview({
+      weekStart: "2026-03-04",
+      habits: [habitA, habitB],
+      logs: [
+        log(habitA.id, "2026-02-23", 1),
+        log(habitA.id, "2026-03-02", 1),
+        log(habitB.id, "2026-03-06", 1),
+      ],
+      schedules,
+      exceptions,
+    });
+
+    expect(planFitHabitIds(lowReview)).toEqual([habitA.id]);
   });
 });

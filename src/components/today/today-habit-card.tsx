@@ -273,6 +273,9 @@ export function TodayHabitCard({
             />
             <p className={styles.habitName}>{habit.name}</p>
           </div>
+          {habit.description?.trim() ? (
+            <p className={styles.cue}>{habit.description.trim()}</p>
+          ) : null}
           <p className={styles.status}>{statusLabel}</p>
         </div>
         <Badge variant="outline" className={styles.kind}>

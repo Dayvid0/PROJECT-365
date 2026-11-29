@@ -140,6 +140,7 @@ export default function PrivacyPage() {
             Reminders appear only while this tab is open. We do not send push notifications and we
             never ask for operating-system notification permission. Quiet hours are respected, and
             snooze or dismiss applies only for your current visit — nothing is delivered later.
+            Frequency never increases after a miss, and there are no “at risk” alerts.
           </p>
         </CardContent>
       </Card>

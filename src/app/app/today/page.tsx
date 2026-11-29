@@ -107,6 +107,7 @@ export default function TodayPage() {
   const total = items.reduce((sum, item) => sum + item.opportunities.length, 0);
   const earned = items.reduce((sum, item) => sum + item.completed, 0);
   const progress = total ? earned / total : 0;
+  const allDoneForToday = due.length === 0 && complete.length > 0;
 
   // Week dots are derived from saved logs only; a rest day is never a miss.
   // A Monday–Sunday week can cross a month boundary, so the adjacent month's
@@ -309,12 +310,19 @@ export default function TodayPage() {
         </p>
       </div>
 
-      <div className={styles.gentleNote}>
-        <Heart className="size-4" aria-hidden="true" />
-        <span>
-          Rest days count too. Missed one? Your progress stays — start with one small step.
-        </span>
-      </div>
+      {allDoneForToday ? (
+        <p className={styles.doneNote} role="status">
+          <Check className="size-4" aria-hidden="true" />
+          Done for today. Nothing left to prove.
+        </p>
+      ) : (
+        <div className={styles.gentleNote}>
+          <Heart className="size-4" aria-hidden="true" />
+          <span>
+            Rest days count too. Missed one? Your progress stays — start with one small step.
+          </span>
+        </div>
+      )}
 
       <div className={styles.reminders}>
         <InAppReminders

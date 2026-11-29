@@ -43,6 +43,15 @@
   white-space: nowrap;
 }
 
+.cue {
+  overflow: hidden;
+  margin: 0.25rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .status {
   margin: 0.35rem 0 0;
   color: var(--muted-foreground);

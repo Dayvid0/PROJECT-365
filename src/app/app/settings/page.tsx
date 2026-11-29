@@ -242,7 +242,8 @@ export default function SettingsPage() {
           <CardDescription className={styles.panelDescription}>
             In-app reminders only work while this tab is open. No push notifications are sent and
             no OS permission is needed. Quiet hours are enforced here; snooze and dismiss last for
-            the current visit.
+            the current visit. Frequency never increases after a miss, and there are no “at risk”
+            alerts.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight, LockKeyhole, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import styles from "@/components/trust/trust.module.css";
@@ -14,7 +15,12 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { formatPercent } from "@/domain/calculations";
-import { shiftWeekStart, weekEndFor, weekStartFor } from "@/domain/weekly-review";
+import {
+  planFitHabitIds,
+  shiftWeekStart,
+  weekEndFor,
+  weekStartFor,
+} from "@/domain/weekly-review";
 import { errorMessage } from "@/lib/api";
 import {
   useSaveWeeklyNote,
@@ -57,6 +63,7 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
   const review = data?.review;
   const storedNote = review?.note ?? "";
   const note = draftState.week === week ? draftState.note : storedNote;
+  const planFitIds = review ? planFitHabitIds(review) : [];
 
   const earliestWeek = shiftWeekStart(currentWeekStart, -52);
   const canGoBack = week > earliestWeek;
@@ -176,6 +183,32 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
               )}
             </div>
 
+            {planFitIds.length > 0 ? (
+              <div className={styles.planFitNote}>
+                <Sparkles className="size-4" aria-hidden="true" />
+                <div>
+                  <p>
+                    Two quiet weeks in a row. You can make a target smaller, keep it, or change it
+                    later — nothing changes automatically.
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                    {planFitIds.map((habitId) => {
+                      const habit = review.habits.find((item) => item.habitId === habitId);
+                      return (
+                        <Link
+                          key={habitId}
+                          href={`/app/habits/${habitId}`}
+                          className="text-[0.8125rem] font-semibold text-primary hover:underline"
+                        >
+                          Adjust {habit?.name ?? "habit"}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
             <div className="space-y-2 border-t border-border pt-4">
               <h3 className={styles.subsectionTitle}>Context from check-ins</h3>
               {review.contextNotes.length === 0 ? (
@@ -199,19 +232,26 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
 
             <div className="space-y-2 border-t border-border pt-4">
               <Label htmlFor="weekly-reflection">Private reflection</Label>
+              <p id="weekly-reflection-prompts" className={styles.panelDescription}>
+                What worked? · What got in the way? · Does this target still fit?
+              </p>
               <textarea
                 id="weekly-reflection"
                 value={note}
                 maxLength={2000}
                 rows={3}
-                placeholder="What helped this week? What would make next week easier?"
+                aria-describedby="weekly-reflection-prompts"
+                placeholder="A few honest lines are enough."
                 className="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 onChange={(event) => setDraftState({ week, note: event.target.value })}
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className={styles.privacyNote}>
                   <LockKeyhole className="size-4" aria-hidden="true" />
-                  <span>Only you can see this. It is never included in a share grant.</span>
+                  <span>
+                    Only you can see this. It is never included in a share grant. Changing a target
+                    is always your choice.
+                  </span>
                 </p>
                 <Button
                   size="sm"

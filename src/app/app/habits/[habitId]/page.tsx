@@ -27,11 +27,19 @@ import {
   streakSummary,
   toMonthString,
 } from "@/domain/calculations";
-import { scheduledDatesForRange } from "@/domain/schedule";
+import {
+  scheduledDatesForRange,
+  scheduledOpportunitiesForRange,
+} from "@/domain/schedule";
 import type { HabitSchedule, HabitStatus } from "@/domain/types";
 import type { HabitReminderInput } from "@/domain/validation";
 import { WEEKDAY_LABELS } from "@/lib/constants";
-import { useAnalytics, useHabits, useUpsertReminder } from "@/lib/hooks/use-workspace";
+import {
+  useAnalytics,
+  useCreateScheduleVersion,
+  useHabits,
+  useUpsertReminder,
+} from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 
 const STATUS_TONE: Record<HabitStatus | "none", string | undefined> = {
@@ -58,6 +66,21 @@ function cadenceDescription(schedule: HabitSchedule | undefined): string {
   }
 }
 
+/** A simple weekly-equivalent target used by the plan-fit adjuster. */
+function weeklyTargetFor(schedule: HabitSchedule | undefined): number {
+  if (!schedule) return 7;
+  switch (schedule.cadence) {
+    case "daily":
+      return 7;
+    case "weekly":
+      return schedule.weekdays.length || schedule.timesPerWeek || 3;
+    case "interval":
+      return Math.max(1, Math.min(7, Math.round(7 / (schedule.intervalDays ?? 1))));
+    case "monthly":
+      return 1;
+  }
+}
+
 const EMPTY_REMINDER: HabitReminderInput = {
   enabled: false,
   time: "08:00",
@@ -72,8 +95,10 @@ export default function HabitDetailPage() {
   const userId = useWorkspaceUserId();
   const { habits, reminders, user } = useHabits(userId);
   const upsertReminder = useUpsertReminder(userId);
+  const createSchedule = useCreateScheduleVersion(userId);
   const { data, isLoading } = useAnalytics(userId, 12);
   const [reminderDraft, setReminderDraft] = useState<HabitReminderInput | null>(null);
+  const [cadenceTarget, setCadenceTarget] = useState<number | null>(null);
 
   const habit = habits.find((candidate) => candidate.id === habitId);
   const allLogs = (data?.logs ?? []).filter((log) => log.habitId === habitId);
@@ -142,6 +167,36 @@ export default function HabitDetailPage() {
     }
   };
 
+  const selectedTimesPerWeek = cadenceTarget ?? weeklyTargetFor(currentSchedule);
+  const saveCadence = async () => {
+    const effectiveFrom = format(
+      addDays(new Date(`${todayKey}T00:00:00Z`), 1),
+      "yyyy-MM-dd"
+    );
+    try {
+      await createSchedule.mutateAsync({
+        habitId,
+        cadence: "weekly",
+        weekdays: [],
+        timesPerWeek: selectedTimesPerWeek,
+        intervalDays: null,
+        monthDay: null,
+        timesPerDay: currentSchedule?.timesPerDay ?? 1,
+        targetValue: currentSchedule?.targetValue ?? habit?.targetValue ?? null,
+        unit: currentSchedule?.unit ?? habit?.unit ?? null,
+        targetDurationSeconds:
+          currentSchedule?.targetDurationSeconds ?? habit?.targetDurationSeconds ?? null,
+        dayStartMinute: currentSchedule?.dayStartMinute ?? 0,
+        timezone: user?.timezone,
+        effectiveFrom,
+        anchorDate: effectiveFrom,
+      });
+      setCadenceTarget(null);
+    } catch {
+      // Error toasts are handled by the mutation hook.
+    }
+  };
+
   if (!habit) {
     return (
       <Card className="mx-auto max-w-lg border-border bg-card">
@@ -155,6 +210,27 @@ export default function HabitDetailPage() {
       </Card>
     );
   }
+
+  const historyStart = [
+    habit.createdAt.slice(0, 10),
+    ...schedules.filter((item) => item.habitId === habitId).map((item) => item.effectiveFrom),
+    ...allLogs.map((log) => log.date),
+  ].sort()[0] ?? todayKey;
+  const historyOpportunities = scheduledOpportunitiesForRange(
+    schedules,
+    exceptions,
+    historyStart,
+    todayKey,
+    habitId
+  );
+  const historyCompleted = historyOpportunities.filter((opportunity) =>
+    allLogs.some(
+      (log) =>
+        log.date === opportunity.date &&
+        (log.occurrence ?? 1) === opportunity.occurrence &&
+        (log.status ?? 0) >= 1
+    )
+  ).length;
 
   return (
     <div className={cn("space-y-6", styles.page)}>
@@ -195,6 +271,12 @@ export default function HabitDetailPage() {
             )}
             <p className={styles.statDetail}>{streak.label}</p>
           </div>
+          <p className={styles.historyNote}>
+            Since {format(new Date(`${historyStart}T00:00:00Z`), "MMM d, yyyy")} · {" "}
+            {historyOpportunities.length
+              ? `${historyCompleted} of ${historyOpportunities.length} planned opportunities completed`
+              : "No planned opportunities recorded yet"}
+          </p>
         </CardContent>
       </Card>
 
@@ -209,6 +291,40 @@ export default function HabitDetailPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm font-semibold">{cadenceDescription(currentSchedule)}</p>
+          <div className="space-y-2 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold">Adjust target</h3>
+            <p className={styles.helperText}>
+              Choose a cadence that fits now. It starts tomorrow; past history stays unchanged.
+            </p>
+            <div role="group" aria-label="Times per week" className="flex flex-wrap gap-1.5">
+              {[1, 2, 3, 4, 5, 6, 7].map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  aria-pressed={selectedTimesPerWeek === count}
+                  onClick={() => setCadenceTarget(count)}
+                  className={cn(
+                    "min-h-9 rounded-full border px-3 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    selectedTimesPerWeek === count
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground"
+                  )}
+                >
+                  {count}×/week
+                </button>
+              ))}
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={
+                createSchedule.isPending || selectedTimesPerWeek === weeklyTargetFor(currentSchedule)
+              }
+              onClick={() => void saveCadence()}
+            >
+              Save cadence
+            </Button>
+          </div>
           <div className={styles.statGrid}>
             <div>
               <p className={styles.statLabel}>Next 14 days</p>

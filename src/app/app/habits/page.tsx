@@ -41,6 +41,7 @@ type StatusFilter = "all" | "active" | "archived";
 interface FormState {
   habitId: string | null;
   name: string;
+  description: string;
   category: HabitCategory;
   color: string;
 }
@@ -48,6 +49,7 @@ interface FormState {
 const EMPTY_FORM: FormState = {
   habitId: null,
   name: "",
+  description: "",
   category: "health",
   color: PRESET_HABIT_COLORS[0],
 };
@@ -77,6 +79,7 @@ export default function HabitsPage() {
     setForm({
       habitId: habit.id,
       name: habit.name,
+      description: habit.description ?? "",
       category: habit.category,
       color: habit.color,
     });
@@ -89,12 +92,14 @@ export default function HabitsPage() {
         await updateHabit.mutateAsync({
           habitId: form.habitId,
           name: form.name.trim(),
+          description: form.description.trim() || null,
           category: form.category,
           color: form.color,
         });
       } else {
         await createHabit.mutateAsync({
           name: form.name.trim(),
+          description: form.description.trim() || null,
           category: form.category,
           color: form.color,
           order: habits.length,
@@ -258,6 +263,19 @@ export default function HabitsPage() {
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                   placeholder="e.g. Read 30 minutes"
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="habit-cue">Cue or context</Label>
+                <Input
+                  id="habit-cue"
+                  maxLength={120}
+                  value={form.description}
+                  onChange={(event) => setForm({ ...form, description: event.target.value })}
+                  placeholder="e.g. After lunch · at your desk"
+                />
+                <p className={styles.helperText}>
+                  A stable cue makes the action easier to start. This is private and never shared.
+                </p>
               </div>
               <div className="space-y-2">
                 <span className="text-sm font-medium">Category</span>
