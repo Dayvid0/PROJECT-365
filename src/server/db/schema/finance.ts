@@ -1,0 +1,188 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+import { ulid } from "ulidx";
+import {
+  FINANCE_ACCOUNT_TYPES,
+  FINANCE_CATEGORY_KINDS,
+  FINANCE_DATE_PRECISIONS,
+  FINANCE_RECURRING_CADENCES,
+  FINANCE_SOURCES,
+  FINANCE_TRANSACTION_TYPES,
+} from "@/domain/finance/types";
+import { users } from "./auth";
+
+export const financeAccounts = sqliteTable(
+  "finance_accounts",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type", { enum: FINANCE_ACCOUNT_TYPES }).notNull(),
+    currency: text("currency").notNull().default("UGX"),
+    openingBalance: integer("opening_balance").notNull().default(0),
+    currentBalance: integer("current_balance").notNull().default(0),
+    isSample: integer("is_sample", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [index("finance_accounts_user_idx").on(table.userId)]
+);
+
+export const financeCategories = sqliteTable(
+  "finance_categories",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: FINANCE_CATEGORY_KINDS }).notNull(),
+    position: integer("position").notNull().default(0),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [index("finance_categories_user_idx").on(table.userId, table.position)]
+);
+
+export const financeImportBatches = sqliteTable(
+  "finance_import_batches",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    rowCount: integer("row_count").notNull().default(0),
+    issueCount: integer("issue_count").notNull().default(0),
+    status: text("status", { enum: ["preview", "imported", "rejected"] }).notNull().default("preview"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [index("finance_import_batches_user_idx").on(table.userId, table.createdAt)]
+);
+
+export const financeGoals = sqliteTable(
+  "finance_goals",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    targetAmount: integer("target_amount").notNull(),
+    openingSaved: integer("opening_saved").notNull().default(0),
+    currentSaved: integer("current_saved").notNull().default(0),
+    targetDate: text("target_date"),
+    contributionFrequency: text("contribution_frequency", { enum: FINANCE_RECURRING_CADENCES }).notNull().default("monthly"),
+    contributionAmount: integer("contribution_amount").notNull().default(0),
+    position: integer("position").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [index("finance_goals_user_idx").on(table.userId, table.position)]
+);
+
+export const financeDebts = sqliteTable(
+  "finance_debts",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    lender: text("lender").notNull(),
+    originalAmount: integer("original_amount").notNull().default(0),
+    outstandingBalance: integer("outstanding_balance").notNull().default(0),
+    totalPrincipalPaid: integer("total_principal_paid").notNull().default(0),
+    totalInterestPaid: integer("total_interest_paid").notNull().default(0),
+    interestRateBps: integer("interest_rate_bps").notNull().default(0),
+    loanDate: text("loan_date"),
+    dueDate: text("due_date"),
+    status: text("status", { enum: ["open", "settled", "needs_details"] }).notNull().default("needs_details"),
+    notes: text("notes"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [index("finance_debts_user_idx").on(table.userId, table.status)]
+);
+
+export const financeRecurringRules = sqliteTable(
+  "finance_recurring_rules",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type", { enum: FINANCE_TRANSACTION_TYPES }).notNull(),
+    accountId: text("account_id").notNull().references(() => financeAccounts.id, { onDelete: "cascade" }),
+    relatedAccountId: text("related_account_id").references(() => financeAccounts.id, { onDelete: "set null" }),
+    categoryId: text("category_id").references(() => financeCategories.id, { onDelete: "set null" }),
+    amount: integer("amount").notNull(),
+    cadence: text("cadence", { enum: FINANCE_RECURRING_CADENCES }).notNull(),
+    nextRunDate: text("next_run_date").notNull(),
+    endDate: text("end_date"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [index("finance_recurring_user_idx").on(table.userId, table.nextRunDate)]
+);
+
+export const financeBudgets = sqliteTable(
+  "finance_budgets",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    scope: text("scope", { enum: ["overall", "category"] }).notNull(),
+    categoryId: text("category_id").references(() => financeCategories.id, { onDelete: "cascade" }),
+    period: text("period", { enum: ["weekly", "monthly"] }).notNull().default("monthly"),
+    amount: integer("amount").notNull(),
+    rollover: integer("rollover", { mode: "boolean" }).notNull().default(false),
+    startDate: text("start_date").notNull(),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [index("finance_budgets_user_idx").on(table.userId, table.period)]
+);
+
+export const financeTransactions = sqliteTable(
+  "finance_transactions",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull().references(() => financeAccounts.id, { onDelete: "cascade" }),
+    relatedAccountId: text("related_account_id").references(() => financeAccounts.id, { onDelete: "set null" }),
+    type: text("type", { enum: FINANCE_TRANSACTION_TYPES }).notNull(),
+    categoryId: text("category_id").references(() => financeCategories.id, { onDelete: "set null" }),
+    subcategory: text("subcategory"),
+    amount: integer("amount").notNull(),
+    occurredOn: text("occurred_on"),
+    occurredAt: integer("occurred_at", { mode: "timestamp_ms" }),
+    datePrecision: text("date_precision", { enum: FINANCE_DATE_PRECISIONS }).notNull().default("day"),
+    description: text("description").notNull(),
+    merchant: text("merchant"),
+    notes: text("notes"),
+    tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default([]),
+    source: text("source", { enum: FINANCE_SOURCES }).notNull().default("manual"),
+    importBatchId: text("import_batch_id").references(() => financeImportBatches.id, { onDelete: "set null" }),
+    importRowKey: text("import_row_key"),
+    debtId: text("debt_id").references(() => financeDebts.id, { onDelete: "set null" }),
+    goalId: text("goal_id").references(() => financeGoals.id, { onDelete: "set null" }),
+    recurringRuleId: text("recurring_rule_id").references(() => financeRecurringRules.id, { onDelete: "set null" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    index("finance_transactions_user_idx").on(table.userId),
+    index("finance_transactions_user_date_idx").on(table.userId, table.occurredOn),
+    index("finance_transactions_user_type_idx").on(table.userId, table.type),
+    uniqueIndex("finance_transactions_import_row_uidx").on(table.userId, table.importBatchId, table.importRowKey),
+    check("finance_transactions_amount_check", sql`${table.amount} > 0`),
+    check(
+      "finance_transactions_date_precision_check",
+      sql`(${table.datePrecision} <> 'unknown' OR (${table.occurredOn} IS NULL AND ${table.occurredAt} IS NULL))`
+    ),
+  ]
+);
+
+export type FinanceAccountRow = typeof financeAccounts.$inferSelect;
+export type FinanceCategoryRow = typeof financeCategories.$inferSelect;
+export type FinanceTransactionRow = typeof financeTransactions.$inferSelect;
+export type FinanceBudgetRow = typeof financeBudgets.$inferSelect;
+export type FinanceGoalRow = typeof financeGoals.$inferSelect;
+export type FinanceDebtRow = typeof financeDebts.$inferSelect;
+export type FinanceRecurringRow = typeof financeRecurringRules.$inferSelect;
+export type FinanceImportBatchRow = typeof financeImportBatches.$inferSelect;

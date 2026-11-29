@@ -17,6 +17,9 @@ export const workspaceKeys = {
     ["workspace", userId, "analytics", months] as const,
   weeklyReview: (userId: string, week: string) =>
     ["workspace", userId, "weekly-review", week] as const,
+  financeRoot: (userId: string) => ["workspace", userId, "finance"] as const,
+  finance: (userId: string, period: string) =>
+    ["workspace", userId, "finance", period] as const,
 };
 
 export function clearWorkspaceCache(queryClient: QueryClient, userId?: string): void {

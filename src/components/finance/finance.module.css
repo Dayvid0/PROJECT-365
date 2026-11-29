@@ -1,0 +1,452 @@
+/* Finance analytics surface: dense, quiet, and inspired by the supplied
+   dark analytics screenshot without copying its branding or score framing. */
+
+.page {
+  width: min(82rem, 100%);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.eyebrow {
+  display: block;
+  color: var(--sage);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0.3rem 0 0.15rem;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.periodGroup {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--card) 70%, var(--background));
+}
+
+.periodButton {
+  min-width: 2.75rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.5rem 0.75rem;
+}
+
+.periodButton:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.periodButtonActive,
+.periodButtonActive:hover {
+  background: color-mix(in oklab, var(--lime) 42%, var(--card));
+  color: var(--ink);
+}
+
+.sectionNav {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 1.25rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+  scrollbar-width: thin;
+}
+
+.sectionLink {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.55rem 0.8rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sectionLink svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.sectionLink:hover {
+  border-color: var(--sage);
+  color: var(--foreground);
+}
+
+.sectionLinkActive,
+.sectionLinkActive:hover {
+  border-color: color-mix(in oklab, var(--lime) 55%, var(--border));
+  background: color-mix(in oklab, var(--lime) 16%, var(--card));
+  color: var(--foreground);
+}
+
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.gridTwo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr);
+  gap: 1rem;
+}
+
+.gridThree {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--card);
+  box-shadow: 0 14px 34px color-mix(in oklab, var(--ink) 6%, transparent);
+  overflow: hidden;
+}
+
+.panelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 1rem 1.1rem 0.5rem;
+}
+
+.panelTitle {
+  margin: 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.panelDescription {
+  margin: 0.3rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.panelBody {
+  padding: 0.5rem 1.1rem 1.1rem;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.kpiCard {
+  position: relative;
+  min-height: 6.9rem;
+  padding: 0.9rem 1rem 0.85rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--card) 92%, var(--background));
+  overflow: hidden;
+}
+
+.kpiCard::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--sage);
+  content: "";
+}
+
+.kpiAttention::before { background: var(--color-partial); }
+.kpiPrimary::before { background: var(--lime); }
+.kpiMuted::before { background: var(--muted-foreground); }
+
+.kpiLabel {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.kpiValue {
+  display: block;
+  margin: 0.55rem 0 0.25rem;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: clamp(1.35rem, 2.3vw, 1.75rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.kpiCaption {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.chartFrame {
+  height: 15rem;
+  border-radius: 0.4rem;
+  background: color-mix(in oklab, var(--background) 45%, var(--card));
+}
+
+.chartFrameLarge {
+  height: 18rem;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  table-layout: fixed;
+}
+
+.table th {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 0.65rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.table tr:last-child td { border-bottom: 0; }
+
+.money {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.muted, .meta {
+  color: var(--muted-foreground);
+}
+
+.meta {
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.25rem 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badgeAttention {
+  border-color: color-mix(in oklab, var(--color-partial) 55%, var(--border));
+  color: var(--color-partial);
+}
+
+.badgePrimary {
+  border-color: color-mix(in oklab, var(--lime) 55%, var(--border));
+  color: var(--sage);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.label {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: 2.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: color-mix(in oklab, var(--background) 35%, var(--card));
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.5rem 0.65rem;
+}
+
+.input:focus-visible,
+.select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.button {
+  border: 1px solid color-mix(in oklab, var(--lime) 50%, var(--border));
+  border-radius: 0.35rem;
+  background: color-mix(in oklab, var(--lime) 22%, var(--card));
+  color: var(--foreground);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.55rem 0.9rem;
+}
+
+.button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--lime) 34%, var(--card));
+}
+
+.button:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.ghostButton {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.progressTrack {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
+}
+
+.progressOver { background: var(--color-partial); }
+
+.warning {
+  border: 1px solid color-mix(in oklab, var(--color-partial) 45%, var(--border));
+  border-radius: 0.4rem;
+  background: color-mix(in oklab, var(--color-partial) 10%, var(--card));
+  padding: 0.7rem 0.85rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.privacyNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--accent);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  padding: 0.8rem 0.9rem;
+}
+
+.privacyNote svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.1rem;
+  color: var(--sage);
+}
+
+.insightList {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.insight {
+  border-left: 2px solid var(--sage);
+  padding: 0.25rem 0 0.25rem 0.7rem;
+}
+
+.insightAttention { border-left-color: var(--color-partial); }
+.insightTitle { font-size: 0.875rem; font-weight: 700; }
+.insightDetail { color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.45; }
+
+.loading,
+.empty {
+  display: grid;
+  min-height: 12rem;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.errorText { color: var(--color-partial); }
+
+@media (max-width: 900px) {
+  .gridTwo, .gridThree { grid-template-columns: 1fr; }
+  .head { align-items: flex-start; }
+}
+
+@media (max-width: 560px) {
+  .kpiGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpiValue { font-size: 1.25rem; }
+  .chartFrame { height: 13rem; }
+}

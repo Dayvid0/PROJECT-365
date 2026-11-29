@@ -7,6 +7,7 @@ import {
   SCHEDULE_EXCEPTION_KINDS,
   STREAK_POLICIES,
 } from "@/lib/constants";
+import { financeBackupSchema, validateFinanceBackupIntegrity, type FinanceBackupInput } from "./finance/backup";
 import type {
   Habit,
   HabitLog,
@@ -17,7 +18,7 @@ import type {
 } from "./types";
 
 export const WORKSPACE_BACKUP_FORMAT = "project365-workspace";
-export const WORKSPACE_BACKUP_VERSION = 1;
+export const WORKSPACE_BACKUP_VERSION = 2;
 
 export interface WorkspaceBackup {
   format: typeof WORKSPACE_BACKUP_FORMAT;
@@ -39,6 +40,8 @@ export interface WorkspaceBackup {
   reminders: HabitReminder[];
   /** Private reflections only; never part of a share grant. */
   weeklyNotes: WorkspaceWeeklyNote[];
+  /** Private finance records. Null means an older backup without finance data. */
+  finance: FinanceBackupInput | null;
 }
 
 export interface WorkspaceWeeklyNote {
@@ -55,6 +58,7 @@ export function buildWorkspaceBackup(input: {
   logs: HabitLog[];
   reminders: HabitReminder[];
   weeklyNotes: WorkspaceWeeklyNote[];
+  finance?: FinanceBackupInput | null;
 }): WorkspaceBackup {
   return {
     format: WORKSPACE_BACKUP_FORMAT,
@@ -74,6 +78,7 @@ export function buildWorkspaceBackup(input: {
     logs: input.logs,
     reminders: input.reminders,
     weeklyNotes: input.weeklyNotes,
+    finance: input.finance ?? null,
   };
 }
 
@@ -84,7 +89,7 @@ const weekdaysSchema = z.array(z.number().int().min(0).max(6)).max(7).default([]
 
 export const workspaceBackupSchema = z.object({
   format: z.literal(WORKSPACE_BACKUP_FORMAT),
-  version: z.literal(WORKSPACE_BACKUP_VERSION),
+  version: z.union([z.literal(1), z.literal(2)]),
   exportedAt: isoSchema,
   profile: z.object({
     timezone: z.string().min(1).max(120),
@@ -168,6 +173,7 @@ export const workspaceBackupSchema = z.object({
     note: z.string().nullable().default(null),
     updatedAt: isoSchema,
   })).default([]),
+  finance: financeBackupSchema.nullable().default(null),
 });
 
 export type WorkspaceBackupInput = z.infer<typeof workspaceBackupSchema>;
@@ -235,6 +241,9 @@ export function validateBackupIntegrity(backup: WorkspaceBackupInput): string[] 
       break;
     }
     weeks.add(item.weekStart);
+  }
+  if (backup.finance) {
+    issues.push(...validateFinanceBackupIntegrity(backup.finance));
   }
   return issues;
 }

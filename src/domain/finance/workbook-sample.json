@@ -1,0 +1,4094 @@
+{
+ "source": "Monthly_Budget_Tracker (2).xlsx",
+ "currency": "UGX",
+ "rows": [
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-01",
+   "category": "food",
+   "amount": 500,
+   "row": 4
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-01",
+   "category": "misc",
+   "amount": 1000,
+   "row": 4
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-02",
+   "category": "food",
+   "amount": 3000,
+   "row": 5
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-02",
+   "category": "income",
+   "amount": 20000,
+   "row": 5
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-03",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 6
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-03",
+   "category": "income",
+   "amount": 490000,
+   "row": 6
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-03",
+   "category": "transport",
+   "amount": 6000,
+   "row": 6
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-04",
+   "category": "debt_repay",
+   "amount": 299902,
+   "row": 7
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-04",
+   "category": "food",
+   "amount": 4000,
+   "row": 7
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-04",
+   "category": "income",
+   "amount": 1000,
+   "row": 7
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-04",
+   "category": "misc",
+   "amount": 20000,
+   "row": 7
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-04",
+   "category": "transport",
+   "amount": 5000,
+   "row": 7
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-05",
+   "category": "debt_repay",
+   "amount": 4250,
+   "row": 8
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-05",
+   "category": "entertainment",
+   "amount": 6000,
+   "row": 8
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-05",
+   "category": "food",
+   "amount": 3000,
+   "row": 8
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-05",
+   "category": "income",
+   "amount": 14000,
+   "row": 8
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-05",
+   "category": "misc",
+   "amount": 33100,
+   "row": 8
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-05",
+   "category": "transport",
+   "amount": 3000,
+   "row": 8
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-06",
+   "category": "entertainment",
+   "amount": 19500,
+   "row": 9
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-06",
+   "category": "food",
+   "amount": 21500,
+   "row": 9
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-06",
+   "category": "misc",
+   "amount": 1000,
+   "row": 9
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-06",
+   "category": "transport",
+   "amount": 5500,
+   "row": 9
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-07",
+   "category": "food",
+   "amount": 25000,
+   "row": 10
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-07",
+   "category": "transport",
+   "amount": 6000,
+   "row": 10
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-08",
+   "category": "food",
+   "amount": 15700,
+   "row": 11
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-08",
+   "category": "transport",
+   "amount": 8000,
+   "row": 11
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-09",
+   "category": "entertainment",
+   "amount": 50000,
+   "row": 12
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-09",
+   "category": "loan_received",
+   "amount": 158000,
+   "row": 12
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-09",
+   "category": "misc",
+   "amount": 10500,
+   "row": 12
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-09",
+   "category": "personal_care",
+   "amount": 41300,
+   "row": 12
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-10",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 13
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-10",
+   "category": "misc",
+   "amount": 19000,
+   "row": 13
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-10",
+   "category": "transport",
+   "amount": 6000,
+   "row": 13
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-11",
+   "category": "transport",
+   "amount": 11000,
+   "row": 14
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-12",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 15
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-12",
+   "category": "food",
+   "amount": 5000,
+   "row": 15
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-12",
+   "category": "misc",
+   "amount": 22000,
+   "row": 15
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-12",
+   "category": "transport",
+   "amount": 12000,
+   "row": 15
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-13",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 16
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-13",
+   "category": "food",
+   "amount": 1000,
+   "row": 16
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-13",
+   "category": "loan_received",
+   "amount": 10000,
+   "row": 16
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-13",
+   "category": "transport",
+   "amount": 15000,
+   "row": 16
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-14",
+   "category": "airtime_data",
+   "amount": 31000,
+   "row": 17
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-14",
+   "category": "income",
+   "amount": 60000,
+   "row": 17
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-15",
+   "category": "food",
+   "amount": 1200,
+   "row": 18
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-17",
+   "category": "loan_received",
+   "amount": 200000,
+   "row": 20
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-17",
+   "category": "misc",
+   "amount": 100000,
+   "row": 20
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-17",
+   "category": "transport",
+   "amount": 13000,
+   "row": 20
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-18",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 21
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-18",
+   "category": "debt_repay",
+   "amount": 50000,
+   "row": 21
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-18",
+   "category": "food",
+   "amount": 4000,
+   "row": 21
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-18",
+   "category": "loan_received",
+   "amount": 150000,
+   "row": 21
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-18",
+   "category": "transport",
+   "amount": 6000,
+   "row": 21
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-19",
+   "category": "entertainment",
+   "amount": 10000,
+   "row": 22
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-19",
+   "category": "food",
+   "amount": 3000,
+   "row": 22
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-19",
+   "category": "transport",
+   "amount": 4500,
+   "row": 22
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-20",
+   "category": "food",
+   "amount": 5500,
+   "row": 23
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-20",
+   "category": "misc",
+   "amount": 6500,
+   "row": 23
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-20",
+   "category": "personal_care",
+   "amount": 1000,
+   "row": 23
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-20",
+   "category": "transport",
+   "amount": 9000,
+   "row": 23
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-21",
+   "category": "debt_repay",
+   "amount": 230000,
+   "row": 24
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-21",
+   "category": "transport",
+   "amount": 9000,
+   "row": 24
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-22",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 25
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-22",
+   "category": "food",
+   "amount": 13600,
+   "row": 25
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-22",
+   "category": "income",
+   "amount": 92000,
+   "row": 25
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-22",
+   "category": "transport",
+   "amount": 7000,
+   "row": 25
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-23",
+   "category": "airtime_data",
+   "amount": 700,
+   "row": 26
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-23",
+   "category": "entertainment",
+   "amount": 5500,
+   "row": 26
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-23",
+   "category": "food",
+   "amount": 25700,
+   "row": 26
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-23",
+   "category": "income",
+   "amount": 60000,
+   "row": 26
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-23",
+   "category": "misc",
+   "amount": 3000,
+   "row": 26
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-23",
+   "category": "personal_care",
+   "amount": 15000,
+   "row": 26
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-24",
+   "category": "debt_repay",
+   "amount": 51600,
+   "row": 27
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-24",
+   "category": "food",
+   "amount": 4700,
+   "row": 27
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-24",
+   "category": "income",
+   "amount": 23500,
+   "row": 27
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-24",
+   "category": "misc",
+   "amount": 6000,
+   "row": 27
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-24",
+   "category": "transport",
+   "amount": 14000,
+   "row": 27
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-25",
+   "category": "airtime_data",
+   "amount": 69000,
+   "row": 28
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-25",
+   "category": "income",
+   "amount": 62000,
+   "row": 28
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-25",
+   "category": "loan_received",
+   "amount": 69000,
+   "row": 28
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-25",
+   "category": "savings",
+   "amount": 3000,
+   "row": 28
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-25",
+   "category": "transport",
+   "amount": 5000,
+   "row": 28
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-26",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 29
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-26",
+   "category": "food",
+   "amount": 6000,
+   "row": 29
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-26",
+   "category": "income",
+   "amount": 10000,
+   "row": 29
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-26",
+   "category": "savings",
+   "amount": 500,
+   "row": 29
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-26",
+   "category": "transport",
+   "amount": 7000,
+   "row": 29
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-27",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 30
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-27",
+   "category": "debt_repay",
+   "amount": 10000,
+   "row": 30
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-27",
+   "category": "food",
+   "amount": 4000,
+   "row": 30
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-27",
+   "category": "income",
+   "amount": 46000,
+   "row": 30
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-27",
+   "category": "misc",
+   "amount": 2200,
+   "row": 30
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-27",
+   "category": "transport",
+   "amount": 5000,
+   "row": 30
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-28",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 31
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-28",
+   "category": "food",
+   "amount": 3600,
+   "row": 31
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-28",
+   "category": "misc",
+   "amount": 15000,
+   "row": 31
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-28",
+   "category": "transport",
+   "amount": 15000,
+   "row": 31
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-29",
+   "category": "food",
+   "amount": 1000,
+   "row": 32
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-30",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 33
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-30",
+   "category": "food",
+   "amount": 6800,
+   "row": 33
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-30",
+   "category": "loan_received",
+   "amount": 4000,
+   "row": 33
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-31",
+   "category": "debt_repay",
+   "amount": 271351,
+   "row": 34
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-31",
+   "category": "entertainment",
+   "amount": 4000,
+   "row": 34
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-31",
+   "category": "income",
+   "amount": 271351,
+   "row": 34
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-31",
+   "category": "misc",
+   "amount": 50000,
+   "row": 34
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-31",
+   "category": "personal_care",
+   "amount": 1000,
+   "row": 34
+  },
+  {
+   "sheet": "August Daily Log",
+   "date": "2026-08-31",
+   "category": "transport",
+   "amount": 6000,
+   "row": 34
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-01",
+   "category": "food",
+   "amount": 2000,
+   "row": 4
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-01",
+   "category": "income",
+   "amount": 30000,
+   "row": 4
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-01",
+   "category": "transport",
+   "amount": 4500,
+   "row": 4
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-02",
+   "category": "food",
+   "amount": 4500,
+   "row": 5
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-02",
+   "category": "income",
+   "amount": 497000,
+   "row": 5
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-02",
+   "category": "misc",
+   "amount": 177000,
+   "row": 5
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-02",
+   "category": "savings",
+   "amount": 50000,
+   "row": 5
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-02",
+   "category": "transport",
+   "amount": 2500,
+   "row": 5
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-03",
+   "category": "food",
+   "amount": 4500,
+   "row": 6
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-03",
+   "category": "income",
+   "amount": 37000,
+   "row": 6
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-03",
+   "category": "misc",
+   "amount": 7648,
+   "row": 6
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-03",
+   "category": "transport",
+   "amount": 5500,
+   "row": 6
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-04",
+   "category": "food",
+   "amount": 19200,
+   "row": 7
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-04",
+   "category": "income",
+   "amount": 36000,
+   "row": 7
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-04",
+   "category": "misc",
+   "amount": 36000,
+   "row": 7
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-04",
+   "category": "transport",
+   "amount": 3500,
+   "row": 7
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-05",
+   "category": "food",
+   "amount": 26000,
+   "row": 8
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-05",
+   "category": "income",
+   "amount": 59500,
+   "row": 8
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-05",
+   "category": "misc",
+   "amount": 40500,
+   "row": 8
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-05",
+   "category": "transport",
+   "amount": 3500,
+   "row": 8
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-06",
+   "category": "food",
+   "amount": 15000,
+   "row": 9
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-06",
+   "category": "income",
+   "amount": 75400,
+   "row": 9
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-06",
+   "category": "misc",
+   "amount": 57352,
+   "row": 9
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-06",
+   "category": "savings",
+   "amount": 15000,
+   "row": 9
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-06",
+   "category": "transport",
+   "amount": 6500,
+   "row": 9
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-07",
+   "category": "food",
+   "amount": 7800,
+   "row": 10
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-07",
+   "category": "income",
+   "amount": 5500,
+   "row": 10
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-07",
+   "category": "transport",
+   "amount": 5500,
+   "row": 10
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-08",
+   "category": "food",
+   "amount": 1000,
+   "row": 11
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-08",
+   "category": "income",
+   "amount": 15000,
+   "row": 11
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-08",
+   "category": "transport",
+   "amount": 5500,
+   "row": 11
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-09",
+   "category": "food",
+   "amount": 3800,
+   "row": 12
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-09",
+   "category": "health",
+   "amount": 3000,
+   "row": 12
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-09",
+   "category": "misc",
+   "amount": 11000,
+   "row": 12
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-09",
+   "category": "transport",
+   "amount": 3500,
+   "row": 12
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-10",
+   "category": "misc",
+   "amount": 19705,
+   "row": 13
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-10",
+   "category": "transport",
+   "amount": 5500,
+   "row": 13
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-11",
+   "category": "food",
+   "amount": 4400,
+   "row": 14
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-11",
+   "category": "health",
+   "amount": 2000,
+   "row": 14
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-11",
+   "category": "income",
+   "amount": 12000,
+   "row": 14
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-11",
+   "category": "misc",
+   "amount": 750,
+   "row": 14
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-12",
+   "category": "food",
+   "amount": 2700,
+   "row": 15
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-13",
+   "category": "income",
+   "amount": 20000,
+   "row": 16
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-13",
+   "category": "misc",
+   "amount": 2000,
+   "row": 16
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-13",
+   "category": "transport",
+   "amount": 6000,
+   "row": 16
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-14",
+   "category": "misc",
+   "amount": 15100,
+   "row": 17
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-14",
+   "category": "transport",
+   "amount": 6000,
+   "row": 17
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-15",
+   "category": "food",
+   "amount": 22200,
+   "row": 18
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-15",
+   "category": "income",
+   "amount": 138000,
+   "row": 18
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-15",
+   "category": "misc",
+   "amount": 40500,
+   "row": 18
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-15",
+   "category": "transport",
+   "amount": 15000,
+   "row": 18
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-16",
+   "category": "income",
+   "amount": 1000,
+   "row": 19
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-16",
+   "category": "misc",
+   "amount": 41000,
+   "row": 19
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-16",
+   "category": "transport",
+   "amount": 2500,
+   "row": 19
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-17",
+   "category": "transport",
+   "amount": 13000,
+   "row": 20
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-18",
+   "category": "food",
+   "amount": 11000,
+   "row": 21
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-18",
+   "category": "misc",
+   "amount": 300,
+   "row": 21
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-18",
+   "category": "savings",
+   "amount": 3000,
+   "row": 21
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-18",
+   "category": "transport",
+   "amount": 2000,
+   "row": 21
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-19",
+   "category": "income",
+   "amount": 1000,
+   "row": 22
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-19",
+   "category": "transport",
+   "amount": 5000,
+   "row": 22
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-20",
+   "category": "food",
+   "amount": 3800,
+   "row": 23
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-20",
+   "category": "misc",
+   "amount": 10000,
+   "row": 23
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-20",
+   "category": "transport",
+   "amount": 6000,
+   "row": 23
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-21",
+   "category": "transport",
+   "amount": 5000,
+   "row": 24
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-22",
+   "category": "income",
+   "amount": 3500,
+   "row": 25
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-22",
+   "category": "transport",
+   "amount": 5000,
+   "row": 25
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-23",
+   "category": "food",
+   "amount": 2000,
+   "row": 26
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-23",
+   "category": "income",
+   "amount": 73400,
+   "row": 26
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-23",
+   "category": "misc",
+   "amount": 59400,
+   "row": 26
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-23",
+   "category": "transport",
+   "amount": 4000,
+   "row": 26
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-24",
+   "category": "income",
+   "amount": 111000,
+   "row": 27
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-24",
+   "category": "misc",
+   "amount": 121925,
+   "row": 27
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-24",
+   "category": "transport",
+   "amount": 5500,
+   "row": 27
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-25",
+   "category": "food",
+   "amount": 8500,
+   "row": 28
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-25",
+   "category": "misc",
+   "amount": 1000,
+   "row": 28
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-25",
+   "category": "transport",
+   "amount": 4000,
+   "row": 28
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-26",
+   "category": "food",
+   "amount": 16000,
+   "row": 29
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-26",
+   "category": "income",
+   "amount": 50000,
+   "row": 29
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-26",
+   "category": "misc",
+   "amount": 73000,
+   "row": 29
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-27",
+   "category": "food",
+   "amount": 1000,
+   "row": 30
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-27",
+   "category": "misc",
+   "amount": 2000,
+   "row": 30
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-27",
+   "category": "transport",
+   "amount": 9000,
+   "row": 30
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-28",
+   "category": "food",
+   "amount": 8000,
+   "row": 31
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-28",
+   "category": "transport",
+   "amount": 6000,
+   "row": 31
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-29",
+   "category": "food",
+   "amount": 8800,
+   "row": 32
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-29",
+   "category": "income",
+   "amount": 96963,
+   "row": 32
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-29",
+   "category": "misc",
+   "amount": 81700,
+   "row": 32
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-29",
+   "category": "transport",
+   "amount": 3500,
+   "row": 32
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-30",
+   "category": "food",
+   "amount": 4000,
+   "row": 33
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-30",
+   "category": "income",
+   "amount": 20000,
+   "row": 33
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-30",
+   "category": "misc",
+   "amount": 10000,
+   "row": 33
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-30",
+   "category": "transport",
+   "amount": 5000,
+   "row": 33
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-31",
+   "category": "food",
+   "amount": 3000,
+   "row": 34
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-31",
+   "category": "income",
+   "amount": 3500,
+   "row": 34
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-31",
+   "category": "misc",
+   "amount": 11426,
+   "row": 34
+  },
+  {
+   "sheet": "July Daily Log",
+   "date": "2026-07-31",
+   "category": "transport",
+   "amount": 4500,
+   "row": 34
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-01",
+   "category": "health",
+   "amount": 5000,
+   "row": 4
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-01",
+   "category": "transport",
+   "amount": 7500,
+   "row": 4
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-02",
+   "category": "transport",
+   "amount": 5500,
+   "row": 5
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-03",
+   "category": "food",
+   "amount": 34500,
+   "row": 6
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-03",
+   "category": "health",
+   "amount": 1000,
+   "row": 6
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-03",
+   "category": "income",
+   "amount": 450000,
+   "row": 6
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-03",
+   "category": "misc",
+   "amount": 1000,
+   "row": 6
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-03",
+   "category": "savings",
+   "amount": 100000,
+   "row": 6
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-04",
+   "category": "food",
+   "amount": 4500,
+   "row": 7
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-04",
+   "category": "income",
+   "amount": 2500,
+   "row": 7
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-04",
+   "category": "misc",
+   "amount": 50000,
+   "row": 7
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-04",
+   "category": "transport",
+   "amount": 7500,
+   "row": 7
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-05",
+   "category": "food",
+   "amount": 36000,
+   "row": 8
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-05",
+   "category": "income",
+   "amount": 45000,
+   "row": 8
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-05",
+   "category": "transport",
+   "amount": 6500,
+   "row": 8
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-06",
+   "category": "food",
+   "amount": 8500,
+   "row": 9
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-06",
+   "category": "savings",
+   "amount": 3000,
+   "row": 9
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-07",
+   "category": "food",
+   "amount": 500,
+   "row": 10
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-08",
+   "category": "food",
+   "amount": 2300,
+   "row": 11
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-08",
+   "category": "health",
+   "amount": 5000,
+   "row": 11
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-08",
+   "category": "misc",
+   "amount": 20200,
+   "row": 11
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-08",
+   "category": "transport",
+   "amount": 8500,
+   "row": 11
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-09",
+   "category": "food",
+   "amount": 4000,
+   "row": 12
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-09",
+   "category": "misc",
+   "amount": 60800,
+   "row": 12
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-09",
+   "category": "savings",
+   "amount": 10000,
+   "row": 12
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-10",
+   "category": "food",
+   "amount": 4300,
+   "row": 13
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-10",
+   "category": "income",
+   "amount": 10000,
+   "row": 13
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-10",
+   "category": "misc",
+   "amount": 5000,
+   "row": 13
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-10",
+   "category": "transport",
+   "amount": 5000,
+   "row": 13
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-11",
+   "category": "food",
+   "amount": 3500,
+   "row": 14
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-11",
+   "category": "transport",
+   "amount": 2500,
+   "row": 14
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-12",
+   "category": "food",
+   "amount": 11600,
+   "row": 15
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-12",
+   "category": "income",
+   "amount": 65000,
+   "row": 15
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-12",
+   "category": "transport",
+   "amount": 1500,
+   "row": 15
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-13",
+   "category": "food",
+   "amount": 14500,
+   "row": 16
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-13",
+   "category": "savings",
+   "amount": 10000,
+   "row": 16
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-14",
+   "category": "food",
+   "amount": 3500,
+   "row": 17
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-14",
+   "category": "misc",
+   "amount": 25000,
+   "row": 17
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-15",
+   "category": "food",
+   "amount": 1800,
+   "row": 18
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-15",
+   "category": "health",
+   "amount": 5000,
+   "row": 18
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-15",
+   "category": "income",
+   "amount": 30000,
+   "row": 18
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-15",
+   "category": "transport",
+   "amount": 6000,
+   "row": 18
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-16",
+   "category": "food",
+   "amount": 11800,
+   "row": 19
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-16",
+   "category": "income",
+   "amount": 30000,
+   "row": 19
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-16",
+   "category": "transport",
+   "amount": 6000,
+   "row": 19
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-17",
+   "category": "food",
+   "amount": 5300,
+   "row": 20
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-17",
+   "category": "transport",
+   "amount": 8000,
+   "row": 20
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-18",
+   "category": "food",
+   "amount": 15800,
+   "row": 21
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-18",
+   "category": "income",
+   "amount": 20000,
+   "row": 21
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-18",
+   "category": "transport",
+   "amount": 8500,
+   "row": 21
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-19",
+   "category": "food",
+   "amount": 1000,
+   "row": 22
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-19",
+   "category": "health",
+   "amount": 9000,
+   "row": 22
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-19",
+   "category": "income",
+   "amount": 140000,
+   "row": 22
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-19",
+   "category": "misc",
+   "amount": 127000,
+   "row": 22
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-19",
+   "category": "transport",
+   "amount": 7500,
+   "row": 22
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-20",
+   "category": "food",
+   "amount": 7000,
+   "row": 23
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-20",
+   "category": "misc",
+   "amount": 2400,
+   "row": 23
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-21",
+   "category": "food",
+   "amount": 3000,
+   "row": 24
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-21",
+   "category": "misc",
+   "amount": 30000,
+   "row": 24
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-21",
+   "category": "transport",
+   "amount": 14000,
+   "row": 24
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-22",
+   "category": "transport",
+   "amount": 8500,
+   "row": 25
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-23",
+   "category": "food",
+   "amount": 1200,
+   "row": 26
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-23",
+   "category": "income",
+   "amount": 60000,
+   "row": 26
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-23",
+   "category": "transport",
+   "amount": 5500,
+   "row": 26
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-24",
+   "category": "food",
+   "amount": 6700,
+   "row": 27
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-24",
+   "category": "transport",
+   "amount": 5500,
+   "row": 27
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-25",
+   "category": "food",
+   "amount": 10700,
+   "row": 28
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-25",
+   "category": "income",
+   "amount": 80000,
+   "row": 28
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-25",
+   "category": "misc",
+   "amount": 70300,
+   "row": 28
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-25",
+   "category": "transport",
+   "amount": 2500,
+   "row": 28
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-26",
+   "category": "food",
+   "amount": 25100,
+   "row": 29
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-26",
+   "category": "income",
+   "amount": 10000,
+   "row": 29
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-26",
+   "category": "transport",
+   "amount": 2000,
+   "row": 29
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-27",
+   "category": "food",
+   "amount": 4000,
+   "row": 30
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-27",
+   "category": "income",
+   "amount": 11000,
+   "row": 30
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-27",
+   "category": "misc",
+   "amount": 7500,
+   "row": 30
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-28",
+   "category": "food",
+   "amount": 5200,
+   "row": 31
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-28",
+   "category": "income",
+   "amount": 10000,
+   "row": 31
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-28",
+   "category": "savings",
+   "amount": 3000,
+   "row": 31
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-29",
+   "category": "food",
+   "amount": 500,
+   "row": 32
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-29",
+   "category": "transport",
+   "amount": 7500,
+   "row": 32
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-30",
+   "category": "income",
+   "amount": 4000,
+   "row": 33
+  },
+  {
+   "sheet": "June Daily Log",
+   "date": "2026-06-30",
+   "category": "transport",
+   "amount": 4500,
+   "row": 33
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-01",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 4
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-01",
+   "category": "food",
+   "amount": 10800,
+   "row": 4
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-01",
+   "category": "health",
+   "amount": 1000,
+   "row": 4
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-01",
+   "category": "income",
+   "amount": 70000,
+   "row": 4
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-02",
+   "category": "food",
+   "amount": 9500,
+   "row": 5
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-02",
+   "category": "income",
+   "amount": 40000,
+   "row": 5
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-02",
+   "category": "transport",
+   "amount": 4000,
+   "row": 5
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-03",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 6
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-03",
+   "category": "debt_repay",
+   "amount": 14000,
+   "row": 6
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-03",
+   "category": "food",
+   "amount": 6300,
+   "row": 6
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-03",
+   "category": "income",
+   "amount": 40000,
+   "row": 6
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-03",
+   "category": "transport",
+   "amount": 4000,
+   "row": 6
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-04",
+   "category": "debt_repay",
+   "amount": 240000,
+   "row": 7
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-04",
+   "category": "food",
+   "amount": 12300,
+   "row": 7
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-04",
+   "category": "income",
+   "amount": 17500,
+   "row": 7
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-04",
+   "category": "loan_received",
+   "amount": 175000,
+   "row": 7
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-04",
+   "category": "misc",
+   "amount": 8000,
+   "row": 7
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-04",
+   "category": "transport",
+   "amount": 7000,
+   "row": 7
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-05",
+   "category": "food",
+   "amount": 15500,
+   "row": 8
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-05",
+   "category": "income",
+   "amount": 20000,
+   "row": 8
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-05",
+   "category": "transport",
+   "amount": 5000,
+   "row": 8
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-06",
+   "category": "food",
+   "amount": 4500,
+   "row": 9
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-06",
+   "category": "transport",
+   "amount": 13500,
+   "row": 9
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-07",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 10
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-07",
+   "category": "food",
+   "amount": 5500,
+   "row": 10
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-07",
+   "category": "loan_received",
+   "amount": 1000,
+   "row": 10
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-07",
+   "category": "transport",
+   "amount": 7000,
+   "row": 10
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-08",
+   "category": "debt_repay",
+   "amount": 187396,
+   "row": 11
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-08",
+   "category": "health",
+   "amount": 13500,
+   "row": 11
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-08",
+   "category": "loan_received",
+   "amount": 253100,
+   "row": 11
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-09",
+   "category": "food",
+   "amount": 11000,
+   "row": 12
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-09",
+   "category": "income",
+   "amount": 20000,
+   "row": 12
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-09",
+   "category": "transport",
+   "amount": 7000,
+   "row": 12
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-10",
+   "category": "debt_repay",
+   "amount": 150000,
+   "row": 13
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-10",
+   "category": "food",
+   "amount": 5500,
+   "row": 13
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-10",
+   "category": "health",
+   "amount": 45000,
+   "row": 13
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-10",
+   "category": "income",
+   "amount": 150000,
+   "row": 13
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-10",
+   "category": "loan_received",
+   "amount": 161000,
+   "row": 13
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-10",
+   "category": "personal_care",
+   "amount": 10000,
+   "row": 13
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-10",
+   "category": "transport",
+   "amount": 7000,
+   "row": 13
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-11",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 14
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-11",
+   "category": "income",
+   "amount": 20000,
+   "row": 14
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-12",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 15
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-12",
+   "category": "food",
+   "amount": 6800,
+   "row": 15
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-12",
+   "category": "transport",
+   "amount": 7000,
+   "row": 15
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-13",
+   "category": "food",
+   "amount": 4000,
+   "row": 16
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-13",
+   "category": "misc",
+   "amount": 3000,
+   "row": 16
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-13",
+   "category": "transport",
+   "amount": 7000,
+   "row": 16
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-14",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 17
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-14",
+   "category": "food",
+   "amount": 3500,
+   "row": 17
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-14",
+   "category": "misc",
+   "amount": 100,
+   "row": 17
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-14",
+   "category": "personal_care",
+   "amount": 15000,
+   "row": 17
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-14",
+   "category": "transport",
+   "amount": 7000,
+   "row": 17
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-16",
+   "category": "debt_repay",
+   "amount": 51000,
+   "row": 19
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-16",
+   "category": "food",
+   "amount": 3500,
+   "row": 19
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-16",
+   "category": "transport",
+   "amount": 7000,
+   "row": 19
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-17",
+   "category": "food",
+   "amount": 2000,
+   "row": 20
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-17",
+   "category": "transport",
+   "amount": 7000,
+   "row": 20
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-18",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 21
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-18",
+   "category": "debt_repay",
+   "amount": 123930,
+   "row": 21
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-18",
+   "category": "food",
+   "amount": 3000,
+   "row": 21
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-18",
+   "category": "income",
+   "amount": 150000,
+   "row": 21
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-18",
+   "category": "transport",
+   "amount": 7000,
+   "row": 21
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-19",
+   "category": "entertainment",
+   "amount": 15000,
+   "row": 22
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-19",
+   "category": "food",
+   "amount": 9000,
+   "row": 22
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-19",
+   "category": "income",
+   "amount": 50000,
+   "row": 22
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-19",
+   "category": "transport",
+   "amount": 7000,
+   "row": 22
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-20",
+   "category": "debt_repay",
+   "amount": 103068,
+   "row": 23
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-20",
+   "category": "income",
+   "amount": 150000,
+   "row": 23
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-20",
+   "category": "transport",
+   "amount": 7000,
+   "row": 23
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-21",
+   "category": "food",
+   "amount": 7300,
+   "row": 24
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-21",
+   "category": "income",
+   "amount": 43000,
+   "row": 24
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-21",
+   "category": "transport",
+   "amount": 7000,
+   "row": 24
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-22",
+   "category": "food",
+   "amount": 5000,
+   "row": 25
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-23",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 26
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-23",
+   "category": "food",
+   "amount": 11500,
+   "row": 26
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-23",
+   "category": "transport",
+   "amount": 7000,
+   "row": 26
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-24",
+   "category": "airtime_data",
+   "amount": 69000,
+   "row": 27
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-24",
+   "category": "food",
+   "amount": 2000,
+   "row": 27
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-24",
+   "category": "transport",
+   "amount": 7000,
+   "row": 27
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-25",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 28
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-25",
+   "category": "food",
+   "amount": 7000,
+   "row": 28
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-25",
+   "category": "income",
+   "amount": 61000,
+   "row": 28
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-25",
+   "category": "transport",
+   "amount": 7000,
+   "row": 28
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-26",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 29
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-26",
+   "category": "food",
+   "amount": 7000,
+   "row": 29
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-26",
+   "category": "income",
+   "amount": 22000,
+   "row": 29
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-26",
+   "category": "misc",
+   "amount": 5000,
+   "row": 29
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-26",
+   "category": "transport",
+   "amount": 7000,
+   "row": 29
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-27",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 30
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-27",
+   "category": "food",
+   "amount": 10800,
+   "row": 30
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-27",
+   "category": "transport",
+   "amount": 7000,
+   "row": 30
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-28",
+   "category": "airtime_data",
+   "amount": 1500,
+   "row": 31
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-28",
+   "category": "entertainment",
+   "amount": 9000,
+   "row": 31
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-28",
+   "category": "food",
+   "amount": 9000,
+   "row": 31
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-28",
+   "category": "income",
+   "amount": 40000,
+   "row": 31
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-28",
+   "category": "loan_received",
+   "amount": 280000,
+   "row": 31
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-28",
+   "category": "personal_care",
+   "amount": 230000,
+   "row": 31
+  },
+  {
+   "sheet": "November log",
+   "date": "2026-11-28",
+   "category": "transport",
+   "amount": 21000,
+   "row": 31
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-01",
+   "category": "food",
+   "amount": 7000,
+   "row": 4
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-01",
+   "category": "transport",
+   "amount": 2000,
+   "row": 4
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-02",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 5
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-02",
+   "category": "food",
+   "amount": 8000,
+   "row": 5
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-02",
+   "category": "loan_received",
+   "amount": 50000,
+   "row": 5
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-02",
+   "category": "transport",
+   "amount": 4000,
+   "row": 5
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-03",
+   "category": "food",
+   "amount": 2000,
+   "row": 6
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-03",
+   "category": "income",
+   "amount": 50000,
+   "row": 6
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-04",
+   "category": "food",
+   "amount": 2800,
+   "row": 7
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-05",
+   "category": "food",
+   "amount": 12500,
+   "row": 8
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-05",
+   "category": "income",
+   "amount": 490000,
+   "row": 8
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-05",
+   "category": "transport",
+   "amount": 4000,
+   "row": 8
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-06",
+   "category": "debt_repay",
+   "amount": 200000,
+   "row": 9
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-06",
+   "category": "food",
+   "amount": 5100,
+   "row": 9
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-06",
+   "category": "loan_received",
+   "amount": 165000,
+   "row": 9
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-06",
+   "category": "misc",
+   "amount": 227000,
+   "row": 9
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-06",
+   "category": "personal_care",
+   "amount": 3000,
+   "row": 9
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-07",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 10
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-07",
+   "category": "food",
+   "amount": 5500,
+   "row": 10
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-07",
+   "category": "income",
+   "amount": 20000,
+   "row": 10
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-07",
+   "category": "transport",
+   "amount": 12000,
+   "row": 10
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-08",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 11
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-08",
+   "category": "food",
+   "amount": 6000,
+   "row": 11
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-08",
+   "category": "income",
+   "amount": 60000,
+   "row": 11
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-08",
+   "category": "transport",
+   "amount": 10600,
+   "row": 11
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-09",
+   "category": "debt_repay",
+   "amount": 50000,
+   "row": 12
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-09",
+   "category": "food",
+   "amount": 4800,
+   "row": 12
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-10",
+   "category": "food",
+   "amount": 6800,
+   "row": 13
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-10",
+   "category": "transport",
+   "amount": 4000,
+   "row": 13
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-11",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 14
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-11",
+   "category": "food",
+   "amount": 5800,
+   "row": 14
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-11",
+   "category": "loan_received",
+   "amount": 1000,
+   "row": 14
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-11",
+   "category": "transport",
+   "amount": 8500,
+   "row": 14
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-12",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 15
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-12",
+   "category": "food",
+   "amount": 2000,
+   "row": 15
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-12",
+   "category": "transport",
+   "amount": 10000,
+   "row": 15
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-13",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 16
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-13",
+   "category": "food",
+   "amount": 2000,
+   "row": 16
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-13",
+   "category": "loan_received",
+   "amount": 1000,
+   "row": 16
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-13",
+   "category": "transport",
+   "amount": 9500,
+   "row": 16
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-14",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 17
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-14",
+   "category": "debt_repay",
+   "amount": 124000,
+   "row": 17
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-14",
+   "category": "food",
+   "amount": 1000,
+   "row": 17
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-14",
+   "category": "income",
+   "amount": 100000,
+   "row": 17
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-14",
+   "category": "transport",
+   "amount": 11000,
+   "row": 17
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-15",
+   "category": "airtime_data",
+   "amount": 500,
+   "row": 18
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-15",
+   "category": "food",
+   "amount": 1000,
+   "row": 18
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-15",
+   "category": "income",
+   "amount": 50000,
+   "row": 18
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-15",
+   "category": "loan_received",
+   "amount": 195000,
+   "row": 18
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-15",
+   "category": "misc",
+   "amount": 90000,
+   "row": 18
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-15",
+   "category": "personal_care",
+   "amount": 90000,
+   "row": 18
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-15",
+   "category": "transport",
+   "amount": 10000,
+   "row": 18
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-16",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 19
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-16",
+   "category": "food",
+   "amount": 4000,
+   "row": 19
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-16",
+   "category": "income",
+   "amount": 15000,
+   "row": 19
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-16",
+   "category": "misc",
+   "amount": 110000,
+   "row": 19
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-16",
+   "category": "personal_care",
+   "amount": 15000,
+   "row": 19
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-16",
+   "category": "transport",
+   "amount": 13000,
+   "row": 19
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-17",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 20
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-17",
+   "category": "food",
+   "amount": 3000,
+   "row": 20
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-17",
+   "category": "income",
+   "amount": 30000,
+   "row": 20
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-17",
+   "category": "loan_received",
+   "amount": 1000,
+   "row": 20
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-17",
+   "category": "transport",
+   "amount": 9000,
+   "row": 20
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-18",
+   "category": "income",
+   "amount": 194000,
+   "row": 21
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-19",
+   "category": "airtime_data",
+   "amount": 4000,
+   "row": 22
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-19",
+   "category": "food",
+   "amount": 3000,
+   "row": 22
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-19",
+   "category": "income",
+   "amount": 50000,
+   "row": 22
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-20",
+   "category": "debt_repay",
+   "amount": 200000,
+   "row": 23
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-20",
+   "category": "food",
+   "amount": 2800,
+   "row": 23
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-20",
+   "category": "misc",
+   "amount": 20500,
+   "row": 23
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-20",
+   "category": "transport",
+   "amount": 11000,
+   "row": 23
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-21",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 24
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-21",
+   "category": "food",
+   "amount": 3000,
+   "row": 24
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-21",
+   "category": "transport",
+   "amount": 11000,
+   "row": 24
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-22",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 25
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-22",
+   "category": "food",
+   "amount": 2000,
+   "row": 25
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-22",
+   "category": "income",
+   "amount": 10000,
+   "row": 25
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-22",
+   "category": "transport",
+   "amount": 6000,
+   "row": 25
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-23",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 26
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-23",
+   "category": "food",
+   "amount": 3000,
+   "row": 26
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-23",
+   "category": "income",
+   "amount": 10000,
+   "row": 26
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-23",
+   "category": "transport",
+   "amount": 4000,
+   "row": 26
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-24",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 27
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-24",
+   "category": "debt_repay",
+   "amount": 50000,
+   "row": 27
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-24",
+   "category": "food",
+   "amount": 10000,
+   "row": 27
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-24",
+   "category": "income",
+   "amount": 42000,
+   "row": 27
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-24",
+   "category": "transport",
+   "amount": 7000,
+   "row": 27
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-25",
+   "category": "food",
+   "amount": 19000,
+   "row": 28
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-26",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 29
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-26",
+   "category": "food",
+   "amount": 5500,
+   "row": 29
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-26",
+   "category": "income",
+   "amount": 95000,
+   "row": 29
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-26",
+   "category": "transport",
+   "amount": 4000,
+   "row": 29
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-27",
+   "category": "transport",
+   "amount": 4000,
+   "row": 30
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-28",
+   "category": "food",
+   "amount": 5500,
+   "row": 31
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-28",
+   "category": "income",
+   "amount": 30000,
+   "row": 31
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-28",
+   "category": "transport",
+   "amount": 4000,
+   "row": 31
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-29",
+   "category": "entertainment",
+   "amount": 3000,
+   "row": 32
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-29",
+   "category": "food",
+   "amount": 7500,
+   "row": 32
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-29",
+   "category": "income",
+   "amount": 10000,
+   "row": 32
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-29",
+   "category": "transport",
+   "amount": 5000,
+   "row": 32
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-30",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 33
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-30",
+   "category": "income",
+   "amount": 12000,
+   "row": 33
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-30",
+   "category": "transport",
+   "amount": 11000,
+   "row": 33
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-31",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 34
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-31",
+   "category": "entertainment",
+   "amount": 63000,
+   "row": 34
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-31",
+   "category": "food",
+   "amount": 20000,
+   "row": 34
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-31",
+   "category": "income",
+   "amount": 10000,
+   "row": 34
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-31",
+   "category": "loan_received",
+   "amount": 63000,
+   "row": 34
+  },
+  {
+   "sheet": "October log",
+   "date": "2026-10-31",
+   "category": "transport",
+   "amount": 7000,
+   "row": 34
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-01",
+   "category": "food",
+   "amount": 4000,
+   "row": 4
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-01",
+   "category": "income",
+   "amount": 200000,
+   "row": 4
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-01",
+   "category": "misc",
+   "amount": 10000,
+   "row": 4
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-01",
+   "category": "transport",
+   "amount": 3000,
+   "row": 4
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-02",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 5
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-02",
+   "category": "entertainment",
+   "amount": 3000,
+   "row": 5
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-02",
+   "category": "income",
+   "amount": 13500,
+   "row": 5
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-02",
+   "category": "misc",
+   "amount": 10500,
+   "row": 5
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-02",
+   "category": "transport",
+   "amount": 6000,
+   "row": 5
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-03",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 6
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-03",
+   "category": "food",
+   "amount": 8000,
+   "row": 6
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-03",
+   "category": "health",
+   "amount": 1000,
+   "row": 6
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-03",
+   "category": "income",
+   "amount": 14500,
+   "row": 6
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-03",
+   "category": "transport",
+   "amount": 3000,
+   "row": 6
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-04",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 7
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-04",
+   "category": "food",
+   "amount": 2000,
+   "row": 7
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-04",
+   "category": "transport",
+   "amount": 6000,
+   "row": 7
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-05",
+   "category": "food",
+   "amount": 2300,
+   "row": 8
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-06",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 9
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-06",
+   "category": "entertainment",
+   "amount": 2000,
+   "row": 9
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-06",
+   "category": "food",
+   "amount": 1400,
+   "row": 9
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-06",
+   "category": "health",
+   "amount": 11500,
+   "row": 9
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-07",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 10
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-07",
+   "category": "misc",
+   "amount": 1000,
+   "row": 10
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-07",
+   "category": "transport",
+   "amount": 4000,
+   "row": 10
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-08",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 11
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-08",
+   "category": "food",
+   "amount": 7300,
+   "row": 11
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-08",
+   "category": "loan_received",
+   "amount": 2868,
+   "row": 11
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-08",
+   "category": "transport",
+   "amount": 5000,
+   "row": 11
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-09",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 12
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-09",
+   "category": "debt_repay",
+   "amount": 2868,
+   "row": 12
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-09",
+   "category": "food",
+   "amount": 3500,
+   "row": 12
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-09",
+   "category": "personal_care",
+   "amount": 10000,
+   "row": 12
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-09",
+   "category": "transport",
+   "amount": 4500,
+   "row": 12
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-10",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 13
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-10",
+   "category": "food",
+   "amount": 10500,
+   "row": 13
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-10",
+   "category": "income",
+   "amount": 146000,
+   "row": 13
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-10",
+   "category": "transport",
+   "amount": 5000,
+   "row": 13
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-11",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 14
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-11",
+   "category": "entertainment",
+   "amount": 20000,
+   "row": 14
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-11",
+   "category": "transport",
+   "amount": 6000,
+   "row": 14
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-12",
+   "category": "debt_repay",
+   "amount": 3575,
+   "row": 15
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-12",
+   "category": "food",
+   "amount": 5000,
+   "row": 15
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-12",
+   "category": "loan_received",
+   "amount": 200000,
+   "row": 15
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-13",
+   "category": "airtime_data",
+   "amount": 31000,
+   "row": 16
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-13",
+   "category": "debt_repay",
+   "amount": 1000,
+   "row": 16
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-13",
+   "category": "food",
+   "amount": 31000,
+   "row": 16
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-13",
+   "category": "transport",
+   "amount": 67000,
+   "row": 16
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-14",
+   "category": "misc",
+   "amount": 5000,
+   "row": 17
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-15",
+   "category": "food",
+   "amount": 150000,
+   "row": 18
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-16",
+   "category": "airtime_data",
+   "amount": 8000,
+   "row": 19
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-16",
+   "category": "food",
+   "amount": 1000,
+   "row": 19
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-16",
+   "category": "income",
+   "amount": 125000,
+   "row": 19
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-17",
+   "category": "airtime_data",
+   "amount": 6000,
+   "row": 20
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-18",
+   "category": "food",
+   "amount": 13000,
+   "row": 21
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-18",
+   "category": "transport",
+   "amount": 54000,
+   "row": 21
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-19",
+   "category": "debt_repay",
+   "amount": 11000,
+   "row": 22
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-19",
+   "category": "food",
+   "amount": 9000,
+   "row": 22
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-19",
+   "category": "income",
+   "amount": 70000,
+   "row": 22
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-19",
+   "category": "loan_received",
+   "amount": 11000,
+   "row": 22
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-19",
+   "category": "misc",
+   "amount": 5000,
+   "row": 22
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-20",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 23
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-20",
+   "category": "food",
+   "amount": 25000,
+   "row": 23
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-20",
+   "category": "income",
+   "amount": 22000,
+   "row": 23
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-21",
+   "category": "airtime_data",
+   "amount": 1000,
+   "row": 24
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-21",
+   "category": "debt_repay",
+   "amount": 1000,
+   "row": 24
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-21",
+   "category": "transport",
+   "amount": 5000,
+   "row": 24
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-22",
+   "category": "food",
+   "amount": 5000,
+   "row": 25
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-22",
+   "category": "loan_received",
+   "amount": 64430,
+   "row": 25
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-23",
+   "category": "airtime_data",
+   "amount": 2000,
+   "row": 26
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-23",
+   "category": "food",
+   "amount": 5800,
+   "row": 26
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-23",
+   "category": "income",
+   "amount": 26000,
+   "row": 26
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-23",
+   "category": "misc",
+   "amount": 30000,
+   "row": 26
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-23",
+   "category": "personal_care",
+   "amount": 3000,
+   "row": 26
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-23",
+   "category": "transport",
+   "amount": 6000,
+   "row": 26
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-24",
+   "category": "airtime_data",
+   "amount": 68000,
+   "row": 27
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-24",
+   "category": "food",
+   "amount": 6000,
+   "row": 27
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-24",
+   "category": "loan_received",
+   "amount": 68000,
+   "row": 27
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-25",
+   "category": "food",
+   "amount": 6000,
+   "row": 28
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-26",
+   "category": "food",
+   "amount": 1000,
+   "row": 29
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-27",
+   "category": "food",
+   "amount": 2500,
+   "row": 30
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-28",
+   "category": "entertainment",
+   "amount": 25000,
+   "row": 31
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-28",
+   "category": "food",
+   "amount": 11000,
+   "row": 31
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-28",
+   "category": "loan_received",
+   "amount": 60000,
+   "row": 31
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-28",
+   "category": "misc",
+   "amount": 3000,
+   "row": 31
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-28",
+   "category": "transport",
+   "amount": 4000,
+   "row": 31
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-29",
+   "category": "food",
+   "amount": 2500,
+   "row": 32
+  },
+  {
+   "sheet": "September Log",
+   "date": "2026-09-30",
+   "category": "food",
+   "amount": 2000,
+   "row": 33
+  },
+  {
+   "sheet": "September Log",
+   "date": null,
+   "category": "food",
+   "amount": 3800,
+   "row": 34
+  }
+ ]
+}

@@ -16,6 +16,7 @@ import {
   Settings,
   ShieldCheck,
   Users,
+  WalletCards,
 } from "lucide-react";
 import { DaymarkMark } from "@/components/brand/daymark-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -34,6 +35,7 @@ const NAV = [
   { href: "/app/grid", label: "Grid", icon: Grid3X3 },
   { href: "/app/habits", label: "Habits", icon: ListChecks },
   { href: "/app/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/app/finance", label: "Finance", icon: WalletCards },
   { href: "/app/accountability", label: "Accountability", icon: HeartHandshake },
   { href: "/app/circles", label: "Circles", icon: Users },
   { href: "/app/discover", label: "Discover", icon: Compass },

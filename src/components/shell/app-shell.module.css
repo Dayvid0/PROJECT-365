@@ -402,6 +402,8 @@
   inset: auto 0 0;
   z-index: 20;
   display: flex;
+  width: 100%;
+  max-width: 100vw;
   gap: 0.125rem;
   overflow-x: auto;
   padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));

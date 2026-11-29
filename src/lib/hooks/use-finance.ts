@@ -1,0 +1,105 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import type { FinanceBootstrap, FinanceImportPreview, FinancePeriod } from "@/domain/finance/types";
+import type { FinanceImportCommitInput } from "@/domain/finance/validation";
+import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
+import { workspaceKeys } from "@/lib/query/query-keys";
+
+export function useFinance(userId: string, period: FinancePeriod = "monthly") {
+  return useQuery({
+    queryKey: workspaceKeys.finance(userId, period),
+    queryFn: () => apiFetch<FinanceBootstrap>(`/api/workspace/finance/bootstrap?period=${period}`),
+    staleTime: 30_000,
+  });
+}
+
+interface FinanceWrite {
+  userId: string;
+  resource: string;
+  data: Record<string, unknown>;
+  id?: string;
+}
+
+export function useFinanceWrite() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, resource, data, id }: FinanceWrite) => {
+      const path = `/api/workspace/finance/${resource}`;
+      const result = await apiFetch<{ id: string; resource: string }>(path, {
+        method: id ? "PATCH" : "POST",
+        body: JSON.stringify({ resource, ...(id ? { id } : {}), data }),
+      });
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) });
+      return result;
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
+export function useFinanceDelete() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, resource, id }: { userId: string; resource: string; id: string }) => {
+      const result = await apiFetch<{ deleted: true }>(
+        `/api/workspace/finance/${resource}?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      );
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) });
+      return result;
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
+export function useFinanceImport() {
+  const queryClient = useQueryClient();
+  const preview = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/workspace/finance/import/preview", {
+        method: "POST",
+        credentials: "same-origin",
+        body: form,
+      });
+      if (!response.ok) {
+        let message = "Could not read that workbook.";
+        try {
+          const payload = (await response.json()) as { error?: { message?: string } };
+          message = payload.error?.message ?? message;
+        } catch { /* keep the visible fallback */ }
+        throw new WorkspaceHttpError(response.status, "IMPORT_FAILED", message);
+      }
+      return (await response.json()) as FinanceImportPreview;
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const commit = useMutation({
+    mutationFn: async ({ userId, input }: { userId: string; input: FinanceImportCommitInput }) => {
+      const result = await apiFetch<{ imported: number; batchId: string }>(
+        "/api/workspace/finance/import/commit",
+        { method: "POST", body: JSON.stringify(input) }
+      );
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) });
+      return result;
+    },
+    onSuccess: (result) => toast.success(`${result.imported} rows imported.`),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return { preview, commit };
+}
+
+export function useFinanceSeed() {
+  const queryClient = useQueryClient();
+  return useMutation<{ seeded: boolean; rowCount: number }, Error, { userId: string }>({
+    mutationFn: () =>
+      apiFetch<{ seeded: boolean; rowCount: number }>("/api/workspace/finance/seed", { method: "POST" }),
+    onSuccess: (result, variables) => {
+      queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(variables.userId) });
+      toast.success(result.seeded ? "Workbook history loaded." : "Workbook history was already loaded.");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}

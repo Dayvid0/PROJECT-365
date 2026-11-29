@@ -66,6 +66,7 @@ import {
   type HabitScheduleVersionRow,
   type ScheduleExceptionRow,
 } from "@/server/db/schema";
+import { financeRepository } from "./finance-repository";
 import { NotFoundError, ValidationError } from "./errors";
 
 function toHabit(row: HabitRow): Habit {
@@ -836,7 +837,7 @@ export const workspaceRepository = {
   },
 
   async getWorkspaceBackup(userId: string) {
-    const [profile, habitList, scheduleList, exceptionList, logList, reminderList, noteRows] =
+    const [profile, habitList, scheduleList, exceptionList, logList, reminderList, noteRows, finance] =
       await Promise.all([
         getProfile(userId),
         listHabits(userId),
@@ -852,6 +853,7 @@ export const workspaceRepository = {
           })
           .from(weeklyReviews)
           .where(eq(weeklyReviews.userId, userId)),
+        financeRepository.exportData(userId),
       ]);
     return buildWorkspaceBackup({
       profile,
@@ -865,6 +867,7 @@ export const workspaceRepository = {
         note: row.note,
         updatedAt: row.updatedAt.toISOString(),
       })),
+      finance,
     });
   },
 
@@ -1007,6 +1010,10 @@ export const workspaceRepository = {
           updatedAt: now,
         })
         .where(eq(userPreferences.userId, userId));
+
+      if (backup.finance) {
+        await financeRepository.restoreData(userId, backup.finance, tx);
+      }
     });
   },
 
@@ -1116,6 +1123,7 @@ export const workspaceRepository = {
         await tx.delete(circles).where(inArray(circles.id, ownedCircleIds));
       }
 
+      await financeRepository.deleteAllForUser(userId, tx);
       await tx.delete(habits).where(eq(habits.userId, userId));
       await tx.delete(sessions).where(eq(sessions.userId, userId));
       await tx.delete(accounts).where(eq(accounts.userId, userId));

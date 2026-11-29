@@ -1,0 +1,179 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { FINANCE_TRANSACTION_LABELS } from "@/domain/finance/constants";
+import { formatFinanceMoney } from "@/domain/finance/format";
+import { FINANCE_TRANSACTION_TYPES, type FinanceImportPreview, type FinanceTransactionType } from "@/domain/finance/types";
+import { TransactionForm } from "@/components/finance/finance-forms";
+import { FinanceStatus, FinanceTransactionTable } from "@/components/finance/finance-panels";
+import { useFinancePeriod } from "@/components/finance/finance-period-context";
+import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { useFinance, useFinanceDelete, useFinanceImport } from "@/lib/hooks/use-finance";
+import styles from "@/components/finance/finance.module.css";
+
+export default function FinanceTransactionsPage() {
+  const userId = useWorkspaceUserId();
+  const { period } = useFinancePeriod();
+  const { data, isLoading, isError } = useFinance(userId, period);
+  const remove = useFinanceDelete();
+  const importer = useFinanceImport();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<FinanceImportPreview | null>(null);
+  const [filter, setFilter] = useState<FinanceTransactionType | "all">("all");
+  const [search, setSearch] = useState("");
+
+  async function handleFile(file: File | undefined) {
+    if (!file) return;
+    const result = await importer.preview.mutateAsync(file).catch(() => null);
+    if (result) setPreview(result);
+  }
+
+  const transactions = (data?.transactions ?? [])
+    .filter((transaction) => filter === "all" || transaction.type === filter)
+    .filter((transaction) => transaction.description.toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => (b.occurredOn ?? "9999").localeCompare(a.occurredOn ?? "9999"));
+
+  async function removeTransaction(id: string) {
+    try {
+      await remove.mutateAsync({ userId, resource: "transactions", id });
+      toast.success("Transaction removed.");
+    } catch { /* the hook shows the error */ }
+  }
+
+  return (
+    <div className={styles.stack}>
+      <FinanceStatus isLoading={isLoading} isError={isError} hasData={Boolean(data && data.transactions.length > 0)}>
+        {data ? (
+          <>
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <h2 className={styles.panelTitle}>All transactions</h2>
+                  <p className={styles.panelDescription}>{data.transactions.length} private records. Delete removes a single row.</p>
+                </div>
+                <div className={styles.actions}>
+                  <label className={styles.field}>
+                    <span className={styles.label}>Find</span>
+                    <input className={styles.input} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search descriptions" />
+                  </label>
+                  <label className={styles.field}>
+                    <span className={styles.label}>Kind</span>
+                    <select className={styles.select} value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
+                      <option value="all">All kinds</option>
+                      {FINANCE_TRANSACTION_TYPES.map((type) => (
+                        <option key={type} value={type}>{FINANCE_TRANSACTION_LABELS[type]}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div className={styles.panelBody}>
+                <FinanceTransactionTable
+                  transactions={transactions}
+                  categories={data.categories}
+                  accounts={data.accounts}
+                  currency={data.accounts[0]?.currency ?? "UGX"}
+                  onDelete={removeTransaction}
+                />
+              </div>
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div>
+                  <h2 className={styles.panelTitle}>Add a transaction</h2>
+                  <p className={styles.panelDescription}>Kind determines how the record affects cash, debt, and net worth.</p>
+                </div>
+              </div>
+              <div className={styles.panelBody}>
+                <TransactionForm
+                  userId={userId}
+                  accounts={data.accounts}
+                  categories={data.categories}
+                  debts={data.debts}
+                  goals={data.goals}
+                />
+              </div>
+            </section>
+          </>
+        ) : null}
+      </FinanceStatus>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHeader}>
+          <div>
+            <h2 className={styles.panelTitle}>Workbook import</h2>
+            <p className={styles.panelDescription}>Preview first. Rows with errors are skipped; warnings stay visible and importable.</p>
+          </div>
+          <a className={styles.button} href="/api/workspace/finance/export" download>Export finance JSON</a>
+        </div>
+        <div className={styles.panelBody}>
+          <div className={styles.actions}>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".xlsx,.csv"
+              onChange={(event) => handleFile(event.target.files?.[0])}
+              aria-label="Choose workbook"
+            />
+            <button type="button" className={styles.button} disabled={importer.preview.isPending} onClick={() => fileRef.current?.click()}>
+              {importer.preview.isPending ? "Reading…" : "Preview workbook"}
+            </button>
+          </div>
+          {preview ? (
+            <div className={styles.stack}>
+              <p className={styles.meta}>
+                {preview.rows.length} rows · {preview.issues.length} issue(s) · {preview.fileName}
+              </p>
+              {preview.issues.length > 0 ? (
+                <div className={styles.warning}>
+                  {preview.issues.slice(0, 8).map((issue, index) => (
+                    <div key={`${issue.row}-${issue.field}-${index}`}>
+                      Row {issue.row}: {issue.message}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Row</th><th scope="col">Date</th><th scope="col">Kind</th>
+                      <th scope="col">Description</th><th scope="col">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.rows.slice(0, 30).map((row) => (
+                      <tr key={`${row.row}-${row.description}-${row.type}`}>
+                        <td>{row.row}</td>
+                        <td>{row.occurredOn ?? "Needs date"}</td>
+                        <td>{FINANCE_TRANSACTION_LABELS[row.type]}</td>
+                        <td>{row.description}{row.issues.length ? <span className={styles.errorText}> · review</span> : null}</td>
+                        <td className={styles.money}>{formatFinanceMoney(row.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  disabled={importer.commit.isPending || preview.rows.length === 0}
+                  onClick={() => importer.commit.mutate(
+                    { userId, input: { fileName: preview.fileName, rows: preview.rows } },
+                    { onSuccess: () => setPreview(null) }
+                  )}
+                >
+                  {importer.commit.isPending ? "Importing…" : "Commit import"}
+                </button>
+                <span className={styles.meta}>Showing the first 30 rows; commits include every previewed row.</span>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}

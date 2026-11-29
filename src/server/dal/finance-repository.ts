@@ -1,0 +1,610 @@
+import { and, eq } from "drizzle-orm";
+import { ulid } from "ulidx";
+import {
+  buildFinanceOverview,
+  buildFinanceReports,
+  deriveLedgerState,
+} from "@/domain/finance/calculations";
+import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
+import type { FinanceBackupInput } from "@/domain/finance/backup";
+import { buildWorkbookSeed, FINANCE_SEED_BATCH_ID, type WorkbookSeed } from "@/domain/finance/seed";
+import type {
+  FinanceAccount,
+  FinanceBootstrap,
+  FinanceBudget,
+  FinanceCategory,
+  FinanceCategoryKind,
+  FinanceDebt,
+  FinanceImportBatch,
+  FinancePeriod,
+  FinanceRecurringRule,
+  FinanceSavingsGoal,
+  FinanceTransaction,
+} from "@/domain/finance/types";
+import type {
+  CreateFinanceAccountInput,
+  CreateFinanceBudgetInput,
+  CreateFinanceCategoryInput,
+  CreateFinanceDebtInput,
+  CreateFinanceGoalInput,
+  CreateFinanceRecurringInput,
+  CreateFinanceTransactionInput,
+  FinanceImportCommitInput,
+} from "@/domain/finance/validation";
+import { db, type DbExecutor } from "@/server/db";
+import {
+  financeAccounts,
+  financeBudgets,
+  financeCategories,
+  financeDebts,
+  financeGoals,
+  financeImportBatches,
+  financeRecurringRules,
+  financeTransactions,
+  type FinanceAccountRow,
+  type FinanceBudgetRow,
+  type FinanceCategoryRow,
+  type FinanceDebtRow,
+  type FinanceGoalRow,
+  type FinanceImportBatchRow,
+  type FinanceRecurringRow,
+  type FinanceTransactionRow,
+} from "@/server/db/schema";
+import { NotFoundError, ValidationError } from "./errors";
+
+function toAccount(row: FinanceAccountRow): FinanceAccount {
+  return {
+    id: row.id, userId: row.userId, name: row.name, type: row.type,
+    currency: row.currency, openingBalance: row.openingBalance,
+    currentBalance: row.currentBalance, isSample: row.isSample,
+    createdAt: row.createdAt.getTime(), updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function toCategory(row: FinanceCategoryRow): FinanceCategory {
+  return {
+    id: row.id, userId: row.userId, name: row.name, kind: row.kind,
+    position: row.position, isActive: row.isActive,
+  };
+}
+
+function toTransaction(row: FinanceTransactionRow): FinanceTransaction {
+  return {
+    id: row.id, userId: row.userId, accountId: row.accountId,
+    relatedAccountId: row.relatedAccountId, type: row.type,
+    categoryId: row.categoryId, subcategory: row.subcategory, amount: row.amount,
+    occurredOn: row.occurredOn, occurredAt: row.occurredAt?.getTime() ?? null,
+    datePrecision: row.datePrecision, description: row.description,
+    merchant: row.merchant, notes: row.notes, tags: row.tags ?? [],
+    source: row.source, importBatchId: row.importBatchId,
+    importRowKey: row.importRowKey, debtId: row.debtId, goalId: row.goalId,
+    recurringRuleId: row.recurringRuleId,
+    createdAt: row.createdAt.getTime(), updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function toBudget(row: FinanceBudgetRow): FinanceBudget {
+  return {
+    id: row.id, userId: row.userId, scope: row.scope, categoryId: row.categoryId,
+    period: row.period, amount: row.amount, rollover: row.rollover,
+    startDate: row.startDate, isActive: row.isActive,
+  };
+}
+
+function toGoal(row: FinanceGoalRow): FinanceSavingsGoal {
+  return {
+    id: row.id, userId: row.userId, name: row.name, targetAmount: row.targetAmount,
+    openingSaved: row.openingSaved, currentSaved: row.currentSaved,
+    targetDate: row.targetDate, contributionFrequency: row.contributionFrequency,
+    contributionAmount: row.contributionAmount, position: row.position,
+    createdAt: row.createdAt.getTime(), updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function toDebt(row: FinanceDebtRow): FinanceDebt {
+  return {
+    id: row.id, userId: row.userId, lender: row.lender,
+    originalAmount: row.originalAmount, outstandingBalance: row.outstandingBalance,
+    totalPrincipalPaid: row.totalPrincipalPaid, totalInterestPaid: row.totalInterestPaid,
+    interestRateBps: row.interestRateBps, loanDate: row.loanDate, dueDate: row.dueDate,
+    status: row.status, notes: row.notes,
+    createdAt: row.createdAt.getTime(), updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function toRecurring(row: FinanceRecurringRow): FinanceRecurringRule {
+  return {
+    id: row.id, userId: row.userId, name: row.name, type: row.type,
+    accountId: row.accountId, relatedAccountId: row.relatedAccountId,
+    categoryId: row.categoryId, amount: row.amount, cadence: row.cadence,
+    nextRunDate: row.nextRunDate, endDate: row.endDate, isActive: row.isActive,
+    createdAt: row.createdAt.getTime(),
+  };
+}
+
+function toBatch(row: FinanceImportBatchRow): FinanceImportBatch {
+  return {
+    id: row.id, userId: row.userId, fileName: row.fileName, rowCount: row.rowCount,
+    issueCount: row.issueCount, status: row.status, createdAt: row.createdAt.getTime(),
+  };
+}
+
+/** Backup records are workspace-owned, so the redundant userId is omitted. */
+function withoutUserId<T extends { userId: string }>(value: T): Omit<T, "userId"> {
+  const copy = { ...value } as Partial<T>;
+  delete copy.userId;
+  return copy as Omit<T, "userId">;
+}
+
+async function rederiveBalances(userId: string, executor: DbExecutor = db): Promise<void> {
+  const [accountRows, debtRows, goalRows, transactionRows] = await Promise.all([
+    executor.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
+    executor.select().from(financeDebts).where(eq(financeDebts.userId, userId)),
+    executor.select().from(financeGoals).where(eq(financeGoals.userId, userId)),
+    executor.select().from(financeTransactions).where(eq(financeTransactions.userId, userId)),
+  ]);
+  const derived = deriveLedgerState(
+    {
+      accounts: accountRows.map(toAccount),
+      debts: debtRows.map(toDebt),
+      goals: goalRows.map(toGoal),
+    },
+    transactionRows.map(toTransaction)
+  );
+  for (const account of derived.accounts) {
+    await executor.update(financeAccounts)
+      .set({ currentBalance: account.currentBalance, updatedAt: new Date(account.updatedAt) })
+      .where(and(eq(financeAccounts.id, account.id), eq(financeAccounts.userId, userId)));
+  }
+  for (const debt of derived.debts) {
+    await executor.update(financeDebts)
+      .set({
+        outstandingBalance: debt.outstandingBalance,
+        totalPrincipalPaid: debt.totalPrincipalPaid,
+        totalInterestPaid: debt.totalInterestPaid,
+        status: debt.status,
+        updatedAt: new Date(debt.updatedAt),
+      })
+      .where(and(eq(financeDebts.id, debt.id), eq(financeDebts.userId, userId)));
+  }
+  for (const goal of derived.goals) {
+    await executor.update(financeGoals)
+      .set({ currentSaved: goal.currentSaved, updatedAt: new Date(goal.updatedAt) })
+      .where(and(eq(financeGoals.id, goal.id), eq(financeGoals.userId, userId)));
+  }
+}
+
+async function insertSeed(userId: string, seed: WorkbookSeed, executor: DbExecutor): Promise<void> {
+  const now = new Date();
+  await executor.insert(financeAccounts).values(seed.accounts.map((account) => ({ ...account, userId, createdAt: now, updatedAt: now }))).onConflictDoNothing();
+  await executor.insert(financeCategories).values(seed.categories.map((category) => ({ ...category, userId }))).onConflictDoNothing();
+  await executor.insert(financeImportBatches).values({
+    id: FINANCE_SEED_BATCH_ID,
+    userId,
+    fileName: "Monthly_Budget_Tracker (2).xlsx",
+    rowCount: seed.rowCount,
+    issueCount: 1,
+    status: "imported",
+    createdAt: now,
+  }).onConflictDoNothing();
+  await executor.insert(financeDebts).values(seed.debts.map((debt) => ({ ...debt, userId, createdAt: now, updatedAt: now }))).onConflictDoNothing();
+  await executor.insert(financeBudgets).values(seed.budgets.map((budget) => ({ ...budget, userId }))).onConflictDoNothing();
+  await executor.insert(financeTransactions).values(
+    seed.transactions.map((transaction) => ({
+      ...transaction,
+      userId,
+      occurredAt: transaction.occurredAt ? new Date(transaction.occurredAt) : null,
+      createdAt: now,
+      updatedAt: now,
+      importBatchId: FINANCE_SEED_BATCH_ID,
+    }))
+  ).onConflictDoNothing();
+  await rederiveBalances(userId, executor);
+}
+
+async function ensureWorkbookSeed(userId: string): Promise<void> {
+  const existing = await db.select({ id: financeAccounts.id }).from(financeAccounts)
+    .where(eq(financeAccounts.userId, userId)).limit(1);
+  if (existing.length > 0) return;
+  const transactions = await db.select({ id: financeTransactions.id })
+    .from(financeTransactions).where(eq(financeTransactions.userId, userId)).limit(1);
+  if (transactions.length > 0) return;
+  await db.transaction(async (tx) => {
+    await insertSeed(userId, buildWorkbookSeed(), tx);
+  });
+}
+
+async function resolveCategoryId(
+  userId: string,
+  category: string | null,
+  kind: FinanceCategoryKind,
+  executor: DbExecutor
+): Promise<string | null> {
+  if (!category) return null;
+  const rows = await executor.select().from(financeCategories).where(eq(financeCategories.userId, userId));
+  const direct = rows.find((row) => row.id === category || row.id === `seed-category-${category}`);
+  if (direct) return direct.id;
+  const byName = rows.find((row) => row.name.toLowerCase() === category.toLowerCase());
+  if (byName) return byName.id;
+  const id = ulid();
+  await executor.insert(financeCategories).values({
+    id, userId,
+    name: category.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    kind,
+    position: rows.length,
+    isActive: true,
+  });
+  return id;
+}
+
+async function resolveImportAccounts(userId: string, executor: DbExecutor) {
+  const rows = await executor.select().from(financeAccounts).where(eq(financeAccounts.userId, userId));
+  let cash = rows.find((row) => row.type === "cash") ?? rows[0];
+  if (!cash) {
+    const id = ulid();
+    await executor.insert(financeAccounts).values({
+      id, userId, name: "Cash", type: "cash", currency: FINANCE_DEFAULT_CURRENCY,
+      openingBalance: 0, currentBalance: 0, isSample: false, createdAt: new Date(), updatedAt: new Date(),
+    });
+    cash = {
+      id, userId, name: "Cash", type: "cash", currency: FINANCE_DEFAULT_CURRENCY,
+      openingBalance: 0, currentBalance: 0, isSample: false, createdAt: new Date(), updatedAt: new Date(),
+    };
+  }
+  let savings = rows.find((row) => row.type === "savings" || row.name.toLowerCase().includes("saving"));
+  if (!savings || savings.id === cash.id) {
+    const id = ulid();
+    await executor.insert(financeAccounts).values({
+      id, userId, name: "Savings envelope", type: "savings", currency: cash.currency,
+      openingBalance: 0, currentBalance: 0, isSample: false, createdAt: new Date(), updatedAt: new Date(),
+    });
+    savings = {
+      id, userId, name: "Savings envelope", type: "savings", currency: cash.currency,
+      openingBalance: 0, currentBalance: 0, isSample: false, createdAt: new Date(), updatedAt: new Date(),
+    };
+  }
+  return { cashId: cash.id, savingsId: savings.id };
+}
+
+async function resolveImportDebt(userId: string, executor: DbExecutor): Promise<string> {
+  const rows = await executor.select().from(financeDebts).where(eq(financeDebts.userId, userId));
+  const existing = rows.find((row) => row.id.startsWith("seed-debt")) ?? rows[0];
+  if (existing) return existing.id;
+  const id = ulid();
+  await executor.insert(financeDebts).values({
+    id, userId, lender: "Loan (lender not recorded)", originalAmount: 0,
+    outstandingBalance: 0, totalPrincipalPaid: 0, totalInterestPaid: 0,
+    interestRateBps: 0, loanDate: null, dueDate: null, status: "needs_details",
+    notes: "Created from imported rows; the source did not name a lender.",
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  return id;
+}
+
+function resourcePatch(kind: string, data: Record<string, unknown>): Record<string, unknown> {
+  const mapping: Record<string, Record<string, string>> = {
+    accounts: { name: "name", type: "type", currency: "currency", openingBalance: "openingBalance" },
+    categories: { name: "name", kind: "kind", position: "position", isActive: "isActive" },
+    transactions: {
+      accountId: "accountId", relatedAccountId: "relatedAccountId", type: "type",
+      categoryId: "categoryId", subcategory: "subcategory", amount: "amount",
+      occurredOn: "occurredOn", occurredAt: "occurredAt", datePrecision: "datePrecision",
+      description: "description", merchant: "merchant", notes: "notes", tags: "tags",
+      source: "source", debtId: "debtId", goalId: "goalId", recurringRuleId: "recurringRuleId",
+    },
+    budgets: { scope: "scope", categoryId: "categoryId", period: "period", amount: "amount", rollover: "rollover", startDate: "startDate", isActive: "isActive" },
+    goals: { name: "name", targetAmount: "targetAmount", openingSaved: "openingSaved", targetDate: "targetDate", contributionFrequency: "contributionFrequency", contributionAmount: "contributionAmount", position: "position" },
+    debts: { lender: "lender", originalAmount: "originalAmount", interestRateBps: "interestRateBps", loanDate: "loanDate", dueDate: "dueDate", status: "status", notes: "notes" },
+    recurring: { name: "name", type: "type", accountId: "accountId", relatedAccountId: "relatedAccountId", categoryId: "categoryId", amount: "amount", cadence: "cadence", nextRunDate: "nextRunDate", endDate: "endDate", isActive: "isActive" },
+  };
+  const fields = mapping[kind] ?? {};
+  const patch: Record<string, unknown> = {};
+  for (const [inputKey, columnKey] of Object.entries(fields)) {
+    if (data[inputKey] !== undefined) patch[columnKey] = data[inputKey];
+  }
+  return patch;
+}
+
+export interface FinanceCreateResult {
+  id: string;
+  resource: string;
+}
+
+export const financeRepository = {
+  async getBootstrap(userId: string, period: FinancePeriod = "monthly"): Promise<FinanceBootstrap> {
+    await ensureWorkbookSeed(userId);
+    const [accountRows, categoryRows, transactionRows, budgetRows, goalRows, debtRows, recurringRows, batchRows] =
+      await Promise.all([
+        db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
+        db.select().from(financeCategories).where(eq(financeCategories.userId, userId)),
+        db.select().from(financeTransactions).where(eq(financeTransactions.userId, userId)),
+        db.select().from(financeBudgets).where(eq(financeBudgets.userId, userId)),
+        db.select().from(financeGoals).where(eq(financeGoals.userId, userId)),
+        db.select().from(financeDebts).where(eq(financeDebts.userId, userId)),
+        db.select().from(financeRecurringRules).where(eq(financeRecurringRules.userId, userId)),
+        db.select().from(financeImportBatches).where(eq(financeImportBatches.userId, userId)),
+      ]);
+    const accounts = accountRows.map(toAccount);
+    const categories = categoryRows.map(toCategory);
+    const transactions = transactionRows.map(toTransaction);
+    const budgets = budgetRows.map(toBudget);
+    const goals = goalRows.map(toGoal);
+    const debts = debtRows.map(toDebt);
+    const recurring = recurringRows.map(toRecurring);
+    const common = { period, accounts, categories, transactions, budgets, goals, debts, recurring };
+    return {
+      ...common,
+      importBatches: batchRows.map(toBatch),
+      overview: buildFinanceOverview(common),
+      reports: buildFinanceReports(common),
+    };
+  },
+
+  async seedWorkbook(userId: string): Promise<{ seeded: boolean; rowCount: number }> {
+    const seed = buildWorkbookSeed();
+    const existing = await db.select({ id: financeTransactions.id })
+      .from(financeTransactions).where(eq(financeTransactions.userId, userId)).limit(1);
+    if (existing.length > 0) return { seeded: false, rowCount: seed.rowCount };
+    await db.transaction(async (tx) => insertSeed(userId, seed, tx));
+    return { seeded: true, rowCount: seed.rowCount };
+  },
+
+  async create(userId: string, resource: string, raw: unknown): Promise<FinanceCreateResult> {
+    return db.transaction(async (tx) => {
+      switch (resource) {
+        case "accounts": {
+          const input = raw as CreateFinanceAccountInput;
+          const id = ulid();
+          await tx.insert(financeAccounts).values({
+            id, userId, name: input.name, type: input.type, currency: input.currency,
+            openingBalance: input.openingBalance, currentBalance: input.openingBalance,
+            isSample: false, createdAt: new Date(), updatedAt: new Date(),
+          });
+          return { id, resource };
+        }
+        case "categories": {
+          const input = raw as CreateFinanceCategoryInput;
+          const id = ulid();
+          await tx.insert(financeCategories).values({ id, userId, ...input });
+          return { id, resource };
+        }
+        case "transactions": {
+          const input = raw as CreateFinanceTransactionInput;
+          const id = ulid();
+          await tx.insert(financeTransactions).values({
+            ...input,
+            id, userId,
+            occurredAt: input.occurredAt ? new Date(input.occurredAt) : null,
+            tags: input.tags ?? [],
+            createdAt: new Date(), updatedAt: new Date(),
+          });
+          await rederiveBalances(userId, tx);
+          return { id, resource };
+        }
+        case "budgets": {
+          const input = raw as CreateFinanceBudgetInput;
+          const id = ulid();
+          await tx.insert(financeBudgets).values({ id, userId, ...input });
+          return { id, resource };
+        }
+        case "goals": {
+          const input = raw as CreateFinanceGoalInput;
+          const id = ulid();
+          await tx.insert(financeGoals).values({
+            id, userId, ...input, currentSaved: input.openingSaved,
+            createdAt: new Date(), updatedAt: new Date(),
+          });
+          return { id, resource };
+        }
+        case "debts": {
+          const input = raw as CreateFinanceDebtInput;
+          const id = ulid();
+          await tx.insert(financeDebts).values({
+            id, userId, ...input,
+            outstandingBalance: input.originalAmount,
+            totalPrincipalPaid: 0, totalInterestPaid: 0,
+            createdAt: new Date(), updatedAt: new Date(),
+          });
+          await rederiveBalances(userId, tx);
+          return { id, resource };
+        }
+        case "recurring": {
+          const input = raw as CreateFinanceRecurringInput;
+          const id = ulid();
+          await tx.insert(financeRecurringRules).values({ id, userId, ...input, createdAt: new Date() });
+          return { id, resource };
+        }
+        default:
+          throw new ValidationError("Unknown finance resource.");
+      }
+    });
+  },
+
+  async update(userId: string, resource: string, id: string, data: Record<string, unknown>): Promise<FinanceCreateResult> {
+    return db.transaction(async (tx) => {
+      const patch = resourcePatch(resource, data) as Record<string, never>;
+      let updated: Array<{ id: string }> = [];
+      switch (resource) {
+        case "accounts":
+          updated = await tx.update(financeAccounts).set({ ...patch, updatedAt: new Date() })
+            .where(and(eq(financeAccounts.id, id), eq(financeAccounts.userId, userId))).returning({ id: financeAccounts.id });
+          break;
+        case "categories":
+          updated = await tx.update(financeCategories).set(patch)
+            .where(and(eq(financeCategories.id, id), eq(financeCategories.userId, userId))).returning({ id: financeCategories.id });
+          break;
+        case "transactions":
+          updated = await tx.update(financeTransactions).set({ ...patch, updatedAt: new Date() })
+            .where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).returning({ id: financeTransactions.id });
+          break;
+        case "budgets":
+          updated = await tx.update(financeBudgets).set(patch)
+            .where(and(eq(financeBudgets.id, id), eq(financeBudgets.userId, userId))).returning({ id: financeBudgets.id });
+          break;
+        case "goals":
+          updated = await tx.update(financeGoals).set({ ...patch, updatedAt: new Date() })
+            .where(and(eq(financeGoals.id, id), eq(financeGoals.userId, userId))).returning({ id: financeGoals.id });
+          break;
+        case "debts":
+          updated = await tx.update(financeDebts).set({ ...patch, updatedAt: new Date() })
+            .where(and(eq(financeDebts.id, id), eq(financeDebts.userId, userId))).returning({ id: financeDebts.id });
+          break;
+        case "recurring":
+          updated = await tx.update(financeRecurringRules).set(patch)
+            .where(and(eq(financeRecurringRules.id, id), eq(financeRecurringRules.userId, userId))).returning({ id: financeRecurringRules.id });
+          break;
+        default:
+          throw new ValidationError("Unknown finance resource.");
+      }
+      if (updated.length === 0) throw new NotFoundError("Record not found.");
+      if (resource === "transactions" || resource === "debts" || resource === "accounts") {
+        await rederiveBalances(userId, tx);
+      }
+      return { id, resource };
+    });
+  },
+
+  async remove(userId: string, resource: string, id: string): Promise<void> {
+    await db.transaction(async (tx) => {
+      let deleted = 0;
+      switch (resource) {
+        case "accounts":
+          deleted = (await tx.delete(financeAccounts).where(and(eq(financeAccounts.id, id), eq(financeAccounts.userId, userId))).returning({ id: financeAccounts.id })).length;
+          break;
+        case "categories":
+          deleted = (await tx.delete(financeCategories).where(and(eq(financeCategories.id, id), eq(financeCategories.userId, userId))).returning({ id: financeCategories.id })).length;
+          break;
+        case "transactions":
+          deleted = (await tx.delete(financeTransactions).where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).returning({ id: financeTransactions.id })).length;
+          break;
+        case "budgets":
+          deleted = (await tx.delete(financeBudgets).where(and(eq(financeBudgets.id, id), eq(financeBudgets.userId, userId))).returning({ id: financeBudgets.id })).length;
+          break;
+        case "goals":
+          deleted = (await tx.delete(financeGoals).where(and(eq(financeGoals.id, id), eq(financeGoals.userId, userId))).returning({ id: financeGoals.id })).length;
+          break;
+        case "debts":
+          deleted = (await tx.delete(financeDebts).where(and(eq(financeDebts.id, id), eq(financeDebts.userId, userId))).returning({ id: financeDebts.id })).length;
+          break;
+        case "recurring":
+          deleted = (await tx.delete(financeRecurringRules).where(and(eq(financeRecurringRules.id, id), eq(financeRecurringRules.userId, userId))).returning({ id: financeRecurringRules.id })).length;
+          break;
+        default:
+          throw new ValidationError("Unknown finance resource.");
+      }
+      if (deleted === 0) throw new NotFoundError("Record not found.");
+      if (resource === "transactions" || resource === "debts" || resource === "accounts") {
+        await rederiveBalances(userId, tx);
+      }
+    });
+  },
+
+  async importRows(userId: string, input: FinanceImportCommitInput): Promise<{ imported: number; batchId: string }> {
+    return db.transaction(async (tx) => {
+      const batchId = ulid();
+      await tx.insert(financeImportBatches).values({
+        id: batchId, userId, fileName: input.fileName, rowCount: input.rows.length,
+        issueCount: input.rows.reduce((sum, row) => sum + row.issues.length, 0),
+        status: "imported", createdAt: new Date(),
+      });
+      const { cashId, savingsId } = await resolveImportAccounts(userId, tx);
+      let debtId: string | null = null;
+      const now = new Date();
+      let imported = 0;
+      for (const row of input.rows) {
+        if (row.issues.some((issue) => issue.level === "error")) continue;
+        const kind: FinanceCategoryKind = row.type === "income" ? "income" : row.type === "savings_allocation" ? "savings" : "expense";
+        const categoryId = await resolveCategoryId(userId, row.category, kind, tx);
+        if ((row.type === "loan_received" || row.type === "loan_repayment") && !debtId) {
+          debtId = await resolveImportDebt(userId, tx);
+        }
+        const relatedAccountId = row.type === "savings_allocation" ? savingsId : null;
+        const inserted = await tx.insert(financeTransactions).values({
+          id: `import:${batchId}:${row.row}:${row.description}`,
+          userId,
+          accountId: cashId,
+          relatedAccountId,
+          type: row.type,
+          categoryId,
+          subcategory: null,
+          amount: row.amount,
+          occurredOn: row.occurredOn,
+          occurredAt: row.occurredAt ? new Date(row.occurredAt) : null,
+          datePrecision: row.datePrecision,
+          description: row.description,
+          merchant: row.merchant,
+          notes: row.issues.length ? `${row.issues.map((issue) => issue.message).join(" ")}` : null,
+          tags: [],
+          source: "import",
+          importBatchId: batchId,
+          importRowKey: `${row.sourceSheet ?? "file"}:${row.row}:${row.category ?? row.description}`,
+          debtId: row.type === "loan_received" || row.type === "loan_repayment" ? debtId : null,
+          goalId: null,
+          recurringRuleId: null,
+          createdAt: now,
+          updatedAt: now,
+        }).onConflictDoNothing().returning({ id: financeTransactions.id });
+        imported += inserted.length;
+      }
+      await rederiveBalances(userId, tx);
+      return { imported, batchId };
+    });
+  },
+
+  async exportData(userId: string): Promise<FinanceBackupInput> {
+    await ensureWorkbookSeed(userId);
+    const bootstrap = await this.getBootstrap(userId);
+    return {
+      exportedAt: new Date().toISOString(),
+      currency: FINANCE_DEFAULT_CURRENCY,
+      accounts: bootstrap.accounts.map(withoutUserId),
+      categories: bootstrap.categories.map(withoutUserId),
+      transactions: bootstrap.transactions.map(withoutUserId),
+      budgets: bootstrap.budgets.map(withoutUserId),
+      goals: bootstrap.goals.map(withoutUserId),
+      debts: bootstrap.debts.map(withoutUserId),
+      recurring: bootstrap.recurring.map(withoutUserId),
+    };
+  },
+
+  async deleteAllForUser(userId: string, executor: DbExecutor = db): Promise<void> {
+    await executor.delete(financeTransactions).where(eq(financeTransactions.userId, userId));
+    await executor.delete(financeRecurringRules).where(eq(financeRecurringRules.userId, userId));
+    await executor.delete(financeBudgets).where(eq(financeBudgets.userId, userId));
+    await executor.delete(financeDebts).where(eq(financeDebts.userId, userId));
+    await executor.delete(financeGoals).where(eq(financeGoals.userId, userId));
+    await executor.delete(financeCategories).where(eq(financeCategories.userId, userId));
+    await executor.delete(financeAccounts).where(eq(financeAccounts.userId, userId));
+    await executor.delete(financeImportBatches).where(eq(financeImportBatches.userId, userId));
+  },
+
+  async restoreData(userId: string, payload: FinanceBackupInput, executor: DbExecutor = db): Promise<void> {
+    const now = new Date();
+    await this.deleteAllForUser(userId, executor);
+    await executor.insert(financeAccounts).values(payload.accounts.map((account) => ({
+      ...account, userId, createdAt: now, updatedAt: now,
+    })));
+    await executor.insert(financeCategories).values(payload.categories.map((category) => ({ ...category, userId })));
+    await executor.insert(financeImportBatches).values({
+      id: ulid(), userId, fileName: "restored-finance-backup", rowCount: payload.transactions.length,
+      issueCount: 0, status: "imported", createdAt: now,
+    });
+    await executor.insert(financeDebts).values(payload.debts.map((debt) => ({
+      ...debt, userId, createdAt: now, updatedAt: now,
+    })));
+    await executor.insert(financeGoals).values(payload.goals.map((goal) => ({
+      ...goal, userId, createdAt: now, updatedAt: now,
+    })));
+    await executor.insert(financeBudgets).values(payload.budgets.map((budget) => ({ ...budget, userId })));
+    await executor.insert(financeRecurringRules).values(payload.recurring.map((rule) => ({ ...rule, userId, createdAt: now })));
+    await executor.insert(financeTransactions).values(payload.transactions.map((transaction) => ({
+      ...transaction,
+      userId,
+      occurredAt: transaction.occurredAt ? new Date(transaction.occurredAt) : null,
+      importBatchId: null,
+      createdAt: now,
+      updatedAt: now,
+    })));
+    await rederiveBalances(userId, executor);
+  },
+};
