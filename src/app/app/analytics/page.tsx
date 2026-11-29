@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { BarChart3, ShieldCheck } from "lucide-react";
+import { MonthlyRhythmWheel } from "@/components/analytics/monthly-rhythm-wheel";
 import { WeeklyReviewPanel } from "@/components/analytics/weekly-review-panel";
 import styles from "@/components/tracking/tracking.module.css";
 import {
@@ -134,6 +135,14 @@ export default function AnalyticsPage() {
         </Card>
       ) : (
         <>
+          <MonthlyRhythmWheel
+            months={data?.months ?? []}
+            habits={data?.habits ?? activeHabits}
+            logs={allLogs}
+            schedules={schedules}
+            exceptions={exceptions}
+          />
+
           <Card className="border-border bg-card">
             <CardHeader>
               <CardTitle className={styles.panelTitle}>Daily scores</CardTitle>

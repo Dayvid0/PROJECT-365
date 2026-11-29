@@ -275,7 +275,7 @@ export default function TodayPage() {
           <blockquote className={styles.quote}>
             “Small steps, kept with care, become a rhythm.”
           </blockquote>
-          <span className={styles.quoteCredit}>Daymark · a thought for today</span>
+          <span className={styles.quoteCredit}>Daymark · original daily reflection</span>
         </div>
         <span className={styles.sunmark} aria-hidden="true">
           <Sun className="size-6" />

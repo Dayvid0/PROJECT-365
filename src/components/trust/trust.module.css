@@ -200,7 +200,7 @@
 
 .previewLabel {
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -210,6 +210,56 @@
   font-size: 0.875rem;
   line-height: 1.45;
   white-space: pre-wrap;
+}
+
+.previewSurface {
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+  overflow: hidden;
+  padding: 1rem;
+  border: 1px solid color-mix(in oklab, var(--lime) 38%, transparent);
+  border-radius: 0.625rem;
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.previewSurface::after {
+  position: absolute;
+  top: -5rem;
+  right: -3rem;
+  width: 12rem;
+  height: 12rem;
+  border: 1px solid color-mix(in oklab, var(--lime) 18%, transparent);
+  border-radius: 50%;
+  content: "";
+}
+
+.previewSurface > * {
+  position: relative;
+  z-index: 1;
+}
+
+.previewSurfaceEyebrow {
+  color: var(--lime);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.previewSurface .previewRow {
+  border-color: color-mix(in oklab, var(--cream) 14%, transparent);
+  border-left-color: var(--lime);
+  background: color-mix(in oklab, var(--cream) 6%, transparent);
+}
+
+.previewSurface .previewLabel {
+  color: var(--lime);
+}
+
+.previewSurface .previewValue {
+  color: var(--cream);
 }
 
 .row {

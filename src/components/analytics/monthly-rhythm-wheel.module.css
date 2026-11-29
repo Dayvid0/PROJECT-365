@@ -1,0 +1,293 @@
+.card {
+  overflow: hidden;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--cream);
+  box-shadow: 0 1.25rem 3rem color-mix(in oklab, var(--ink) 22%, transparent);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  padding: 1.25rem 1.5rem 1rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--cream) 14%, transparent);
+}
+
+.eyebrow {
+  display: block;
+  color: var(--lime);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0.45rem 0 0.35rem;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.description {
+  max-width: 38rem;
+  margin: 0;
+  color: color-mix(in oklab, var(--cream) 74%, transparent);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.monthPicker {
+  display: grid;
+  gap: 0.35rem;
+  color: color-mix(in oklab, var(--cream) 70%, transparent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.select {
+  min-height: 2.5rem;
+  min-width: 11rem;
+  border: 1px solid color-mix(in oklab, var(--lime) 38%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: color-mix(in oklab, var(--cream) 8%, transparent);
+  color: var(--cream);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.select option {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(14rem, 0.85fr);
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  padding: 1.25rem 1.5rem;
+}
+
+.wheelWrap {
+  display: flex;
+  justify-content: center;
+}
+
+.svg {
+  width: min(100%, 28rem);
+  height: auto;
+  overflow: visible;
+}
+
+.centerDisc {
+  fill: color-mix(in oklab, var(--cream) 6%, transparent);
+  stroke: color-mix(in oklab, var(--lime) 32%, transparent);
+  stroke-width: 1;
+}
+
+.cellComplete,
+.legend .cellComplete {
+  fill: var(--lime);
+}
+
+.legend .cellComplete {
+  background: var(--lime);
+}
+
+.cellPartial,
+.legend .cellPartial {
+  fill: #f0c274;
+}
+
+.legend .cellPartial {
+  background: #f0c274;
+}
+
+.cellMissed,
+.legend .cellMissed {
+  fill: var(--coral);
+}
+
+.legend .cellMissed {
+  background: var(--coral);
+}
+
+.cellExcused,
+.legend .cellExcused {
+  fill: transparent;
+  stroke: #b8bfb1;
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.legend .cellExcused {
+  background: transparent;
+}
+
+.cellOpen,
+.legend .cellOpen {
+  fill: color-mix(in oklab, var(--cream) 13%, transparent);
+  stroke: color-mix(in oklab, var(--cream) 18%, transparent);
+  stroke-width: 0.6;
+}
+
+.legend .cellOpen {
+  background: color-mix(in oklab, var(--cream) 13%, transparent);
+}
+
+.dayLabel {
+  fill: color-mix(in oklab, var(--cream) 66%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dayLabelToday {
+  fill: var(--lime);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.centerMonth,
+.centerCaption {
+  fill: color-mix(in oklab, var(--cream) 68%, transparent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.centerScore {
+  fill: var(--cream);
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+
+.scoreLabel {
+  margin: 0;
+  color: color-mix(in oklab, var(--cream) 68%, transparent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.scoreValue {
+  margin: -0.35rem 0 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid color-mix(in oklab, var(--cream) 14%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--cream) 14%, transparent);
+  color: color-mix(in oklab, var(--cream) 78%, transparent);
+  font-size: 0.75rem;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  flex: none;
+  border-radius: 0.2rem;
+}
+
+.habitList {
+  display: grid;
+  max-height: 14rem;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.habitRow {
+  display: grid;
+  grid-template-columns: 0.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.35rem;
+  padding: 0.3rem 0.4rem;
+  background: color-mix(in oklab, var(--cream) 5%, transparent);
+  font-size: 0.75rem;
+}
+
+.habitDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+
+.habitName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.habitRate {
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.cappedNote,
+.footnote {
+  margin: 0;
+  color: color-mix(in oklab, var(--cream) 62%, transparent);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.footnote {
+  padding: 0 1.5rem 1.25rem;
+}
+
+.empty {
+  margin: 0;
+  padding: 2rem 1.5rem;
+  color: color-mix(in oklab, var(--cream) 72%, transparent);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .content {
+    grid-template-columns: 1fr;
+  }
+
+  .habitList {
+    max-height: none;
+  }
+}

@@ -628,14 +628,17 @@ export default function AccountabilityPage() {
               is included.
             </DialogDescription>
           </DialogHeader>
-          <ul className={`${styles.previewList} text-sm`}>
-            {preview?.fields.map((field) => (
-              <li key={field.field} className={styles.previewRow}>
-                <span className={styles.previewLabel}>{field.label}</span>
-                <span className={styles.previewValue}>{field.value}</span>
-              </li>
-            ))}
-          </ul>
+          <div className={styles.previewSurface}>
+            <span className={styles.previewSurfaceEyebrow}>They see only this</span>
+            <ul className={`${styles.previewList} text-sm`}>
+              {preview?.fields.map((field) => (
+                <li key={field.field} className={styles.previewRow}>
+                  <span className={styles.previewLabel}>{field.label}</span>
+                  <span className={styles.previewValue}>{field.value}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
           <p className={styles.safetyNote}>{preview?.revocationNotice}</p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPreview(null)}>

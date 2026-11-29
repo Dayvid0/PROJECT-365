@@ -30,6 +30,9 @@ const OPENING_THOUGHTS = [
   "A missed step is not the end of the path. Return to it.",
 ];
 
+const DISCIPLINE_MARQUEE =
+  "MOVE WITH INTENT ✳ KEEP YOUR WORD ✳ FUEL THE LONG GAME ✳ RETURN TOMORROW ✳";
+
 const CALENDAR_STATUSES = [
   "blank",
   "",
@@ -122,6 +125,13 @@ export function LandingPage() {
         <a href="#privacy">
           See the approach <ArrowRight className="size-3" aria-hidden="true" />
         </a>
+      </div>
+
+      <div className={styles.disciplineMarquee} aria-hidden="true">
+        <div className={styles.marqueeTrack}>
+          <span>{DISCIPLINE_MARQUEE}</span>
+          <span>{DISCIPLINE_MARQUEE}</span>
+        </div>
       </div>
 
       <LandingNav />

@@ -57,6 +57,52 @@
   text-decoration: none;
 }
 
+.disciplineMarquee {
+  display: flex;
+  height: 2.5rem;
+  align-items: center;
+  overflow: hidden;
+  border-bottom: 1px solid color-mix(in oklab, var(--ink) 18%, transparent);
+  background: var(--lime);
+  color: var(--ink);
+}
+
+.marqueeTrack {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  animation: marquee-scroll 34s linear infinite;
+}
+
+.disciplineMarquee:hover .marqueeTrack {
+  animation-play-state: paused;
+}
+
+.marqueeTrack span {
+  flex: none;
+  padding-right: 2rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+}
+
+@keyframes marquee-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marqueeTrack {
+    animation: none;
+  }
+
+  .marqueeTrack span:last-child {
+    display: none;
+  }
+}
+
 .header {
   position: sticky;
   top: 0;
@@ -1595,6 +1641,10 @@
     flex-direction: column;
     gap: 0.15rem;
     padding-block: 0.6rem;
+  }
+
+  .disciplineMarquee {
+    height: 2.25rem;
   }
 
   .heroTitle {

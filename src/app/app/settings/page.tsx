@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Download, LogOut, Trash2, Upload } from "lucide-react";
+import { Bell, Download, LogOut, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
@@ -298,6 +298,20 @@ export default function SettingsPage() {
                 }
               />
             </div>
+          </div>
+          <div className="rounded-md border border-lime/40 bg-ink p-3 text-cream">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-[0.16em] text-lime">
+                Preview · in-app only
+              </span>
+              <Bell className="size-4 text-lime" aria-hidden="true" />
+            </div>
+            <p className="mt-2 font-serif text-base leading-snug">A quiet nudge, never a push.</p>
+            <p className="mt-1 text-xs leading-relaxed text-cream/70">
+              {remindersEnabled
+                ? `Reminders can appear while this tab is open, outside ${quietHoursStart}–${quietHoursEnd}. Snooze and dismiss last for this visit.`
+                : "Reminders are off. This preview stays quiet until you turn them on."}
+            </p>
           </div>
           <Button onClick={() => void savePreferences()} disabled={preferencesPending}>
             Save reminders
