@@ -42,7 +42,7 @@ export function FinanceStatus({
 }) {
   if (isLoading) return <div className={styles.loading}>Loading your private finance records…</div>;
   if (isError) return <div className={cn(styles.loading, styles.errorText)}>Could not load finance records. Please try again.</div>;
-  if (!hasData) return <div className={styles.empty}>No finance records yet. Add one below to begin.</div>;
+  if (!hasData) return <div className={styles.empty}>No finance records yet. Use the quick entry above to begin.</div>;
   return <>{children}</>;
 }
 
@@ -191,7 +191,7 @@ export function FinanceTransactionTable({
             <tr key={transaction.id}>
               <td>{formatFinanceDate(transaction.occurredOn, transaction.occurredAt)}</td>
               <td>{transaction.description}</td>
-              <td><span className={styles.badge}>{FINANCE_TRANSACTION_LABELS[transaction.type]}</span></td>
+              <td><span className={styles.kindBadge} data-kind={transaction.type}>{FINANCE_TRANSACTION_LABELS[transaction.type]}</span></td>
               <td>{categoryName(transaction.categoryId)}</td>
               <td className={styles.muted}>{accountName(transaction.accountId)}</td>
               <td className={styles.money}>{formatFinanceMoney(transaction.amount, currency)}</td>

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { FINANCE_TRANSACTION_LABELS } from "@/domain/finance/constants";
 import { formatFinanceMoney } from "@/domain/finance/format";
 import { FINANCE_TRANSACTION_TYPES, type FinanceImportPreview, type FinanceTransactionType } from "@/domain/finance/types";
-import { TransactionForm } from "@/components/finance/finance-forms";
+import { FinanceCategoryManager, FinanceQuickEntry, TransactionForm } from "@/components/finance/finance-forms";
 import { FinanceStatus, FinanceTransactionTable } from "@/components/finance/finance-panels";
 import { useFinancePeriod } from "@/components/finance/finance-period-context";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
@@ -43,9 +43,22 @@ export default function FinanceTransactionsPage() {
 
   return (
     <div className={styles.stack}>
-      <FinanceStatus isLoading={isLoading} isError={isError} hasData={Boolean(data && data.transactions.length > 0)}>
+      <FinanceStatus isLoading={isLoading} isError={isError} hasData={Boolean(data)}>
         {data ? (
           <>
+            <FinanceQuickEntry
+              userId={userId}
+              accounts={data.accounts}
+              categories={data.categories}
+              showMoreLink={false}
+            />
+            <FinanceCategoryManager
+              userId={userId}
+              categories={data.categories}
+              transactions={data.transactions}
+              budgets={data.budgets}
+              recurring={data.recurring}
+            />
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <div>
@@ -82,8 +95,8 @@ export default function FinanceTransactionsPage() {
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
                 <div>
-                  <h2 className={styles.panelTitle}>Add a transaction</h2>
-                  <p className={styles.panelDescription}>Kind determines how the record affects cash, debt, and net worth.</p>
+                  <h2 className={styles.panelTitle}>Detailed entry</h2>
+                  <p className={styles.panelDescription}>Use this for loans, transfers, savings goals, notes, and other linked records.</p>
                 </div>
               </div>
               <div className={styles.panelBody}>

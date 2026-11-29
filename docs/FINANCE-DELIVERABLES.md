@@ -12,7 +12,10 @@ The module records the user's own workbook history and manual entries. It does n
 - Chronological balance derivation for accounts, loan liabilities, and savings goals; all create, update, delete, import, restore, and seed operations rederive balances in one transaction.
 - Workbook seed from `Monthly_Budget_Tracker (2).xlsx`, preserving the undated 3,800 UGX food entry as `datePrecision: "unknown"` and keeping the single import warning visible.
 - Period controls for 1W, 1M, 3M, and 1Y with separate Income, Spending, Borrowed, and Net worth metrics.
-- Transaction filtering, quick entry, workbook preview/import, budget warnings, savings goals, debt records, account records, and reports.
+- Transaction filtering, workbook preview/import, budget warnings, savings goals, debt records, account records, and reports.
+- Quick entry at the top of Overview and Transactions: choose income or expense, amount, date, account, and active category in one short form. Complex kinds (loans, transfers, savings allocations, notes) remain in the full “Detailed entry” form on Transactions so invalid rows cannot be submitted accidentally.
+- Configurable categories: add, rename, archive/restore, and delete-only-when-unused. Archived categories stay on existing records but disappear from new entry forms. Deleting is withheld for categories referenced by transactions, budgets, or recurring rules.
+- Color-graded transaction kinds: each kind has a consistent dot and badge color across entry forms, category manager, and transaction tables.
 - Finance-aware workspace backup/export and restore. Workspace backup format is now version 2 with optional `finance`; version 1 backups remain restorable with `finance: null`.
 - Responsive desktop and mobile layouts, including fixed-width tables with internal horizontal scrolling instead of page-level overflow.
 
@@ -20,7 +23,7 @@ Detailed rules are in [FINANCE-CALCULATIONS.md](./FINANCE-CALCULATIONS.md); stor
 
 ## Screenshots
 
-Final screenshots were captured after the last CSS fix at 1440×900 and 390×844.
+Final screenshots were captured after the quick-entry, category-management, and kind-color changes at 1440×900 and 390×844.
 
 - `docs/finance-screenshots/desktop-overview.png`
 - `docs/finance-screenshots/desktop-transactions.png`
@@ -137,6 +140,9 @@ Verified behaviors:
 | Overspend warning | Showed “784150 beyond the plan for this period. Nothing has been changed automatically.” |
 | Period recalculation | 1W, 1M, 3M, and 1Y metrics recalculated independently |
 | Workbook preview | 107 rows, 42 issues; warnings preserved; undated row shown as Needs date; first 30 rows displayed; nothing committed |
+| Quick entry at top | Appears as the first panel on Overview and Transactions; only income/expense offered, so invalid transfer/savings rows cannot be submitted; renders before any transactions exist |
+| Category configuration | Add, rename, archive/restore work; delete is hidden for in-use categories; 11 baseline categories unchanged after QA |
+| Kind colors | Dots and badges are color-graded consistently in forms, category manager, and tables |
 | Refresh persistence | Derived values and records survived reload |
 | Responsive layouts | All seven pages: no page-level overflow at 390×844 or 1440×900 |
 
@@ -164,5 +170,5 @@ No functional issues remain from the acceptance checklist. The two deliberate li
 ## Related deliverables from earlier work
 
 - Solo tutorial video: `/home/dayvid/Desktop/daymark-tutorial.mp4` with separate English SRT at `/home/dayvid/Desktop/daymark-tutorial.srt`.
-- Cinematic launch video: `/home/dayvid/Desktop/daymark-launch-cinematic.mp4` (45.00s, 1920×1080, 30fps, H.264/AAC, captions burned in) and `/home/dayvid/Desktop/daymark-launch-cinematic.srt`.
+- Feature-focused launch video: `/home/dayvid/Desktop/daymark-launch-cinematic.mp4` (45.00s, 1920×1080, 30fps, H.264/AAC, no burned-in subtitles) and a separate English SRT at `/home/dayvid/Desktop/daymark-launch-cinematic.srt`. Voiceover is Emma (`en-US-EmmaNeural`, `--rate=-17%`) over a generated ambient bed; the cut uses xfade and slow zoom across real product screens and calls out quick entry, configurable categories, kind colors, distinct finance semantics, and privacy. The earlier captioned version is preserved at `/home/dayvid/Desktop/daymark-launch-cinematic-v1-captions.mp4` and `.srt`.
 - Agency-preserving habit improvements are already committed in `c053160`.

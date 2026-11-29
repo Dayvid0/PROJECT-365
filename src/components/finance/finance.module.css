@@ -3,6 +3,13 @@
 
 .page {
   width: min(82rem, 100%);
+  --kind-income: #79c7a8;
+  --kind-expense: #d9a06b;
+  --kind-transfer: #7ba9d8;
+  --kind-loan-received: #b295d8;
+  --kind-loan-repayment: #67b6bd;
+  --kind-interest: #d58f77;
+  --kind-savings: #9dc77c;
 }
 
 .head {
@@ -298,6 +305,153 @@
   color: var(--sage);
 }
 
+.kindBadge {
+  --kind-color: var(--muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid color-mix(in oklab, var(--kind-color) 42%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--kind-color) 12%, var(--card));
+  padding: 0.25rem 0.55rem;
+  color: color-mix(in oklab, var(--kind-color) 62%, var(--foreground));
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kindBadge::before {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--kind-color);
+  content: "";
+}
+
+.kindBadge[data-kind="income"] { --kind-color: var(--kind-income); }
+.kindBadge[data-kind="expense"] { --kind-color: var(--kind-expense); }
+.kindBadge[data-kind="transfer"] { --kind-color: var(--kind-transfer); }
+.kindBadge[data-kind="loan_received"] { --kind-color: var(--kind-loan-received); }
+.kindBadge[data-kind="loan_repayment"] { --kind-color: var(--kind-loan-repayment); }
+.kindBadge[data-kind="interest"] { --kind-color: var(--kind-interest); }
+.kindBadge[data-kind="savings_allocation"],
+.kindBadge[data-kind="savings"] { --kind-color: var(--kind-savings); }
+
+.kindSelectWrap {
+  position: relative;
+  display: block;
+}
+
+.kindSelectWrap .select {
+  padding-left: 1.75rem;
+}
+
+.kindDot {
+  --kind-color: var(--muted-foreground);
+  position: absolute;
+  top: 50%;
+  left: 0.65rem;
+  z-index: 1;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--kind-color);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--kind-color) 18%, transparent);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.kindDot[data-kind="income"] { --kind-color: var(--kind-income); }
+.kindDot[data-kind="expense"] { --kind-color: var(--kind-expense); }
+.kindDot[data-kind="transfer"] { --kind-color: var(--kind-transfer); }
+.kindDot[data-kind="loan_received"] { --kind-color: var(--kind-loan-received); }
+.kindDot[data-kind="loan_repayment"] { --kind-color: var(--kind-loan-repayment); }
+.kindDot[data-kind="interest"] { --kind-color: var(--kind-interest); }
+.kindDot[data-kind="savings_allocation"],
+.kindDot[data-kind="savings"] { --kind-color: var(--kind-savings); }
+
+.textLink {
+  background: none;
+  border: 0;
+  color: var(--sage);
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+
+.quickPanel {
+  border-color: color-mix(in oklab, var(--sage) 30%, var(--border));
+}
+
+.quickForm {
+  display: grid;
+  grid-template-columns: 1.05fr 0.8fr 1fr 1.5fr 1fr 1fr auto;
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.quickForm .button {
+  min-height: 2.35rem;
+}
+
+.categoryForm {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr auto;
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.categoryForm .button {
+  min-height: 2.35rem;
+}
+
+.categoryList {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.categoryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: color-mix(in oklab, var(--background) 35%, var(--card));
+}
+
+.categoryRow[data-active="false"] {
+  opacity: 0.7;
+}
+
+.categoryRow .textLink {
+  min-width: 8rem;
+  text-align: left;
+}
+
+.categoryRow .button {
+  min-height: 1.9rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.75rem;
+}
+
+.categoryEdit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.categoryEdit .input {
+  flex: 1 1 12rem;
+}
+
 .formGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
@@ -443,10 +597,16 @@
 @media (max-width: 900px) {
   .gridTwo, .gridThree { grid-template-columns: 1fr; }
   .head { align-items: flex-start; }
+  .quickForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quickForm .button { grid-column: 1 / -1; }
+  .categoryForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .categoryForm .button { grid-column: 1 / -1; }
 }
 
 @media (max-width: 560px) {
   .kpiGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpiValue { font-size: 1.25rem; }
   .chartFrame { height: 13rem; }
+  .quickForm { grid-template-columns: 1fr; }
+  .categoryForm { grid-template-columns: 1fr; }
 }

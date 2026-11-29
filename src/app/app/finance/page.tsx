@@ -8,7 +8,7 @@ import {
   FinanceStatus,
   FinanceTransactionTable,
 } from "@/components/finance/finance-panels";
-import { TransactionForm } from "@/components/finance/finance-forms";
+import { FinanceQuickEntry } from "@/components/finance/finance-forms";
 import { useFinancePeriod } from "@/components/finance/finance-period-context";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
@@ -22,13 +22,18 @@ export default function FinanceOverviewPage() {
   const { data, isLoading, isError } = useFinance(userId, period);
 
   const currency = data?.accounts[0]?.currency ?? FINANCE_DEFAULT_CURRENCY;
-  const hasData = Boolean(data && data.transactions.length > 0);
+  const hasData = Boolean(data);
 
   return (
     <div className={styles.stack}>
       <FinanceStatus isLoading={isLoading} isError={isError} hasData={hasData}>
         {data ? (
           <>
+            <FinanceQuickEntry
+              userId={userId}
+              accounts={data.accounts}
+              categories={data.categories}
+            />
             <FinanceKpis metrics={data.overview.metrics} currency={currency} />
             {data.overview.undatedCount > 0 ? (
               <div className={styles.warning}>
@@ -105,24 +110,6 @@ export default function FinanceOverviewPage() {
           </>
         ) : null}
       </FinanceStatus>
-
-      <section className={styles.panel}>
-        <div className={styles.panelHeader}>
-          <div>
-            <h2 className={styles.panelTitle}>Quick entry</h2>
-            <p className={styles.panelDescription}>Record what happened. Borrowing, principal, interest, and transfers stay distinct.</p>
-          </div>
-        </div>
-        <div className={styles.panelBody}>
-          <TransactionForm
-            userId={userId}
-            accounts={data?.accounts ?? []}
-            categories={data?.categories ?? []}
-            debts={data?.debts ?? []}
-            goals={data?.goals ?? []}
-          />
-        </div>
-      </section>
 
       {data ? (
         <section className={styles.panel}>
