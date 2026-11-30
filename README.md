@@ -71,6 +71,8 @@ Never commit `.env.local`, real secrets, local databases, or database backups.
 | `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client secret; never commit it |
 | `MODERATOR_EMAILS` | Comma-separated exact account emails allowed to moderate; leave empty to keep discovery closed |
 | `MODERATOR_CONTACT_EMAIL` | Public contact address shown in community rules; leave empty to keep discovery closed |
+| `DAYMARK_OWNER_ID` | Exact immutable `users.id` of the sole platform report owner in this database. No email, moderator or shared-workspace fallback. |
+| `DAYMARK_USAGE_ENABLED` | Set to `true` to offer first-party measurement. Defaults off; also requires the owner ID and a random auth secret of at least 32 characters. |
 
 ### Google sign-in (optional)
 
@@ -99,6 +101,21 @@ corepack pnpm start
 The included `db:backup` and `db:restore` scripts support local `file:` databases only.
 Hosted databases need their provider's snapshot/backup tooling.
 
+### Private platform usage
+
+Run `corepack pnpm db:migrate` on the same database as the app (usage migrations `0010`–`0012`). Set the owner ID and usage flag **server-side** in the intended environment and redeploy. Neither variable is public. Use a different database for QA. `/usage-dashboard` and its aggregate CSV both resolve a fresh database session before reading anything. `/app/analytics` still describes only the signed-in user's habits.
+
+Measurement starts when a browser opts in at `/usage-privacy`, even before sign-in. A signed, HttpOnly first-party identifier lasts up to 90 days; only a keyed pseudonym is stored. Switching accounts in one browser does not multiply visitors. DNT/GPC suppress collection. Turning measurement off erases that identifier's observations and invalidates it for outstanding requests. Account export/restore never reads or writes platform observations. No third-party service, sampled demo data or historical backfill is involved.
+
+| Report | Definition |
+| --- | --- |
+| Visitors and visits | Distinct consenting browsers, and visits with an event in range. Tabs share a visit until a 30-minute inactivity gap. A visit spanning UTC buckets counts in each active bucket but once in the period total. |
+| DAU / WAU / MAU | Distinct observed browsers in the 1 / 7 / 30 UTC dates ending on the selected date, independent of the chart range. Today's data is incomplete. |
+| Frequency and duration | Visits per browser and the share with at least two visits **in the selected period**. Duration is the mean first-to-last observed time in range over visits with two distinct timestamps, not time spent with the tab open. |
+| Day 1 / 7 / 30 retention | Of browsers first observed in range, how many returned on that exact UTC day? Only fully elapsed target days enter the denominator. With a 30-day window, day-30 retention cannot mature; choose 90 days. |
+| Features and drop-off | Count of qualifying actions and distinct browsers. Onboarding counts the first successful transition, habit creation excludes starter sets/imports, check-ins count completed manual/timer saves, and weekly reviews count visible opens or non-empty saves. The funnel requires landing → onboarding → completed check-in in order and in range. |
+| Audience and coverage | Coarse first screen width per visit; no referrer, device fingerprint, raw path, account ID or personal content. Reports use at most 120 UTC days. Older rows are pruned on writes. Before the earliest retained event, traffic is unknown. Missing observations and zero denominators are shown as unavailable. |
+
 ## Scripts
 
 | Script | Purpose |
@@ -118,7 +135,8 @@ Hosted databases need their provider's snapshot/backup tooling.
 
 ## Main routes
 
-- Public: `/`, `/login`, `/register`, `/offline`
+- Public: `/`, `/login`, `/register`, `/offline`, `/usage-privacy`
+- Owner-only: `/usage-dashboard`, `/api/platform/report`; `/api/platform/consent` and `/api/platform/events` are write-only.
 - Onboarding: `/onboarding`
 - Workspace: `/app`, `/app/today`, `/app/grid`, `/app/habits`, `/app/habits/[habitId]`,
   `/app/analytics`, `/app/privacy`, `/app/settings`

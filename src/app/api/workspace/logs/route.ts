@@ -1,4 +1,5 @@
 import { deleteLogSchema, monthSchema, upsertLogsSchema } from "@/domain/validation";
+import { recordAction } from "@/server/platform-usage/collection";
 import { requireSession } from "@/server/dal/auth-guard";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { readJson, routeErrorResponse } from "@/server/http/responses";
@@ -19,7 +20,8 @@ export async function PUT(request: Request) {
   try {
     const { user } = await requireSession();
     const logs = await readJson(request, upsertLogsSchema);
-    await workspaceRepository.upsertLogs(user.id, logs);
+    const completed = await workspaceRepository.upsertLogs(user.id, logs);
+    if (completed) await recordAction(request, "check_in_completed", completed);
     return Response.json({ saved: logs.length });
   } catch (error) {
     return routeErrorResponse(error);

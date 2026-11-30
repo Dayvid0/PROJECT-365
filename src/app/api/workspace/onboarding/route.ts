@@ -1,4 +1,5 @@
 import { onboardingModeSchema } from "@/domain/validation";
+import { recordAction } from "@/server/platform-usage/collection";
 import { requireSession } from "@/server/dal/auth-guard";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { readJson, routeErrorResponse } from "@/server/http/responses";
@@ -9,7 +10,8 @@ export async function POST(request: Request) {
   try {
     const { user } = await requireSession();
     const { mode } = await readJson(request, onboardingModeSchema);
-    const habits = await workspaceRepository.completeOnboarding(user.id, mode);
+    const { habits, newlyCompleted } = await workspaceRepository.completeOnboarding(user.id, mode);
+    if (newlyCompleted) await recordAction(request, "onboarding_completed");
     return Response.json({ habits });
   } catch (error) {
     return routeErrorResponse(error);

@@ -5,6 +5,7 @@ import {
 import { requireSession } from "@/server/dal/auth-guard";
 import { routeErrorResponse, readJson } from "@/server/http/responses";
 import { weeklyReviewRepository } from "@/server/dal/weekly-review-repository";
+import { recordAction } from "@/server/platform-usage/collection";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export async function PUT(request: Request) {
       input.week,
       input.note
     );
+    if (input.note) await recordAction(request, "weekly_review_completed");
     return Response.json({ weekStart, note: input.note || null });
   } catch (error) {
     return routeErrorResponse(error);

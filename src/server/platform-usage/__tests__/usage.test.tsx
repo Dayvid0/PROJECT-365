@@ -1,0 +1,333 @@
+import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
+import path from "node:path";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Exercise real migrations, writes, guard and report queries. Only the incoming
+// Next request context and Better Auth's session result are replaced here.
+const fixture = await vi.hoisted(async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(`${tmpdir()}/daymark-usage-`);
+  process.env.TURSO_DATABASE_URL = `file:${dir}/test.db`;
+  return { dir, session: vi.fn() };
+});
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/server/auth", () => ({ auth: { api: { getSession: fixture.session } } }));
+
+import { DAY, usageWindow, utcDay } from "@/domain/platform-analytics";
+import { db, libsqlClient as client, users } from "@/server/db";
+import { GET as download } from "@/app/api/platform/report/route";
+import { POST as consent } from "@/app/api/platform/consent/route";
+import * as ingestion from "@/app/api/platform/events/route";
+import { POST as onboard } from "@/app/api/workspace/onboarding/route";
+import { POST as createHabit } from "@/app/api/workspace/habits/route";
+import { PUT as saveLogs } from "@/app/api/workspace/logs/route";
+import { PUT as saveReview } from "@/app/api/workspace/weekly-review/route";
+import OwnerPage from "@/app/usage-dashboard/page";
+import { appendEvent, consentingVisitor } from "../collection";
+import { summarizeUsage } from "../report";
+
+const origin = "https://daymark.example";
+const owner = "owner-in-this-database";
+const member = "ordinary-account";
+const authAs = (id: string | null) =>
+  fixture.session.mockResolvedValue(
+    id ? { user: { id, email: "moderator@example.test" }, session: { userId: id } } : null
+  );
+const page = (params = {}) => OwnerPage({ searchParams: Promise.resolve(params) });
+const csv = (query = "") => download(new Request(`${origin}/api/platform/report${query}`));
+const landing = () =>
+  ({ name: "screen_viewed", screen: "landing", viewport: "compact", id: randomUUID() }) as const;
+const request = (body: unknown, cookie = "", extra = {}) =>
+  new Request(`${origin}/api`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin, cookie, ...extra },
+    body: JSON.stringify(body),
+  });
+const payload = (body: unknown, cookie: string, extra = {}) =>
+  ingestion.POST(request(body, cookie, extra));
+async function optIn() {
+  const res = await consent(request({ enabled: true }));
+  expect(res.status).toBe(204);
+  const cookies = res.headers.getSetCookie();
+  expect(cookies.find((v) => v.startsWith("dm_usage_browser="))).toMatch(/HttpOnly/i);
+  return cookies.map((v) => v.split(";")[0]).join("; ");
+}
+const eventCount = async () =>
+  (await client.execute("SELECT count(*) AS n FROM platform_events")).rows[0]?.n;
+
+beforeAll(async () => {
+  await migrate(db, { migrationsFolder: path.resolve("drizzle") });
+  await db.insert(users).values({ id: member, name: "Example", email: "moderator@example.test" });
+});
+beforeEach(async () => {
+  await client.batch(
+    ["DELETE FROM platform_events", "DELETE FROM platform_browser_consents"],
+    "write"
+  );
+  vi.stubEnv("DAYMARK_OWNER_ID", owner);
+  vi.stubEnv("DAYMARK_USAGE_ENABLED", "true");
+  vi.stubEnv("BETTER_AUTH_URL", origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "integration-test-only-with-at-least-thirty-two-characters");
+  vi.stubEnv("MODERATOR_EMAILS", "moderator@example.test");
+  vi.stubEnv("MODERATOR_CONTACT_EMAIL", "contact@example.test");
+  fixture.session.mockReset();
+  authAs(null);
+});
+afterEach(() => vi.unstubAllEnvs());
+afterAll(() => {
+  client.close();
+  rmSync(fixture.dir, { recursive: true });
+});
+
+describe("private usage reports", () => {
+  it("requires a fresh, exact owner session for both page and CSV, even for invalid filters", async () => {
+    await expect(page()).rejects.toHaveProperty("digest", expect.stringContaining("NEXT_REDIRECT"));
+    expect((await csv()).status).toBe(401);
+    authAs(member); // Also an allowlisted moderator, but not the owner.
+    await expect(page({ range: "invalid" })).rejects.toHaveProperty(
+      "digest",
+      expect.stringContaining("404")
+    );
+    expect((await csv("?range=invalid")).status).toBe(403);
+    authAs(owner);
+    expect(renderToStaticMarkup(await page())).toContain("No observations yet");
+    expect((await csv()).status).toBe(409);
+    expect((await csv("?range=invalid")).status).toBe(400);
+    expect(
+      fixture.session.mock.calls.every(([args]) => args.query.disableCookieCache === true)
+    ).toBe(true);
+    vi.stubEnv("DAYMARK_OWNER_ID", "");
+    expect((await csv()).status).toBe(403);
+  });
+
+  it("distinguishes disabled collection and a query failure from measured zero", async () => {
+    authAs(owner);
+    vi.stubEnv("DAYMARK_USAGE_ENABLED", "false");
+    expect(renderToStaticMarkup(await page())).toContain("Tracking is not configured");
+    expect((await consent(request({ enabled: true }))).status).toBe(403);
+    vi.stubEnv("DAYMARK_USAGE_ENABLED", "true");
+    await client.execute("ALTER TABLE platform_events RENAME TO simulated_outage");
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(renderToStaticMarkup(await page())).toContain("Reporting is unavailable");
+      expect((await csv()).status).toBe(503);
+    } finally {
+      warning.mockRestore();
+      await client.execute("ALTER TABLE simulated_outage RENAME TO platform_events");
+    }
+  });
+});
+
+describe("browser consent and ingestion", () => {
+  it("accepts the configured browser origin behind a proxy and sets cookies for public HTTPS", async () => {
+    const proxied = (headers: Record<string, string>) =>
+      new Request("http://localhost:3197/api/platform/consent", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin,
+          "sec-fetch-site": "same-origin",
+          ...headers,
+        },
+        body: JSON.stringify({ enabled: true }),
+      });
+    const res = await consent(proxied({}));
+    expect(res.status).toBe(204);
+    expect(res.headers.getSetCookie().every((cookie) => cookie.includes("Secure"))).toBe(true);
+    expect(
+      (
+        await consent(
+          proxied({ origin: "https://other.example", "x-forwarded-host": "other.example" })
+        )
+      ).status
+    ).toBe(403);
+    expect((await consent(proxied({ "sec-fetch-site": "same-site" }))).status).toBe(403);
+  });
+
+  it("accepts only bounded, allowlisted same-origin input; private screens need a session", async () => {
+    const event = landing();
+    await payload(event, "");
+    expect(await eventCount()).toBe(0);
+    const cookie = await optIn();
+    expect((await payload(event, cookie, { origin: "https://elsewhere.example" })).status).toBe(
+      403
+    );
+    expect((await payload(event, cookie, { "content-type": "text/plain" })).status).toBe(415);
+    expect((await payload({ ...event, note: "private" }, cookie)).status).toBe(400);
+    expect((await payload({ ...event, screen: "/app/grid?private" }, cookie)).status).toBe(400);
+    expect((await payload({ id: event.id, name: "habit_created" }, cookie)).status).toBe(400);
+    expect((await payload({ ...event, note: "x".repeat(600) }, cookie)).status).toBe(413);
+    expect((await payload({ ...event, screen: "grid" }, cookie)).status).toBe(401);
+    expect((await payload({ id: event.id, name: "weekly_review_opened" }, cookie)).status).toBe(
+      401
+    );
+    await payload(event, cookie.replace(/dm_usage_browser=[^;]*/, "dm_usage_browser=invalid"));
+    expect(await eventCount()).toBe(0);
+    expect((await payload(event, cookie)).status).toBe(204);
+    await payload(event, cookie); // Network retry.
+    authAs(member);
+    await payload({ id: randomUUID(), name: "weekly_review_opened" }, cookie);
+    const counts = (
+      await client.execute(
+        "SELECT count(*) AS n, count(DISTINCT visitor) AS people, count(DISTINCT visit) AS visits FROM platform_events"
+      )
+    ).rows[0];
+    expect(counts).toMatchObject({ n: 2, people: 1, visits: 1 });
+    expect(ingestion).not.toHaveProperty("GET");
+  });
+
+  it("honors DNT/GPC and erases only the withdrawing browser, including late-arriving writes", async () => {
+    const a = await optIn(),
+      b = await optIn();
+    for (const signal of [{ dnt: "1" }, { "sec-gpc": "1" }, { "x-daymark-usage": "off" }]) {
+      expect((await consent(request({ enabled: true }, "", signal))).status).toBe(403);
+      await payload(landing(), a, signal);
+    }
+    expect(await eventCount()).toBe(0);
+    await payload(landing(), a);
+    await payload(landing(), b);
+    const erasure = await consent(request({ enabled: false }, a, { dnt: "1" }));
+    expect(erasure.status).toBe(204);
+    expect(erasure.headers.getSetCookie().every((c) => c.includes("Max-Age=0"))).toBe(true);
+    await payload(landing(), a); // Already in flight with the old signed cookie.
+    expect(await eventCount()).toBe(1);
+    expect(
+      (await client.execute("SELECT count(*) AS n FROM platform_browser_consents")).rows[0]?.n
+    ).toBe(1);
+  });
+});
+
+describe("observed usage calculations", () => {
+  it("sessionizes across midnight and tabs, rolls over at exactly 30 minutes, and keeps rolling MAU independent", async () => {
+    const cookie = await optIn();
+    const a = consentingVisitor(new Headers({ cookie }))!;
+    const b = consentingVisitor(new Headers({ cookie: await optIn() }))!;
+    const at = Date.parse("2026-09-17T23:59:00Z");
+    const earlier = at - 15 * DAY;
+    await appendEvent(b, { name: "weekly_review_completed" }, "prior", earlier);
+    await appendEvent(a, landing(), "landing", at);
+    await appendEvent(a, { name: "onboarding_completed" }, "setup", at + 60_000);
+    await appendEvent(a, { name: "check_in_completed", units: 2 }, "done", at + 120_000);
+    await appendEvent(a, { ...landing(), viewport: "wide" }, "next", at + 32 * 60_000);
+    expect(await appendEvent(a, landing(), "next", at + 32 * 60_000)).toBe(false);
+    const w = usageWindow("7", "2026-09-18", at + 2 * DAY)!;
+    const result = await summarizeUsage(client, w);
+    expect(result).toMatchObject({
+      visitors: 1,
+      visits: 2,
+      returning: 1,
+      dau: 1,
+      wau: 1,
+      mau: 2,
+      duration: 120_000,
+      timedVisits: 1,
+      frequency: [0, 1, 0, 0],
+      funnel: [1, 1, 1],
+    });
+    expect(result.trend.slice(-2)).toEqual([
+      { from: "2026-09-17", through: "2026-09-17", visits: 1, visitors: 1 },
+      { from: "2026-09-18", through: "2026-09-18", visits: 2, visitors: 1 },
+    ]);
+    expect(result.devices.map((d) => d.count)).toEqual([1, 0, 1]);
+    expect(result.actions.find((v) => v.name === "check_in_completed")).toMatchObject({
+      count: 2,
+      reach: 1,
+    });
+    expect(
+      (await summarizeUsage(client, usageWindow("7", "2026-10-01", at + 20 * DAY)!)).visits
+    ).toBe(0);
+  });
+
+  it("uses exact, fully elapsed retention days and leaves pre-observation buckets unavailable", async () => {
+    const start = Date.parse("2026-09-01T00:00:00Z"),
+      m = 60_000;
+    for (const [label, instants] of [
+      ["a", [DAY - m, DAY + m, 7 * DAY + m, 30 * DAY + m]],
+      ["b", [m, 2 * DAY + m]],
+      ["c", [30 * DAY + m]],
+    ] as const) {
+      const browser = consentingVisitor(new Headers({ cookie: await optIn() }))!;
+      for (const delta of instants)
+        await appendEvent(browser, landing(), `${label}-${delta}`, start + delta);
+    }
+    const halfDay = start + 30 * DAY + 12 * 60 * m;
+    const interim = await summarizeUsage(client, usageWindow("90", undefined, halfDay)!);
+    expect(interim.trend[0]?.visits).toBeNull();
+    expect(interim.retention).toEqual([
+      { day: 1, eligible: 2, returned: 1 },
+      { day: 7, eligible: 2, returned: 1 },
+      { day: 30, eligible: 0, returned: 0 },
+    ]);
+    const mature = await summarizeUsage(client, usageWindow("90", "2026-10-01", halfDay + DAY)!);
+    expect(mature.retention.at(-1)).toEqual({ day: 30, eligible: 2, returned: 1 });
+    expect(usageWindow("7", "2026-09-31", halfDay)).toBeNull();
+    expect(usageWindow("90", "2026-01-01", halfDay)).toBeNull();
+  });
+
+  it("ignores out-of-order funnel steps even with equal timestamps, and prunes expired history", async () => {
+    const visitor = consentingVisitor(new Headers({ cookie: await optIn() }))!;
+    const now = Date.now();
+    await appendEvent(visitor, landing(), "outdated", now - 125 * DAY);
+    await appendEvent(visitor, { name: "onboarding_completed" }, "onboarded", now);
+    await appendEvent(visitor, landing(), "landed", now);
+    await appendEvent(visitor, { name: "check_in_completed" }, "done", now);
+    const r = await summarizeUsage(client, usageWindow("90", undefined, now)!);
+    expect(r.funnel).toEqual([1, 0, 0]);
+    expect(r.oldest).toBe(now);
+    expect(r.duration).toBeNull();
+    expect(await eventCount()).toBe(3);
+  });
+});
+
+it("measures successful workspace mutations without importing personal content into reports", async () => {
+  const cookie = await optIn();
+  const habitBody = { name: "Private habit title", category: "health", color: "#abcdef", order: 0 };
+  expect((await createHabit(request(habitBody, cookie))).status).toBe(401);
+  authAs(member);
+  expect((await onboard(request({ mode: "defaults" }, cookie))).status).toBe(200);
+  await onboard(request({ mode: "scratch" }, cookie));
+  expect((await createHabit(request({ name: "" }, cookie))).status).toBe(400);
+  const habit = await createHabit(request(habitBody, cookie));
+  expect(habit.status).toBe(201);
+  const {
+    habit: { id: habitId },
+  } = await habit.json();
+  const updatedAt = new Date().toISOString(),
+    date = utcDay(Date.now());
+  const entry = { habitId, updatedAt, date, status: 1, note: "Private check-in note" };
+  const checks = [
+    entry,
+    { ...entry, occurrence: 2, source: "timer" },
+    { ...entry, occurrence: 3, status: 0.5 },
+    { ...entry, occurrence: 4, source: "import" },
+  ];
+  expect((await saveLogs(request(checks, cookie))).status).toBe(200);
+  await saveLogs(request(checks, cookie));
+  await saveReview(request({ week: date, note: "Private reflection" }, cookie));
+  await saveReview(request({ week: date, note: "  " }, cookie));
+  await createHabit(request(habitBody, cookie, { dnt: "1" }));
+  expect(await eventCount()).toBe(4);
+  authAs(owner);
+  const report = await csv();
+  expect(report.status).toBe(200);
+  expect(report.headers.get("cache-control")).toContain("no-store");
+  const text = await report.text();
+  expect(text).toContain('"Check-in completed","2","1"');
+  for (const label of ["Onboarding completed", "Habit created", "Weekly review saved"])
+    expect(text).toContain(`"${label}","1","1"`);
+  const collected = JSON.stringify((await client.execute("SELECT * FROM platform_events")).rows);
+  for (const privateValue of [
+    habitId,
+    member,
+    "moderator@example.test",
+    habitBody.name,
+    entry.note,
+    "Private reflection",
+  ]) {
+    expect(text + collected).not.toContain(privateValue);
+  }
+});

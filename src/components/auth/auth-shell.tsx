@@ -111,7 +111,7 @@ export function AuthShell({
         </div>
 
         <footer className={styles.footer}>
-          <span>Private by default.</span>
+          <Link href="/usage-privacy">Usage privacy &amp; choice</Link>
           <span>Made for the long game.</span>
         </footer>
       </section>

@@ -537,73 +537,85 @@ export const workspaceRepository = {
     return listLogsForMonth(userId, month);
   },
 
-  async upsertLogs(userId: string, logs: UpsertLogsInput): Promise<void> {
-    const habitIds = [...new Set(logs.map((log) => log.habitId))];
-    const ownedRows = await db
-      .select()
-      .from(habits)
-      .where(and(eq(habits.userId, userId), inArray(habits.id, habitIds)));
-    if (ownedRows.length !== habitIds.length) {
-      throw new ValidationError("One or more habits are not available for this account.");
-    }
-    const owned = new Map(ownedRows.map((row) => [row.id, toHabit(row)]));
+  async upsertLogs(userId: string, logs: UpsertLogsInput): Promise<number> {
+    return db.transaction(async (tx) => {
+      const habitIds = [...new Set(logs.map((log) => log.habitId))];
+      const ownedRows = await tx
+        .select()
+        .from(habits)
+        .where(and(eq(habits.userId, userId), inArray(habits.id, habitIds)));
+      if (ownedRows.length !== habitIds.length) {
+        throw new ValidationError("One or more habits are not available for this account.");
+      }
+      const owned = new Map(ownedRows.map((row) => [row.id, toHabit(row)]));
 
-    const ids = logs.map((log) =>
-      logId(userId, log.habitId, log.date, log.occurrence ?? 1)
-    );
-    const existingRows = ids.length
-      ? await db.select().from(habitLogs).where(inArray(habitLogs.id, ids))
-      : [];
-    const createdAtById = new Map(existingRows.map((row) => [row.id, row.createdAt]));
-    const now = new Date();
+      const ids = logs.map((log) => logId(userId, log.habitId, log.date, log.occurrence ?? 1));
+      const existingRows = ids.length
+        ? await tx
+            .select({ id: habitLogs.id, status: habitLogs.status, createdAt: habitLogs.createdAt })
+            .from(habitLogs)
+            .where(inArray(habitLogs.id, ids))
+        : [];
+      const previous = new Map(existingRows.map((row) => [row.id, row]));
+      const now = new Date();
+      const newlyCompleted = new Set<string>();
 
-    await db.insert(habitLogs).values(
-      logs.map((log) => {
-        const id = logId(userId, log.habitId, log.date, log.occurrence ?? 1);
-        const habit = owned.get(log.habitId)!;
-        const previousCreatedAt = createdAtById.get(id);
-        return {
-          id,
-          userId,
-          habitId: log.habitId,
-          date: log.date,
-          status: resolveStatus(habit, log.status, log.value),
-          occurrence: log.occurrence ?? 1,
-          value: log.value ?? null,
-          unit: log.unit ?? null,
-          note: log.note ?? null,
-          source: log.source ?? "manual",
-          startedAt: log.startedAt ? new Date(log.startedAt) : null,
-          endedAt: log.endedAt ? new Date(log.endedAt) : null,
-          createdAt: log.createdAt ? new Date(log.createdAt) : (previousCreatedAt ?? now),
-          updatedAt: new Date(log.updatedAt || now.toISOString()),
-          editedAt: previousCreatedAt ? now : (log.editedAt ? new Date(log.editedAt) : null),
-          isSkip: false,
-          plannedBreak: false,
-        };
-      })
-    ).onConflictDoUpdate({
-      target: [
-        habitLogs.userId,
-        habitLogs.habitId,
-        habitLogs.date,
-        habitLogs.occurrence,
-      ],
-      set: {
-        status: sql`excluded.status`,
-        occurrence: sql`excluded.occurrence`,
-        value: sql`excluded.value`,
-        unit: sql`excluded.unit`,
-        note: sql`excluded.note`,
-        source: sql`excluded.source`,
-        startedAt: sql`excluded.started_at`,
-        endedAt: sql`excluded.ended_at`,
-        updatedAt: sql`excluded.updated_at`,
-        editedAt: sql`excluded.edited_at`,
-      },
+      await tx
+        .insert(habitLogs)
+        .values(
+          logs.map((log) => {
+            const id = logId(userId, log.habitId, log.date, log.occurrence ?? 1);
+            const habit = owned.get(log.habitId)!;
+            const before = previous.get(id);
+            const previousCreatedAt = before?.createdAt;
+            const status = resolveStatus(habit, log.status, log.value);
+            if (
+              status === 1 &&
+              before?.status !== 1 &&
+              (log.source === "manual" || log.source === "timer")
+            )
+              newlyCompleted.add(id);
+            else newlyCompleted.delete(id);
+            return {
+              id,
+              userId,
+              habitId: log.habitId,
+              date: log.date,
+              status,
+              occurrence: log.occurrence ?? 1,
+              value: log.value ?? null,
+              unit: log.unit ?? null,
+              note: log.note ?? null,
+              source: log.source ?? "manual",
+              startedAt: log.startedAt ? new Date(log.startedAt) : null,
+              endedAt: log.endedAt ? new Date(log.endedAt) : null,
+              createdAt: log.createdAt ? new Date(log.createdAt) : (previousCreatedAt ?? now),
+              updatedAt: new Date(log.updatedAt || now.toISOString()),
+              editedAt: previousCreatedAt ? now : log.editedAt ? new Date(log.editedAt) : null,
+              isSkip: false,
+              plannedBreak: false,
+            };
+          })
+        )
+        .onConflictDoUpdate({
+          target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
+          set: {
+            status: sql`excluded.status`,
+            occurrence: sql`excluded.occurrence`,
+            value: sql`excluded.value`,
+            unit: sql`excluded.unit`,
+            note: sql`excluded.note`,
+            source: sql`excluded.source`,
+            startedAt: sql`excluded.started_at`,
+            endedAt: sql`excluded.ended_at`,
+            updatedAt: sql`excluded.updated_at`,
+            editedAt: sql`excluded.edited_at`,
+          },
+        });
+
+      await deleteSnapshots(userId, [...new Set(logs.map((log) => log.date.slice(0, 7)))], tx);
+      return newlyCompleted.size;
     });
-
-    await deleteSnapshots(userId, [...new Set(logs.map((log) => log.date.slice(0, 7)))]);
   },
 
   /** Explicit undo: removes a check-in so the scheduled day returns to pending. */
@@ -756,7 +768,7 @@ export const workspaceRepository = {
 
   listAllLogs: listAllLogsForUser,
 
-  async completeOnboarding(userId: string, mode: "defaults" | "scratch"): Promise<Habit[]> {
+  async completeOnboarding(userId: string, mode: "defaults" | "scratch") {
     await ensurePreferences(userId);
     const existing = await listHabits(userId);
     if (mode === "defaults" && !existing.some((habit) => habit.isActive)) {
@@ -802,10 +814,14 @@ export const workspaceRepository = {
         )
       );
     }
-    await db.update(userPreferences)
+    const changed = await db
+      .update(userPreferences)
       .set({ onboardingCompleted: true, updatedAt: new Date() })
-      .where(eq(userPreferences.userId, userId));
-    return listHabits(userId);
+      .where(
+        and(eq(userPreferences.userId, userId), eq(userPreferences.onboardingCompleted, false))
+      )
+      .returning({ userId: userPreferences.userId });
+    return { habits: await listHabits(userId), newlyCompleted: changed.length > 0 };
   },
 
   async updateProfile(userId: string, patch: ProfilePatchInput): Promise<UserProfile> {

@@ -50,11 +50,13 @@ type NavItem = (typeof NAV)[number] | {
 
 export function AppShell({
   displayName,
+  isOwner,
   discoveryEnabled,
   canModerate,
   children,
 }: {
   displayName: string;
+  isOwner: boolean;
   discoveryEnabled: boolean;
   canModerate: boolean;
   children: React.ReactNode;
@@ -189,6 +191,7 @@ export function AppShell({
           </div>
 
           <div className={styles.topbarActions}>
+            {isOwner && <Link href="/usage-dashboard" prefetch={false} className="inline-flex items-center gap-1.5 rounded px-2 py-2 text-xs font-semibold text-[var(--chrome-foreground)]" aria-label="Owner dashboard"><ShieldCheck className="size-4" /><span className="hidden sm:inline">Owner dashboard</span></Link>}
             {pendingCount > 0 ? (
               <Link
                 href="/app/settings"

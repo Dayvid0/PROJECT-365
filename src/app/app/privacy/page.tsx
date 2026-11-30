@@ -152,9 +152,11 @@ export default function PrivacyPage() {
         </CardHeader>
         <CardContent className={styles.panelDescription}>
           <p>
-            The charts you see are calculated from your own data. This app does not include
-            third-party analytics, advertising, or crash-reporting tools, and it does not send
-            usage telemetry from your browser.
+            Your habit charts come from your own data. Optional platform measurement is off
+            by default and separate from your workspace. If enabled for this browser, only fixed
+            screen names, feature actions and coarse screen widths are counted. The owner sees
+            aggregates, never your notes or reflections.{" "}
+            <Link className="underline" href="/usage-privacy">Manage this browser’s usage privacy.</Link>
           </p>
         </CardContent>
       </Card>
@@ -181,7 +183,8 @@ export default function PrivacyPage() {
           </p>
           <p>
             Export a JSON backup first if you want a copy. Deletion is immediate and cannot be
-            undone. No separate retention schedule applies beyond the data listed above.
+            undone. Optional usage measurements are tied to a browser rather than to an account.
+            You can erase them separately under <Link className="underline" href="/usage-privacy">Usage privacy</Link>.
           </p>
           <Button variant="outline" asChild>
             <Link href="/app/settings">Back to Settings</Link>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, LockKeyhole, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import {
   weekStartFor,
 } from "@/domain/weekly-review";
 import { errorMessage } from "@/lib/api";
+import { sendUsageEvent } from "@/lib/platform-analytics-client";
 import {
   useSaveWeeklyNote,
   useWeeklyReview,
@@ -61,6 +62,20 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
   const { data, isLoading, isError } = useWeeklyReview(userId, week);
   const saveNote = useSaveWeeklyNote(userId);
   const review = data?.review;
+  const panel = useRef<HTMLDivElement>(null);
+  const lastOpened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!review || !panel.current || typeof IntersectionObserver === "undefined") return;
+    let visible = false;
+    function opened() {
+      if (!visible || document.visibilityState !== "visible" || lastOpened.current === week) return;
+      if (sendUsageEvent({ name: "weekly_review_opened" })) lastOpened.current = week;
+    }
+    const observer = new IntersectionObserver(([entry]) => { visible = !!entry?.isIntersecting; opened(); });
+    observer.observe(panel.current);
+    document.addEventListener("visibilitychange", opened);
+    return () => { observer.disconnect(); document.removeEventListener("visibilitychange", opened); };
+  }, [review, week]);
   const storedNote = review?.note ?? "";
   const note = draftState.week === week ? draftState.note : storedNote;
   const planFitIds = review ? planFitHabitIds(review) : [];
@@ -78,7 +93,7 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
   };
 
   return (
-    <Card className={styles.panelAccent}>
+    <Card ref={panel} className={styles.panelAccent}>
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <CardTitle className={styles.panelTitle}>

@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Newsreader } from "next/font/google";
+import { PlatformAnalyticsRegistrar } from "@/components/platform-analytics/platform-analytics-registrar";
 import { ServiceWorkerRegistrar } from "@/components/pwa/service-worker-registrar";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { platformUsageEnabled } from "@/server/platform-usage/config";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -47,6 +49,7 @@ export default function RootLayout({
       <body className={`${dmSans.variable} ${newsreader.variable} antialiased`}>
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <ServiceWorkerRegistrar />
+          {platformUsageEnabled() && <PlatformAnalyticsRegistrar />}
           <Toaster richColors closeButton />
           {children}
         </ThemeProvider>

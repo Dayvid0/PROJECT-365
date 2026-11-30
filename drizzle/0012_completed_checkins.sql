@@ -1,0 +1,1 @@
+ALTER TABLE `platform_events` ADD `units` integer DEFAULT 1 NOT NULL;

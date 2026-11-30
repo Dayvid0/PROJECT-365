@@ -9,7 +9,7 @@ import { sanitizeCallbackUrl } from "@/lib/redirect";
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (pathname === "/app" || pathname.startsWith("/app/") || pathname === "/onboarding") {
+  if (pathname === "/app" || pathname.startsWith("/app/") || pathname === "/onboarding" || pathname === "/usage-dashboard") {
     if (!getSessionCookie(request)) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set(
@@ -30,5 +30,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app", "/app/:path*", "/onboarding"],
+  matcher: ["/app", "/app/:path*", "/onboarding", "/usage-dashboard"],
 };

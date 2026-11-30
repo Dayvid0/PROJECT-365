@@ -1,4 +1,5 @@
 import { createHabitSchema } from "@/domain/validation";
+import { recordAction } from "@/server/platform-usage/collection";
 import { requireSession } from "@/server/dal/auth-guard";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { readJson, routeErrorResponse } from "@/server/http/responses";
@@ -23,6 +24,7 @@ export async function POST(request: Request) {
       ...input,
       order: position,
     });
+    await recordAction(request, "habit_created");
     return Response.json({ habit }, { status: 201 });
   } catch (error) {
     return routeErrorResponse(error);

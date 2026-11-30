@@ -1,0 +1,693 @@
+.shell {
+  --line-visits: var(--label-accent);
+  --line-people: color-mix(in oklab, var(--label-accent) 48%, var(--lime));
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.shell :is(a, button, input, summary):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.shell [id] {
+  scroll-margin-top: 5rem;
+}
+.skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  transform: translateY(-160%);
+  padding: 0.6rem;
+  background: var(--card);
+  z-index: 10;
+}
+.skip:focus {
+  transform: none;
+}
+.rail {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  padding: 1.6rem 1rem 1.15rem;
+  color: var(--rail-foreground);
+  background: color-mix(in oklab, var(--rail) 87%, #294535);
+  border-right: 1px solid var(--rail-border);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: fit-content;
+  margin: 0 0.4rem 2.4rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+}
+.brand svg {
+  width: 2rem;
+  height: 2rem;
+}
+.ownerLabel,
+.label,
+.kpiLabel,
+.railFoot span {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.ownerLabel {
+  color: var(--rail-muted);
+  padding: 0 0.45rem;
+}
+.workspace {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem;
+  margin: 0.6rem 0 1.65rem;
+  background: var(--rail-hover);
+  border: 1px solid var(--rail-border);
+  border-radius: 0.5rem;
+}
+.workspace b {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  background: var(--lime);
+  color: var(--ink);
+  border-radius: 0.35rem;
+}
+.workspace div {
+  flex: 1;
+}
+.workspace small {
+  display: block;
+  color: var(--rail-muted);
+}
+.sections {
+  display: grid;
+  gap: 0.3rem;
+}
+.sections a,
+.railFoot a,
+.railFoot span {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.sections a {
+  min-height: 42px;
+  padding: 0.5rem 0.65rem;
+  border-inline-start: 3px solid transparent;
+  border-radius: 0.35rem;
+  color: var(--rail-muted);
+  font-size: 0.8rem;
+}
+.sections a:hover,
+.sections a:focus-visible {
+  background: var(--rail-hover);
+  color: var(--rail-foreground);
+}
+.shell:not(:has(:target:not(#overview))) .sections a:first-child,
+.shell:has(#engagement:target) a[href="#engagement"],
+.shell:has(#events:target) a[href="#events"],
+.shell:has(#measurement:target) a[href="#measurement"] {
+  background: var(--rail-active);
+  border-color: var(--lime);
+  color: var(--rail-foreground);
+}
+.railFoot {
+  margin-top: auto;
+  padding-top: 2rem;
+  display: grid;
+  gap: 1rem;
+  color: var(--rail-muted);
+  font-size: 0.75rem;
+}
+.railFoot span {
+  border: 1px solid var(--rail-border);
+  padding: 0.65rem;
+  border-radius: 0.4rem;
+  font-size: 0.58rem;
+}
+.railFoot svg {
+  color: var(--lime);
+}
+.column {
+  min-width: 0;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 3.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--chrome);
+  color: var(--chrome-muted);
+  border-bottom: 1px solid var(--chrome-border);
+  padding: 0.4rem clamp(1rem, 4vw, 3.5rem);
+  font-size: 0.76rem;
+}
+.topbar i {
+  margin: 0 0.4rem;
+  font-style: normal;
+}
+.topbar b {
+  color: var(--chrome-foreground);
+}
+.topbar div,
+.topbar a,
+.dateLine,
+.footer span,
+.label,
+.iconLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.topbar a {
+  color: var(--label-accent);
+  font-weight: 600;
+}
+.content {
+  width: min(100%, 1220px);
+  margin-inline: auto;
+  padding: 2.4rem clamp(1rem, 4vw, 3.5rem) 1.25rem;
+  display: grid;
+  gap: 0.85rem;
+}
+.intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 0.35rem;
+}
+.intro h1 {
+  margin: 0.35rem 0;
+  font-size: clamp(2.4rem, 4vw, 3.4rem);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+.intro p,
+.hint,
+.cardHead p,
+.dateLine,
+.strip p,
+.strip small,
+.footer,
+.kpis p {
+  color: var(--muted-foreground);
+}
+.label {
+  color: var(--label-accent);
+}
+.label i {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--accent-icon);
+}
+.period {
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+}
+.ranges {
+  display: inline-flex;
+  gap: 3px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  padding: 3px;
+  border-radius: 0.45rem;
+}
+.ranges a,
+.dateForm button {
+  min-width: 3rem;
+  text-align: center;
+  padding: 0.42rem 0.6rem;
+  border-radius: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.ranges a[aria-current] {
+  background: var(--card);
+  box-shadow: 0 1px 3px #0002;
+  color: var(--label-accent);
+}
+.dateForm {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.dateForm :is(input, button),
+.iconLink {
+  background: var(--field);
+  border: 1px solid var(--input);
+  border-radius: 0.3rem;
+  color: var(--foreground);
+}
+.dateForm input {
+  min-width: 0;
+  padding: 0.3rem;
+}
+.dateForm button {
+  cursor: pointer;
+  min-width: auto;
+}
+.notice,
+.dateLine {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.78rem;
+}
+.notice {
+  padding: 0.75rem 0.9rem;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-border);
+  border-radius: 0.45rem;
+}
+.notice svg,
+.cardHead > svg {
+  color: var(--accent-icon);
+  flex: none;
+}
+.kpis,
+.primary,
+.secondary,
+.funnel {
+  display: grid;
+  gap: 0.8rem;
+}
+.kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.card,
+.strip {
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 1.15rem;
+  box-shadow: 0 2px 8px #00000006;
+}
+.kpiLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  color: var(--muted-foreground);
+}
+.kpiLabel svg {
+  color: var(--accent-icon);
+  flex: none;
+}
+.kpis strong {
+  display: block;
+  font-size: clamp(1.6rem, 2.3vw, 2.15rem);
+  letter-spacing: -0.06em;
+  margin: 0.6rem 0 0.4rem;
+  line-height: 1;
+}
+.kpis p,
+.strip p,
+.strip small,
+.cardHead p,
+.hint {
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+.kpis .card:last-child {
+  background: var(--accent-wash);
+  border-color: var(--accent-border);
+}
+.strip {
+  display: flex;
+  gap: 1.6rem;
+  align-items: center;
+  padding-block: 0.85rem;
+}
+.strip > div:first-child {
+  margin-right: auto;
+}
+.strip > div:not(:first-child) {
+  text-align: right;
+}
+.strip strong,
+.strip small {
+  display: block;
+}
+.strip strong {
+  font-size: 1.12rem;
+}
+.primary {
+  grid-template-columns: minmax(0, 1.65fr) minmax(235px, 0.8fr);
+}
+.secondary {
+  grid-template-columns: minmax(0, 1.25fr) minmax(230px, 0.85fr);
+}
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.cardHead h2 {
+  font-family: inherit;
+  font-weight: 650;
+  font-size: 1.12rem;
+  margin: 0.25rem 0;
+}
+.iconLink {
+  padding: 0.55rem;
+  color: var(--label-accent);
+}
+.legend {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.73rem;
+  margin: 1rem 0 0.5rem;
+}
+.legend span::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--line-visits);
+  margin-right: 0.35rem;
+}
+.legend span:last-child::before {
+  background: var(--line-people);
+}
+.plot {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem;
+}
+.plot svg {
+  width: 100%;
+  height: 165px;
+}
+.ticks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+.ticks,
+.axis {
+  color: var(--muted-foreground);
+  font-size: 0.67rem;
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 1rem;
+}
+.gridLine {
+  stroke: var(--border);
+  stroke-dasharray: 3 4;
+}
+.area {
+  fill: var(--accent-wash);
+}
+.visitLine,
+.peopleLine {
+  fill: none;
+  stroke: var(--line-visits);
+  stroke-width: 2.4;
+  vector-effect: non-scaling-stroke;
+}
+.peopleLine {
+  stroke: var(--line-people);
+  stroke-dasharray: 5 3;
+}
+.point {
+  fill: var(--line-visits);
+  stroke: var(--card);
+}
+.details {
+  margin-top: 0.85rem;
+  font-size: 0.75rem;
+}
+.details summary {
+  cursor: pointer;
+  color: var(--label-accent);
+  width: fit-content;
+}
+.empty {
+  margin: 1.4rem 0 0.4rem;
+  padding: 2.8rem 0.75rem;
+  text-align: center;
+  color: var(--muted-foreground);
+  background: var(--background);
+  border: 1px dashed var(--border);
+  border-radius: 0.35rem;
+}
+.bars {
+  display: grid;
+  gap: 0.68rem;
+  margin: 1rem 0;
+}
+.barRow > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.76rem;
+}
+.track {
+  height: 0.38rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--muted);
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: var(--line-visits);
+  border-radius: inherit;
+}
+.barRow:nth-child(2n) .track i {
+  background: var(--line-people);
+}
+.inset,
+.cell {
+  background: var(--accent-wash);
+  border-radius: 0.3rem;
+  color: var(--label-accent);
+}
+.inset {
+  padding: 0.65rem;
+  font-size: 0.76rem;
+}
+.cell {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+}
+.card table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.85rem;
+  font-size: 0.8rem;
+}
+.card :is(td, th) {
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.2rem;
+}
+.card th:first-child {
+  text-align: left;
+}
+.card thead th {
+  text-transform: uppercase;
+  font-weight: 650;
+  color: var(--muted-foreground);
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+}
+.card tbody th {
+  font-weight: 550;
+}
+.card tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.events th small {
+  display: block;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+.hint {
+  margin-top: 0.8rem;
+}
+.funnel {
+  margin-top: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.measure {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--rail-border);
+  border-radius: 0.55rem;
+  background: var(--rail);
+  color: var(--rail-foreground);
+}
+.measure .label,
+.measure em {
+  color: var(--lime);
+}
+.measure h2 {
+  font-size: clamp(1.75rem, 3vw, 2.3rem);
+  line-height: 1.12;
+  margin: 0.85rem 0;
+}
+.measure p {
+  color: var(--rail-muted);
+  font-size: 0.8rem;
+}
+.measure dl {
+  padding: 1rem;
+  border-radius: 0.4rem;
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.measure dt {
+  font-weight: 650;
+}
+.measure dd {
+  margin: 0.2rem 0 0.65rem;
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+}
+.measure dd:last-child {
+  margin-bottom: 0;
+}
+.measure a {
+  text-decoration: underline;
+}
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+}
+@media (max-width: 1050px) {
+  .shell {
+    grid-template-columns: 185px minmax(0, 1fr);
+  }
+  .content {
+    padding-inline: 1.25rem;
+  }
+  .kpis .card {
+    padding: 0.85rem;
+  }
+  .primary,
+  .secondary {
+    grid-template-columns: 1.2fr 1fr;
+  }
+}
+@media (max-width: 800px) {
+  .shell {
+    display: block;
+  }
+  .rail {
+    position: static;
+    height: auto;
+    padding: 0.8rem 1rem;
+  }
+  .brand {
+    margin: 0 0 0.5rem;
+    font-size: 1.1rem;
+  }
+  .brand svg {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+  .ownerLabel,
+  .workspace,
+  .railFoot {
+    display: none;
+  }
+  .sections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem;
+  }
+  .sections a {
+    min-height: 36px;
+    font-size: 0.74rem;
+    padding: 0.3rem 0.4rem;
+    gap: 0.35rem;
+  }
+  .topbar {
+    min-height: 3rem;
+    padding-inline: 1rem;
+  }
+  .content {
+    padding: 1.4rem 1rem 1rem;
+  }
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .primary,
+  .secondary,
+  .measure {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 580px) {
+  .intro {
+    display: grid;
+  }
+  .period {
+    justify-items: start;
+  }
+  .strip {
+    flex-wrap: wrap;
+    gap: 0.65rem 1.4rem;
+  }
+  .strip > div:first-child {
+    width: 100%;
+  }
+  .strip > div:not(:first-child) {
+    text-align: left;
+  }
+  .funnel {
+    grid-template-columns: 1fr;
+  }
+  .measure {
+    padding: 1rem;
+  }
+  .events th:first-child {
+    width: 62%;
+  }
+  .footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .card {
+    padding: 0.9rem;
+  }
+}

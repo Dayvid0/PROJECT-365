@@ -878,6 +878,7 @@ export function LandingPage() {
             </div>
             <div className={styles.footerLinks}>
               <Link href="#privacy">Privacy-first by design</Link>
+              <Link href="/usage-privacy">Usage privacy &amp; choice</Link>
               <Link href="#community">Community safeguards</Link>
               <Link href="#practice">The practice</Link>
             </div>

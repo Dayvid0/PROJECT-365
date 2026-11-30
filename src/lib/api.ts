@@ -1,4 +1,5 @@
 /** Typed fetch helper. Every workspace endpoint resolves a live session server-side. */
+import { sendsPrivacySignal } from "@/lib/platform-analytics-client";
 
 export class WorkspaceHttpError extends Error {
   constructor(
@@ -25,6 +26,7 @@ export async function apiFetch<T>(
     headers: {
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
       ...init?.headers,
+      ...(init?.body && sendsPrivacySignal() ? { "X-Daymark-Usage": "off" } : {}),
     },
   });
 
