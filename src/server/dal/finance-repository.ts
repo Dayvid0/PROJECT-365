@@ -35,6 +35,7 @@ import type {
   FinanceImportCommitInput,
 } from "@/domain/finance/validation";
 import { db, type DbExecutor } from "@/server/db";
+import { insertInBatches } from "./batch";
 import {
   financeAccounts,
   financeBudgets,
@@ -593,30 +594,44 @@ export const financeRepository = {
   async restoreData(userId: string, payload: FinanceBackupInput, executor: DbExecutor = db): Promise<void> {
     const now = new Date();
     await this.deleteAllForUser(userId, executor);
-    await executor.insert(financeAccounts).values(payload.accounts.map((account) => ({
-      ...account, userId, createdAt: now, updatedAt: now,
-    })));
-    await executor.insert(financeCategories).values(payload.categories.map((category) => ({ ...category, userId })));
+    await insertInBatches(payload.accounts, async (batch) => {
+      await executor.insert(financeAccounts).values(batch.map((account) => ({
+        ...account, userId, createdAt: now, updatedAt: now,
+      })));
+    });
+    await insertInBatches(payload.categories, async (batch) => {
+      await executor.insert(financeCategories).values(batch.map((category) => ({ ...category, userId })));
+    });
     await executor.insert(financeImportBatches).values({
       id: ulid(), userId, fileName: "restored-finance-backup", rowCount: payload.transactions.length,
       issueCount: 0, status: "imported", createdAt: now,
     });
-    await executor.insert(financeDebts).values(payload.debts.map((debt) => ({
-      ...debt, userId, createdAt: now, updatedAt: now,
-    })));
-    await executor.insert(financeGoals).values(payload.goals.map((goal) => ({
-      ...goal, userId, createdAt: now, updatedAt: now,
-    })));
-    await executor.insert(financeBudgets).values(payload.budgets.map((budget) => ({ ...budget, userId })));
-    await executor.insert(financeRecurringRules).values(payload.recurring.map((rule) => ({ ...rule, userId, createdAt: now })));
-    await executor.insert(financeTransactions).values(payload.transactions.map((transaction) => ({
-      ...transaction,
-      userId,
-      occurredAt: transaction.occurredAt ? new Date(transaction.occurredAt) : null,
-      importBatchId: null,
-      createdAt: now,
-      updatedAt: now,
-    })));
+    await insertInBatches(payload.debts, async (batch) => {
+      await executor.insert(financeDebts).values(batch.map((debt) => ({
+        ...debt, userId, createdAt: now, updatedAt: now,
+      })));
+    });
+    await insertInBatches(payload.goals, async (batch) => {
+      await executor.insert(financeGoals).values(batch.map((goal) => ({
+        ...goal, userId, createdAt: now, updatedAt: now,
+      })));
+    });
+    await insertInBatches(payload.budgets, async (batch) => {
+      await executor.insert(financeBudgets).values(batch.map((budget) => ({ ...budget, userId })));
+    });
+    await insertInBatches(payload.recurring, async (batch) => {
+      await executor.insert(financeRecurringRules).values(batch.map((rule) => ({ ...rule, userId, createdAt: now })));
+    });
+    await insertInBatches(payload.transactions, async (batch) => {
+      await executor.insert(financeTransactions).values(batch.map((transaction) => ({
+        ...transaction,
+        userId,
+        occurredAt: transaction.occurredAt ? new Date(transaction.occurredAt) : null,
+        importBatchId: null,
+        createdAt: now,
+        updatedAt: now,
+      })));
+    });
     await rederiveBalances(userId, executor);
   },
 };

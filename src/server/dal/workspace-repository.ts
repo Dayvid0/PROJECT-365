@@ -66,6 +66,7 @@ import {
   type HabitScheduleVersionRow,
   type ScheduleExceptionRow,
 } from "@/server/db/schema";
+import { insertInBatches } from "./batch";
 import { financeRepository } from "./finance-repository";
 import { NotFoundError, ValidationError } from "./errors";
 
@@ -890,112 +891,127 @@ export const workspaceRepository = {
       await tx.delete(habits).where(eq(habits.userId, userId));
 
       const habitIdMap = new Map<string, string>();
-      for (const habit of backup.habits) {
-        const id = ulid();
-        habitIdMap.set(habit.id, id);
-        await tx.insert(habits).values({
-          id,
-          userId,
-          name: habit.name,
-          description: habit.description,
-          category: habit.category,
-          color: habit.color,
-          position: habit.order,
-          isActive: habit.isActive,
-          kind: habit.kind,
-          targetValue: habit.targetValue,
-          unit: habit.unit,
-          targetDurationSeconds: habit.targetDurationSeconds,
-          createdAt: new Date(habit.createdAt),
-          updatedAt: new Date(habit.createdAt),
+      await insertInBatches(backup.habits, async (batch) => {
+        const rows = batch.map((habit) => {
+          const id = ulid();
+          habitIdMap.set(habit.id, id);
+          return {
+            id,
+            userId,
+            name: habit.name,
+            description: habit.description,
+            category: habit.category,
+            color: habit.color,
+            position: habit.order,
+            isActive: habit.isActive,
+            kind: habit.kind,
+            targetValue: habit.targetValue,
+            unit: habit.unit,
+            targetDurationSeconds: habit.targetDurationSeconds,
+            createdAt: new Date(habit.createdAt),
+            updatedAt: new Date(habit.createdAt),
+          };
         });
-      }
+        await tx.insert(habits).values(rows);
+      });
 
-      for (const schedule of backup.schedules) {
-        await tx.insert(habitScheduleVersions).values({
-          id: ulid(),
-          userId,
-          habitId: habitIdMap.get(schedule.habitId)!,
-          version: schedule.version,
-          effectiveFrom: schedule.effectiveFrom,
-          effectiveTo: schedule.effectiveTo,
-          cadence: schedule.cadence,
-          weekdays: schedule.weekdays,
-          timesPerWeek: schedule.timesPerWeek,
-          intervalDays: schedule.intervalDays,
-          monthDay: schedule.monthDay,
-          timesPerDay: schedule.timesPerDay,
-          targetValue: schedule.targetValue,
-          unit: schedule.unit,
-          targetDurationSeconds: schedule.targetDurationSeconds,
-          dayStartMinute: schedule.dayStartMinute,
-          timezone: schedule.timezone,
-          anchorDate: schedule.anchorDate,
-          createdAt: new Date(schedule.createdAt),
-        });
-      }
+      await insertInBatches(backup.schedules, async (batch) => {
+        await tx.insert(habitScheduleVersions).values(
+          batch.map((schedule) => ({
+            id: ulid(),
+            userId,
+            habitId: habitIdMap.get(schedule.habitId)!,
+            version: schedule.version,
+            effectiveFrom: schedule.effectiveFrom,
+            effectiveTo: schedule.effectiveTo,
+            cadence: schedule.cadence,
+            weekdays: schedule.weekdays,
+            timesPerWeek: schedule.timesPerWeek,
+            intervalDays: schedule.intervalDays,
+            monthDay: schedule.monthDay,
+            timesPerDay: schedule.timesPerDay,
+            targetValue: schedule.targetValue,
+            unit: schedule.unit,
+            targetDurationSeconds: schedule.targetDurationSeconds,
+            dayStartMinute: schedule.dayStartMinute,
+            timezone: schedule.timezone,
+            anchorDate: schedule.anchorDate,
+            createdAt: new Date(schedule.createdAt),
+          })),
+        );
+      });
 
-      for (const item of backup.exceptions) {
-        await tx.insert(habitScheduleExceptions).values({
-          id: ulid(),
-          userId,
-          habitId: habitIdMap.get(item.habitId)!,
-          startDate: item.startDate,
-          endDate: item.endDate,
-          kind: item.kind,
-          reason: item.reason,
-          createdAt: new Date(item.createdAt),
-        });
-      }
+      await insertInBatches(backup.exceptions, async (batch) => {
+        await tx.insert(habitScheduleExceptions).values(
+          batch.map((item) => ({
+            id: ulid(),
+            userId,
+            habitId: habitIdMap.get(item.habitId)!,
+            startDate: item.startDate,
+            endDate: item.endDate,
+            kind: item.kind,
+            reason: item.reason,
+            createdAt: new Date(item.createdAt),
+          })),
+        );
+      });
 
       const now = new Date();
-      for (const log of backup.logs) {
-        const habitId = habitIdMap.get(log.habitId)!;
-        const occurrence = log.occurrence ?? 1;
-        await tx.insert(habitLogs).values({
-          id: logId(userId, habitId, log.date, occurrence),
-          userId,
-          habitId,
-          date: log.date,
-          status: log.status,
-          occurrence,
-          value: log.value,
-          unit: log.unit,
-          note: log.note,
-          source: log.source ?? "manual",
-          startedAt: log.startedAt ? new Date(log.startedAt) : null,
-          endedAt: log.endedAt ? new Date(log.endedAt) : null,
-          createdAt: log.createdAt ? new Date(log.createdAt) : now,
-          updatedAt: new Date(log.updatedAt),
-          editedAt: log.editedAt ? new Date(log.editedAt) : null,
-          isSkip: false,
-          plannedBreak: false,
-        });
-      }
+      await insertInBatches(backup.logs, async (batch) => {
+        await tx.insert(habitLogs).values(
+          batch.map((log) => {
+            const habitId = habitIdMap.get(log.habitId)!;
+            const occurrence = log.occurrence ?? 1;
+            return {
+              id: logId(userId, habitId, log.date, occurrence),
+              userId,
+              habitId,
+              date: log.date,
+              status: log.status,
+              occurrence,
+              value: log.value,
+              unit: log.unit,
+              note: log.note,
+              source: log.source ?? "manual",
+              startedAt: log.startedAt ? new Date(log.startedAt) : null,
+              endedAt: log.endedAt ? new Date(log.endedAt) : null,
+              createdAt: log.createdAt ? new Date(log.createdAt) : now,
+              updatedAt: new Date(log.updatedAt),
+              editedAt: log.editedAt ? new Date(log.editedAt) : null,
+              isSkip: false,
+              plannedBreak: false,
+            };
+          }),
+        );
+      });
 
-      for (const reminder of backup.reminders) {
-        await tx.insert(habitReminders).values({
-          id: ulid(),
-          userId,
-          habitId: habitIdMap.get(reminder.habitId)!,
-          enabled: reminder.enabled,
-          time: reminder.time,
-          weekdays: reminder.weekdays,
-          snoozeMinutes: reminder.snoozeMinutes,
-          stopAfterCompletion: reminder.stopAfterCompletion,
-          createdAt: new Date(reminder.createdAt),
-          updatedAt: now,
-        });
-      }
+      await insertInBatches(backup.reminders, async (batch) => {
+        await tx.insert(habitReminders).values(
+          batch.map((reminder) => ({
+            id: ulid(),
+            userId,
+            habitId: habitIdMap.get(reminder.habitId)!,
+            enabled: reminder.enabled,
+            time: reminder.time,
+            weekdays: reminder.weekdays,
+            snoozeMinutes: reminder.snoozeMinutes,
+            stopAfterCompletion: reminder.stopAfterCompletion,
+            createdAt: new Date(reminder.createdAt),
+            updatedAt: now,
+          })),
+        );
+      });
 
-      for (const item of backup.weeklyNotes) {
-        await tx.insert(weeklyReviews).values({
-          userId,
-          weekStart: item.weekStart,
-          note: item.note,
-          updatedAt: new Date(item.updatedAt),
-        });
-      }
+      await insertInBatches(backup.weeklyNotes, async (batch) => {
+        await tx.insert(weeklyReviews).values(
+          batch.map((item) => ({
+            userId,
+            weekStart: item.weekStart,
+            note: item.note,
+            updatedAt: new Date(item.updatedAt),
+          })),
+        );
+      });
 
       await tx.update(users)
         .set({ timezone: backup.profile.timezone, updatedAt: now })
