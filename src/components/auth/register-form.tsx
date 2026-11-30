@@ -11,10 +11,17 @@ import {
   Mail,
 } from "lucide-react";
 import styles from "@/components/auth/auth-shell.module.css";
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { errorMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 
-export function RegisterForm({ callbackURL }: { callbackURL: string }) {
+export function RegisterForm({
+  callbackURL,
+  googleEnabled,
+}: {
+  callbackURL: string;
+  googleEnabled: boolean;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -127,6 +134,7 @@ export function RegisterForm({ callbackURL }: { callbackURL: string }) {
           <ArrowRight size={17} aria-hidden="true" />
         )}
       </button>
+      {googleEnabled ? <GoogleSignInButton callbackURL={callbackURL} /> : null}
     </form>
   );
 }

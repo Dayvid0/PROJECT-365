@@ -8,6 +8,16 @@ import * as schema from "./db/schema";
 
 const isProduction = process.env.NODE_ENV === "production";
 
+const googleClientId = process.env.GOOGLE_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+
+/** The sign-in forms only offer Google when both OAuth values are present. */
+export const googleAuthEnabled = Boolean(googleClientId && googleClientSecret);
+
+const googleSocialProviders = googleAuthEnabled
+  ? { google: { clientId: googleClientId!, clientSecret: googleClientSecret! } }
+  : undefined;
+
 export const auth = betterAuth({
   appName: APP_NAME,
   baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
@@ -32,6 +42,14 @@ export const auth = betterAuth({
     requireEmailVerification: false,
     minPasswordLength: 8,
     maxPasswordLength: 128,
+  },
+  ...(googleSocialProviders ? { socialProviders: googleSocialProviders } : {}),
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["google"],
+      requireLocalEmailVerified: false,
+    },
   },
   session: {
     expiresIn: 60 * 60 * 24 * 14,

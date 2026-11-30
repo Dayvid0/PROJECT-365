@@ -67,8 +67,20 @@ Never commit `.env.local`, real secrets, local databases, or database backups.
 | `TURSO_AUTH_TOKEN` | Auth token for hosted libSQL/Turso; leave empty for local files |
 | `BETTER_AUTH_SECRET` | Required random secret for signing sessions |
 | `BETTER_AUTH_URL` | Exact app origin, including scheme and port |
+| `GOOGLE_CLIENT_ID` | Optional Google OAuth client ID; set together with `GOOGLE_CLIENT_SECRET` |
+| `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client secret; never commit it |
 | `MODERATOR_EMAILS` | Comma-separated exact account emails allowed to moderate; leave empty to keep discovery closed |
 | `MODERATOR_CONTACT_EMAIL` | Public contact address shown in community rules; leave empty to keep discovery closed |
+
+### Google sign-in (optional)
+
+Email and password sign-in always works. To also offer “Continue with Google”:
+
+1. In Google Cloud, create an OAuth client ID of type **Web application**.
+2. Add the exact redirect URI `${BETTER_AUTH_URL}/api/auth/callback/google` — for local QA on port 3105 that is `http://127.0.0.1:3105/api/auth/callback/google`; in production it is your Vercel origin plus the same path.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env.local` (local) or as host environment variables (production), then rebuild/restart.
+
+The Google button is hidden when either value is missing, so a local build without Google credentials is unaffected. If an existing email/password account uses the same verified Google email, Better Auth links the Google sign-in to that account rather than creating a duplicate.
 
 Public discovery stays closed while either `MODERATOR_EMAILS` or
 `MODERATOR_CONTACT_EMAIL` is empty. When both are set, only allowlisted accounts can

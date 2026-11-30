@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { RegisterForm } from "@/components/auth/register-form";
 import { sanitizeCallbackUrl } from "@/lib/redirect";
+import { googleAuthEnabled } from "@/server/auth";
 import { getOptionalSession } from "@/server/dal/auth-guard";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,10 @@ export default async function RegisterPage({
   const { callbackURL } = await searchParams;
   return (
     <AuthShell mode="create">
-      <RegisterForm callbackURL={sanitizeCallbackUrl(callbackURL, "/onboarding")} />
+      <RegisterForm
+        callbackURL={sanitizeCallbackUrl(callbackURL, "/onboarding")}
+        googleEnabled={googleAuthEnabled}
+      />
     </AuthShell>
   );
 }

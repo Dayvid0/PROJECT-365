@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
 import { sanitizeCallbackUrl } from "@/lib/redirect";
+import { googleAuthEnabled } from "@/server/auth";
 import { getOptionalSession } from "@/server/dal/auth-guard";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,10 @@ export default async function LoginPage({
   const { callbackURL } = await searchParams;
   return (
     <AuthShell mode="signin">
-      <LoginForm callbackURL={sanitizeCallbackUrl(callbackURL)} />
+      <LoginForm
+        callbackURL={sanitizeCallbackUrl(callbackURL)}
+        googleEnabled={googleAuthEnabled}
+      />
     </AuthShell>
   );
 }

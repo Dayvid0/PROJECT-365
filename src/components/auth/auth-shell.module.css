@@ -438,6 +438,45 @@
   background: var(--auth-line);
 }
 
+.socialButton {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+  color: #263e34;
+  background: var(--auth-paper);
+  border: 1px solid var(--auth-line);
+  border-radius: 12px;
+  font:
+    600 13px var(--font-dm-sans),
+    "DM Sans",
+    sans-serif;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.socialButton:hover:not(:disabled) {
+  background: #f2f4ee;
+  border-color: #94a978;
+}
+
+.socialButton:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.googleMark {
+  color: #4285f4;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+}
+
 .privacy {
   margin: 13px 0 0;
   color: #9aa39a;
