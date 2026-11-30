@@ -7,33 +7,20 @@ export interface DefaultHabitSeed {
   color: string;
 }
 
-/** The 25 starter habits from the original Expo onboarding screen. */
+/** Neutral starter habits for new users. Nothing here is tied to one person's routine. */
 export const DEFAULT_HABIT_SEEDS: readonly DefaultHabitSeed[] = [
-  { name: "Wake up at 4:30", category: "routine", color: "#F59E0B" },
-  { name: "Meditate", category: "mindset", color: "#8B5CF6" },
-  { name: "Pray and read Daily Text", category: "mindset", color: "#8B5CF6" },
-  { name: "Push-ups", category: "health", color: "#22C55E" },
-  { name: "Read 30 minutes", category: "learning", color: "#3B82F6" },
-  { name: "Organised Environment", category: "routine", color: "#EC4899" },
-  { name: "Journal", category: "mindset", color: "#8B5CF6" },
-  { name: "Code 30 minutes", category: "learning", color: "#3B82F6" },
-  { name: "Educational Podcasts", category: "learning", color: "#3B82F6" },
-  { name: "Arrive at work at 8am", category: "work", color: "#F59E0B" },
-  { name: "Sober", category: "health", color: "#22C55E" },
-  { name: "Hydrate (full water bottle)", category: "health", color: "#22C55E" },
-  { name: "Positivity / Mindfulness", category: "mindset", color: "#8B5CF6" },
-  { name: "Gratitude", category: "mindset", color: "#8B5CF6" },
-  { name: "Exercise", category: "health", color: "#22C55E" },
-  { name: "Eat Healthy", category: "health", color: "#22C55E" },
-  { name: "Odoo Documentation", category: "work", color: "#F59E0B" },
-  { name: "Chores", category: "routine", color: "#EC4899" },
-  { name: "Plan the next day", category: "routine", color: "#EC4899" },
-  { name: "Work on Final Year Project", category: "work", color: "#F59E0B" },
-  { name: "Brush twice", category: "routine", color: "#EC4899" },
-  { name: "Shower", category: "routine", color: "#EC4899" },
-  { name: "Less Social Media", category: "mindset", color: "#8B5CF6" },
-  { name: "Daily check-in on sheet", category: "routine", color: "#EC4899" },
-  { name: "Sleep at 11pm", category: "routine", color: "#F59E0B" },
+  { name: "Move your body", category: "health", color: CATEGORY_COLORS.health },
+  { name: "Drink water", category: "health", color: CATEGORY_COLORS.health },
+  { name: "Eat a nourishing meal", category: "health", color: CATEGORY_COLORS.health },
+  { name: "Get fresh air", category: "health", color: CATEGORY_COLORS.health },
+  { name: "Read a few pages", category: "learning", color: CATEGORY_COLORS.learning },
+  { name: "Learn one new thing", category: "learning", color: CATEGORY_COLORS.learning },
+  { name: "Take a quiet moment", category: "mindset", color: CATEGORY_COLORS.mindset },
+  { name: "Write a short reflection", category: "mindset", color: CATEGORY_COLORS.mindset },
+  { name: "Focus on one important task", category: "work", color: CATEGORY_COLORS.work },
+  { name: "Tidy one small area", category: "routine", color: CATEGORY_COLORS.routine },
+  { name: "Plan the day", category: "routine", color: CATEGORY_COLORS.routine },
+  { name: "Wind down for sleep", category: "routine", color: CATEGORY_COLORS.routine },
 ];
 
 export function buildDefaultHabits(

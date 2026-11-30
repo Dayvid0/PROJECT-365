@@ -55,7 +55,9 @@ export function OnboardingScreen({ displayName }: { displayName: string }) {
         <Card className="border-border bg-card shadow-none">
           <CardHeader>
             <Sparkles className="size-6 text-primary" />
-            <CardTitle className="text-lg">Start with 25 habits</CardTitle>
+            <CardTitle className="text-lg">
+              Start with {DEFAULT_HABIT_SEEDS.length} habits
+            </CardTitle>
             <CardDescription>
               A ready-made starter set. Uncheck anything
               that doesn&apos;t fit later.
@@ -72,7 +74,7 @@ export function OnboardingScreen({ displayName }: { displayName: string }) {
                 </span>
               ))}
               <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                +17 more
+                +{Math.max(0, DEFAULT_HABIT_SEEDS.length - 8)} more
               </span>
             </div>
             <Button
