@@ -1,8 +1,8 @@
 .card {
   overflow: hidden;
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--cream);
+  border-color: var(--chart-surface);
+  background: var(--chart-surface);
+  color: var(--chart-foreground);
   box-shadow: 0 1.25rem 3rem color-mix(in oklab, var(--ink) 22%, transparent);
 }
 
@@ -13,7 +13,7 @@
   justify-content: space-between;
   gap: 1rem 1.5rem;
   padding: 1.25rem 1.5rem 1rem;
-  border-bottom: 1px solid color-mix(in oklab, var(--cream) 14%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--chart-foreground) 14%, transparent);
 }
 
 .eyebrow {
@@ -37,7 +37,7 @@
 .description {
   max-width: 38rem;
   margin: 0;
-  color: color-mix(in oklab, var(--cream) 74%, transparent);
+  color: color-mix(in oklab, var(--chart-foreground) 74%, transparent);
   font-size: 0.8125rem;
   line-height: 1.55;
 }
@@ -45,7 +45,7 @@
 .monthPicker {
   display: grid;
   gap: 0.35rem;
-  color: color-mix(in oklab, var(--cream) 70%, transparent);
+  color: color-mix(in oklab, var(--chart-foreground) 70%, transparent);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -58,8 +58,8 @@
   border: 1px solid color-mix(in oklab, var(--lime) 38%, transparent);
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
-  background: color-mix(in oklab, var(--cream) 8%, transparent);
-  color: var(--cream);
+  background: color-mix(in oklab, var(--chart-foreground) 8%, transparent);
+  color: var(--chart-foreground);
   font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0;
@@ -67,8 +67,8 @@
 }
 
 .select option {
-  background: var(--ink);
-  color: var(--cream);
+  background: var(--chart-surface);
+  color: var(--chart-foreground);
 }
 
 .content {
@@ -91,7 +91,7 @@
 }
 
 .centerDisc {
-  fill: color-mix(in oklab, var(--cream) 6%, transparent);
+  fill: color-mix(in oklab, var(--chart-foreground) 6%, transparent);
   stroke: color-mix(in oklab, var(--lime) 32%, transparent);
   stroke-width: 1;
 }
@@ -107,11 +107,11 @@
 
 .cellPartial,
 .legend .cellPartial {
-  fill: #f0c274;
+  fill: var(--chart-caution);
 }
 
 .legend .cellPartial {
-  background: #f0c274;
+  background: var(--chart-caution);
 }
 
 .cellMissed,
@@ -126,7 +126,7 @@
 .cellExcused,
 .legend .cellExcused {
   fill: transparent;
-  stroke: #b8bfb1;
+  stroke: var(--chart-neutral);
   stroke-width: 1;
   stroke-dasharray: 3 2;
 }
@@ -137,17 +137,17 @@
 
 .cellOpen,
 .legend .cellOpen {
-  fill: color-mix(in oklab, var(--cream) 13%, transparent);
-  stroke: color-mix(in oklab, var(--cream) 18%, transparent);
+  fill: color-mix(in oklab, var(--chart-foreground) 13%, transparent);
+  stroke: color-mix(in oklab, var(--chart-foreground) 18%, transparent);
   stroke-width: 0.6;
 }
 
 .legend .cellOpen {
-  background: color-mix(in oklab, var(--cream) 13%, transparent);
+  background: color-mix(in oklab, var(--chart-foreground) 13%, transparent);
 }
 
 .dayLabel {
-  fill: color-mix(in oklab, var(--cream) 66%, transparent);
+  fill: color-mix(in oklab, var(--chart-foreground) 66%, transparent);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -160,14 +160,14 @@
 
 .centerMonth,
 .centerCaption {
-  fill: color-mix(in oklab, var(--cream) 68%, transparent);
+  fill: color-mix(in oklab, var(--chart-foreground) 68%, transparent);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.14em;
 }
 
 .centerScore {
-  fill: var(--cream);
+  fill: var(--chart-foreground);
   font-family: var(--font-newsreader), Georgia, serif;
   font-size: 1.6rem;
   font-weight: 600;
@@ -182,7 +182,7 @@
 
 .scoreLabel {
   margin: 0;
-  color: color-mix(in oklab, var(--cream) 68%, transparent);
+  color: color-mix(in oklab, var(--chart-foreground) 68%, transparent);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -203,9 +203,9 @@
   flex-wrap: wrap;
   gap: 0.4rem 1rem;
   padding: 0.75rem 0;
-  border-top: 1px solid color-mix(in oklab, var(--cream) 14%, transparent);
-  border-bottom: 1px solid color-mix(in oklab, var(--cream) 14%, transparent);
-  color: color-mix(in oklab, var(--cream) 78%, transparent);
+  border-top: 1px solid color-mix(in oklab, var(--chart-foreground) 14%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--chart-foreground) 14%, transparent);
+  color: color-mix(in oklab, var(--chart-foreground) 78%, transparent);
   font-size: 0.75rem;
 }
 
@@ -240,7 +240,7 @@
   gap: 0.5rem;
   border-radius: 0.35rem;
   padding: 0.3rem 0.4rem;
-  background: color-mix(in oklab, var(--cream) 5%, transparent);
+  background: color-mix(in oklab, var(--chart-foreground) 5%, transparent);
   font-size: 0.75rem;
 }
 
@@ -265,7 +265,7 @@
 .cappedNote,
 .footnote {
   margin: 0;
-  color: color-mix(in oklab, var(--cream) 62%, transparent);
+  color: color-mix(in oklab, var(--chart-foreground) 62%, transparent);
   font-size: 0.75rem;
   line-height: 1.5;
 }
@@ -277,7 +277,7 @@
 .empty {
   margin: 0;
   padding: 2rem 1.5rem;
-  color: color-mix(in oklab, var(--cream) 72%, transparent);
+  color: color-mix(in oklab, var(--chart-foreground) 72%, transparent);
   font-size: 0.875rem;
   text-align: center;
 }

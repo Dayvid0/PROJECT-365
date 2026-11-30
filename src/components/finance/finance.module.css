@@ -23,7 +23,7 @@
 
 .eyebrow {
   display: block;
-  color: var(--sage);
+  color: var(--label-accent);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -94,7 +94,7 @@
   border: 0;
   border-radius: 0.35rem;
   background: transparent;
-  color: var(--sage);
+  color: var(--label-accent);
   cursor: pointer;
   font-size: 0.75rem;
   font-weight: 700;
@@ -167,7 +167,7 @@
 }
 
 .sectionLink:hover {
-  border-color: var(--sage);
+  border-color: var(--accent-border);
   color: var(--foreground);
 }
 
@@ -360,7 +360,7 @@
 
 .badgePrimary {
   border-color: color-mix(in oklab, var(--lime) 55%, var(--border));
-  color: var(--sage);
+  color: var(--label-accent);
 }
 
 .kindBadge {
@@ -431,7 +431,7 @@
 .textLink {
   background: none;
   border: 0;
-  color: var(--sage);
+  color: var(--label-accent);
   cursor: pointer;
   padding: 0;
   font-size: 0.8125rem;
@@ -441,7 +441,7 @@
 }
 
 .quickPanel {
-  border-color: color-mix(in oklab, var(--sage) 30%, var(--border));
+  border-color: var(--accent-border);
 }
 
 .quickForm {
@@ -607,9 +607,9 @@
   align-items: flex-start;
   gap: 0.65rem;
   margin-top: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--accent-border);
   border-radius: 0.4rem;
-  background: var(--accent);
+  background: var(--accent-wash);
   color: var(--muted-foreground);
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -621,7 +621,7 @@
   width: 1rem;
   height: 1rem;
   margin-top: 0.1rem;
-  color: var(--sage);
+  color: var(--accent-icon);
 }
 
 .insightList {
@@ -630,7 +630,7 @@
 }
 
 .insight {
-  border-left: 2px solid var(--sage);
+  border-left: 2px solid var(--accent-border);
   padding: 0.25rem 0 0.25rem 0.7rem;
 }
 

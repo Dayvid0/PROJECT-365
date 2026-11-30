@@ -6,7 +6,7 @@
 }
 
 .itemComplete {
-  border-color: color-mix(in oklab, var(--sage) 45%, var(--border));
+  border-color: var(--accent-border);
 }
 
 .itemHead {
