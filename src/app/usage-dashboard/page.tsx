@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PlatformUsage } from "@/components/platform-analytics/platform-usage";
 import { ForbiddenError, UnauthorizedError, ValidationError } from "@/server/dal/errors";
+import { loadRegisteredUsers } from "@/server/dal/registered-users";
 import { loadOwnerReport } from "@/server/platform-usage/report";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,13 @@ export const metadata: Metadata = {
 export default async function OwnerUsagePage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; through?: string }>;
+  searchParams: Promise<{ range?: string; through?: string; usersPage?: string | string[] }>;
 }) {
-  const { range, through } = await searchParams;
-  const result = await loadOwnerReport(range, through).catch((error: unknown) => {
+  const { range, through, usersPage } = await searchParams;
+  const result = await Promise.all([
+    loadOwnerReport(range, through),
+    loadRegisteredUsers(usersPage),
+  ]).catch((error: unknown) => {
     if (error instanceof UnauthorizedError) redirect("/login?callbackURL=%2Fusage-dashboard");
     if (error instanceof ForbiddenError) notFound();
     if (error instanceof ValidationError) return error;
@@ -34,5 +38,6 @@ export default async function OwnerUsagePage({
       </main>
     );
   }
-  return <PlatformUsage {...result} />;
+  const [usage, directory] = result;
+  return <PlatformUsage {...usage} directory={directory} />;
 }

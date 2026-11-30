@@ -32,6 +32,11 @@ export default async function UsagePrivacyPage() {
         write. You can stop and erase measurements for the current browser identifier here at any
         time.
       </p>
+      <p>
+        If you register, the Daymark owner can see your display name and sign-up date in a private
+        account directory, even when measurement is off. Your listing is never linked to browser
+        activity or included in the usage CSV.
+      </p>
     </main>
   );
 }

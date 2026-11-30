@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { cache } from "react";
 import { auth, type BetterAuthSession } from "@/server/auth";
 import { isPlatformOwner } from "@/server/platform-usage/config";
 import { isConfiguredModerator } from "@/server/moderation-config";
@@ -53,11 +54,11 @@ const ownerSessionResolver: SessionResolver = {
   },
 };
 
-/** Privileged reads require a current database session and the exact configured account ID. */
-export async function requirePlatformOwner(resolver: SessionResolver = ownerSessionResolver) {
+/** Share the live database check within one server render, never across requests. */
+export const requirePlatformOwner = cache(async (resolver: SessionResolver = ownerSessionResolver) => {
   const context = await requireSession(resolver);
   if (!isPlatformOwner(context.user.id)) {
-    throw new ForbiddenError("Owner analytics access is not available for this account.");
+    throw new ForbiddenError("Owner dashboard access is not available for this account.");
   }
   return context;
-}
+});

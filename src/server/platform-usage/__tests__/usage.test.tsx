@@ -18,6 +18,8 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/server/auth", () => ({ auth: { api: { getSession: fixture.session } } }));
 
 import { DAY, usageWindow, utcDay } from "@/domain/platform-analytics";
+import { ForbiddenError, UnauthorizedError } from "@/server/dal/errors";
+import { loadRegisteredUsers } from "@/server/dal/registered-users";
 import { db, libsqlClient as client, users } from "@/server/db";
 import { GET as download } from "@/app/api/platform/report/route";
 import { POST as consent } from "@/app/api/platform/consent/route";
@@ -33,6 +35,7 @@ import { summarizeUsage } from "../report";
 const origin = "https://daymark.example";
 const owner = "owner-in-this-database";
 const member = "ordinary-account";
+const ownerName = "Example Owner", memberName = "Example Member";
 const authAs = (id: string | null) =>
   fixture.session.mockResolvedValue(
     id ? { user: { id, email: "moderator@example.test" }, session: { userId: id } } : null
@@ -61,13 +64,16 @@ const eventCount = async () =>
 
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path.resolve("drizzle") });
-  await db.insert(users).values({ id: member, name: "Example", email: "moderator@example.test" });
 });
 beforeEach(async () => {
   await client.batch(
-    ["DELETE FROM platform_events", "DELETE FROM platform_browser_consents"],
+    ["DELETE FROM platform_events", "DELETE FROM platform_browser_consents", "DELETE FROM users"],
     "write"
   );
+  await db.insert(users).values([
+    { id: owner, name: ownerName, email: "owner@example.test", createdAt: new Date("2020-03-01T00:00:01Z") },
+    { id: member, name: memberName, email: "moderator@example.test", createdAt: new Date("2020-02-29T23:59:59Z") },
+  ]);
   vi.stubEnv("DAYMARK_OWNER_ID", owner);
   vi.stubEnv("DAYMARK_USAGE_ENABLED", "true");
   vi.stubEnv("BETTER_AUTH_URL", origin);
@@ -86,8 +92,11 @@ afterAll(() => {
 describe("private usage reports", () => {
   it("requires a fresh, exact owner session for both page and CSV, even for invalid filters", async () => {
     await expect(page()).rejects.toHaveProperty("digest", expect.stringContaining("NEXT_REDIRECT"));
+    await expect(loadRegisteredUsers()).rejects.toBeInstanceOf(UnauthorizedError);
     expect((await csv()).status).toBe(401);
     authAs(member); // Also an allowlisted moderator, but not the owner.
+    await expect(loadRegisteredUsers()).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(page({ usersPage: "2" })).rejects.toHaveProperty("digest", expect.stringContaining("404"));
     await expect(page({ range: "invalid" })).rejects.toHaveProperty(
       "digest",
       expect.stringContaining("404")
@@ -102,22 +111,81 @@ describe("private usage reports", () => {
     ).toBe(true);
     vi.stubEnv("DAYMARK_OWNER_ID", "");
     expect((await csv()).status).toBe(403);
+    await expect(loadRegisteredUsers()).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("distinguishes disabled collection and a query failure from measured zero", async () => {
     authAs(owner);
     vi.stubEnv("DAYMARK_USAGE_ENABLED", "false");
-    expect(renderToStaticMarkup(await page())).toContain("Tracking is not configured");
+    const disabled = renderToStaticMarkup(await page());
+    expect(disabled).toContain("Tracking is not configured");
+    expect(disabled).toContain(memberName);
     expect((await consent(request({ enabled: true }))).status).toBe(403);
     vi.stubEnv("DAYMARK_USAGE_ENABLED", "true");
     await client.execute("ALTER TABLE platform_events RENAME TO simulated_outage");
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      expect(renderToStaticMarkup(await page())).toContain("Reporting is unavailable");
+      const unavailable = renderToStaticMarkup(await page());
+      expect(unavailable).toContain("Reporting is unavailable");
+      expect(unavailable).toContain(memberName);
       expect((await csv()).status).toBe(503);
     } finally {
       warning.mockRestore();
       await client.execute("ALTER TABLE simulated_outage RENAME TO platform_events");
+    }
+  });
+});
+
+describe("owner account directory", () => {
+  it("shows sign-ups with no observations, even outside the selected UTC period", async () => {
+    authAs(owner);
+    const html = renderToStaticMarkup(await page({ range: "7", through: utcDay(Date.now() - DAY) }));
+    for (const text of [
+      'href="#users"', 'id="users"', "Registered users", "No observations yet", "2 accounts",
+      ownerName, memberName, "Mar 1, 2020", "Feb 29, 2020",
+    ]) expect(html).toContain(text);
+    expect(html.indexOf(ownerName)).toBeLessThan(html.indexOf(memberName));
+    for (const privateValue of [member, owner, "moderator@example.test", "owner@example.test"])
+      expect(html).not.toContain(privateValue);
+    expect(await eventCount()).toBe(0);
+  });
+
+  it("pages through tied sign-up dates and keeps older accounts reachable on this dashboard", async () => {
+    authAs(owner);
+    await db.insert(users).values(Array.from({ length: 25 }, (_, i) => ({
+      id: `signup-${String(i).padStart(2, "0")}`, name: `Signup ${i}`, email: `qa-${i}@example.test`,
+      createdAt: new Date("2021-01-01T00:00:00Z"),
+    })));
+    const through = utcDay(Date.now() - DAY);
+    const first = renderToStaticMarkup(await page({ range: "7", through }));
+    expect(first).toContain("27 accounts");
+    expect(first).toContain("Signup 24");
+    expect(first).not.toContain(memberName);
+    expect(first).toContain(`range=7&amp;through=${through}&amp;usersPage=2#users`);
+    const second = renderToStaticMarkup(await page({ range: "7", through, usersPage: "2" }));
+    expect(second).toContain("Page 2 of 2");
+    expect(second).toContain(ownerName);
+    expect(second).toContain(memberName);
+    expect(second).not.toContain("Signup 24");
+    expect(second).toContain(`range=7&amp;through=${through}&amp;usersPage=1#users`);
+    expect(renderToStaticMarkup(await page({ usersPage: "3" }))).toContain("Back to newest sign-ups");
+  });
+
+  it("distinguishes an empty directory from an unreadable one while serving the aggregate CSV", async () => {
+    authAs(owner);
+    await payload(landing(), await optIn());
+    await client.execute("DELETE FROM users");
+    expect(renderToStaticMarkup(await page())).toContain("No registered accounts yet");
+    await client.execute("ALTER TABLE users RENAME COLUMN name TO simulated_outage");
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const html = renderToStaticMarkup(await page());
+      expect(html).toContain("The account directory is unavailable");
+      expect(html).not.toContain("No registered accounts yet");
+      expect((await csv()).status).toBe(200);
+    } finally {
+      warning.mockRestore();
+      await client.execute("ALTER TABLE users RENAME COLUMN simulated_outage TO name");
     }
   });
 });
@@ -323,6 +391,8 @@ it("measures successful workspace mutations without importing personal content i
   for (const privateValue of [
     habitId,
     member,
+    memberName,
+    ownerName,
     "moderator@example.test",
     habitBody.name,
     entry.note,

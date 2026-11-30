@@ -29,6 +29,8 @@ import {
   type UsageWindow,
 } from "@/domain/platform-analytics";
 import type { OwnerReport, UsageReport } from "@/server/platform-usage/report";
+import type { RegisteredUsers } from "@/server/dal/registered-users";
+import { AccountDirectory } from "./account-directory";
 import s from "./platform-usage.module.css";
 
 const number = (n?: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
@@ -71,7 +73,7 @@ function Heading({
   );
 }
 
-function Period({ window: w }: { window: UsageWindow }) {
+function Period({ window: w, usersPage }: { window: UsageWindow; usersPage?: number }) {
   const through = utcDay(w.lastDay);
   const today = utcDay(w.floor + (HISTORY_DAYS - 1) * DAY);
   return (
@@ -82,7 +84,7 @@ function Period({ window: w }: { window: UsageWindow }) {
             key={days}
             prefetch={false}
             aria-current={days === w.days ? "page" : undefined}
-            href={`/usage-dashboard?range=${days}&through=${through}`}
+            href={`/usage-dashboard?range=${days}&through=${through}${usersPage ? `&usersPage=${usersPage}` : ""}`}
           >
             {days}D
           </Link>
@@ -90,6 +92,7 @@ function Period({ window: w }: { window: UsageWindow }) {
       </nav>
       <form action="/usage-dashboard" className={s.dateForm}>
         <input type="hidden" name="range" value={w.days} />
+        {usersPage && <input type="hidden" name="usersPage" value={usersPage} />}
         <label htmlFor="usage-through">
           Through <span>(UTC)</span>
         </label>
@@ -216,14 +219,26 @@ function Bar({
 
 const sections = [
   ["overview", "Overview", BarChart3],
+  ["users", "Users", Users],
   ["engagement", "Return visits", Activity],
   ["events", "Feature use", Zap],
   ["measurement", "Measurement", ShieldCheck],
 ] as const;
 
-export function PlatformUsage({ report, window: w }: { report: OwnerReport; window: UsageWindow }) {
+export function PlatformUsage({
+  report,
+  window: w,
+  directory,
+}: {
+  report: OwnerReport;
+  window: UsageWindow;
+  directory: RegisteredUsers;
+}) {
   const d = report.state === "ready" && report.data.oldest !== null ? report.data : undefined;
   const through = utcDay(w.lastDay);
+  const usersPage = directory.state === "ready" && directory.page > 1 && directory.page <= directory.pages
+    ? directory.page
+    : undefined;
   const oldest = d?.oldest;
   const partial = oldest != null && oldest > Math.min(w.start, w.lastDay - 29 * DAY);
   const status =
@@ -325,9 +340,9 @@ export function PlatformUsage({ report, window: w }: { report: OwnerReport; wind
                 <i /> Product intelligence
               </span>
               <h1>Platform usage</h1>
-              <p>How often people visit, return, and use Daymark.</p>
+              <p>See who signed up and how often browsers visit, return, and use Daymark.</p>
             </div>
-            <Period window={w} />
+            <Period window={w} usersPage={usersPage} />
           </div>
           <div className={s.notice} role="note">
             <Activity size={18} />
@@ -351,9 +366,9 @@ export function PlatformUsage({ report, window: w }: { report: OwnerReport; wind
               </article>
             ))}
           </section>
-          <section className={s.strip} aria-label="Active users">
+          <section className={s.strip} aria-label="Active browsers">
             <div>
-              <span className={s.label}>Active users</span>
+              <span className={s.label}>Active browsers</span>
               <p>Unique browsers in windows ending {shortDate(through)}</p>
             </div>
             {[
@@ -367,6 +382,7 @@ export function PlatformUsage({ report, window: w }: { report: OwnerReport; wind
               </div>
             ))}
           </section>
+          <AccountDirectory directory={directory} window={w} />
           <section className={s.primary} aria-label="Visit trends and frequency">
             <article className={s.card}>
               <Heading
@@ -540,7 +556,7 @@ export function PlatformUsage({ report, window: w }: { report: OwnerReport; wind
                 <em>Keep the practice private.</em>
               </h2>
               <p>
-                Owner reports describe opted-in browsers, including anonymous visits. Personal habit
+                Usage reports describe opted-in browsers, including anonymous visits. Personal habit
                 progress and finance records stay in the workspace.
               </p>
             </div>
@@ -568,7 +584,7 @@ export function PlatformUsage({ report, window: w }: { report: OwnerReport; wind
           <footer className={s.footer}>
             <span>Daymark · Platform usage</span>
             <span>
-              <LockKeyhole size={13} /> Owner-only aggregates
+              <LockKeyhole size={13} /> Owner only
             </span>
           </footer>
         </main>

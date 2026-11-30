@@ -71,7 +71,7 @@ Never commit `.env.local`, real secrets, local databases, or database backups.
 | `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client secret; never commit it |
 | `MODERATOR_EMAILS` | Comma-separated exact account emails allowed to moderate; leave empty to keep discovery closed |
 | `MODERATOR_CONTACT_EMAIL` | Public contact address shown in community rules; leave empty to keep discovery closed |
-| `DAYMARK_OWNER_ID` | Exact immutable `users.id` of the sole platform report owner in this database. No email, moderator or shared-workspace fallback. |
+| `DAYMARK_OWNER_ID` | Exact immutable `users.id` of the sole dashboard owner in this database (account directory and usage reports). No email, moderator or shared-workspace fallback. |
 | `DAYMARK_USAGE_ENABLED` | Set to `true` to offer first-party measurement. Defaults off; also requires the owner ID and a random auth secret of at least 32 characters. |
 
 ### Google sign-in (optional)
@@ -104,6 +104,8 @@ Hosted databases need their provider's snapshot/backup tooling.
 ### Private platform usage
 
 Run `corepack pnpm db:migrate` on the same database as the app (usage migrations `0010`–`0012`). Set the owner ID and usage flag **server-side** in the intended environment and redeploy. Neither variable is public. Use a different database for QA. `/usage-dashboard` and its aggregate CSV both resolve a fresh database session before reading anything. `/app/analytics` still describes only the signed-in user's habits.
+
+On the dashboard, **Users** (`/usage-dashboard#users`) lists current Better Auth accounts by display name and UTC sign-up date, newest first. It reads the existing `users` table, including accounts that never opted in. Reporting dates and the usage flag do not filter the directory. Account records are never joined to browser events or included in `/api/platform/report`.
 
 Measurement starts when a browser opts in at `/usage-privacy`, even before sign-in. A signed, HttpOnly first-party identifier lasts up to 90 days; only a keyed pseudonym is stored. Switching accounts in one browser does not multiply visitors. DNT/GPC suppress collection. Turning measurement off erases that identifier's observations and invalidates it for outstanding requests. Account export/restore never reads or writes platform observations. No third-party service, sampled demo data or historical backfill is involved.
 

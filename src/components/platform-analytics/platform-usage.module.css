@@ -118,10 +118,11 @@
   background: var(--rail-hover);
   color: var(--rail-foreground);
 }
-.shell:not(:has(:target:not(#overview))) .sections a:first-child,
-.shell:has(#engagement:target) a[href="#engagement"],
-.shell:has(#events:target) a[href="#events"],
-.shell:has(#measurement:target) a[href="#measurement"] {
+.shell:not(:has(:target:not([id="overview"]))) .sections a:first-child,
+.shell:has([id="users"]:target) .sections a[href="#users"],
+.shell:has([id="engagement"]:target) .sections a[href="#engagement"],
+.shell:has([id="events"]:target) .sections a[href="#events"],
+.shell:has([id="measurement"]:target) .sections a[href="#measurement"] {
   background: var(--rail-active);
   border-color: var(--lime);
   color: var(--rail-foreground);
@@ -529,6 +530,38 @@
 }
 .card tbody tr:last-child > * {
   border-bottom: 0;
+}
+.accountCount {
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.3rem;
+  color: var(--label-accent);
+  background: var(--accent-wash);
+  font-size: 0.76rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.directoryTable th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+.directoryTable td {
+  white-space: nowrap;
+}
+.directoryPages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin-top: 0.6rem;
+  font-size: 0.76rem;
+}
+.directoryPages span {
+  margin-right: auto;
+  color: var(--muted-foreground);
+}
+.directoryPages a {
+  padding-block: 0.5rem;
+  color: var(--label-accent);
+  text-decoration: underline;
 }
 .events th small {
   display: block;

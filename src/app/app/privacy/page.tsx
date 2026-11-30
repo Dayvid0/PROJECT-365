@@ -41,6 +41,11 @@ export default function PrivacyPage() {
             from that history and stored with it.
           </p>
           <p>
+            The Daymark owner can see your display name and sign-up date in a private account
+            directory. This applies whether or not you enable usage measurement. The directory
+            does not show your activity.
+          </p>
+          <p>
             If you use accountability, we also store invites, the connections you accept, the exact
             fields you choose to share, and any block, mute, or report records you create. Circles
             add their names, purposes, memberships, exact-email invitations, supportive reactions,
@@ -95,8 +100,8 @@ export default function PrivacyPage() {
         </CardHeader>
         <CardContent className={`${styles.panelDescription} space-y-2`}>
           <p>
-            Nothing is shared unless you invite someone by their exact email address and they
-            accept the invite as that signed-in account. Before you confirm any shared field, you
+            Your habit data isn’t shared with other members unless you invite someone by their exact
+            email address and they accept the invite as that signed-in account. Before you confirm any shared field, you
             see a preview of exactly what the other person or circle would get. You can revoke a
             grant at any time, and you can block, mute, report, or leave a connection. Joining a
             circle shares nothing by itself; only your active, circle-scoped grants are visible to
