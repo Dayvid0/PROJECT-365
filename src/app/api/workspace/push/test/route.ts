@@ -1,6 +1,5 @@
 import { requireSession } from "@/server/dal/auth-guard";
 import { deliverTestPush } from "@/server/push";
-import { routeErrorResponse } from "@/server/http/responses";
 
 export const dynamic = "force-dynamic";
 

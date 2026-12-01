@@ -5,8 +5,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
 import { workspaceKeys } from "@/lib/query/query-keys";
 
-const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
-
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -34,6 +32,17 @@ export function usePushNotifications(userId: string) {
     typeof window === "undefined" || typeof Notification === "undefined" ? "unsupported" : Notification.permission
   );
   const [enabled, setEnabled] = useState(false);
+  const [publicKey, setPublicKey] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ publicKey: string | null; configured: boolean }>("/api/workspace/push/vapid-public-key")
+      .then((result) => {
+        if (!cancelled && result.publicKey) setPublicKey(result.publicKey);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,6 +64,7 @@ export function usePushNotifications(userId: string) {
   const enable = useMutation({
     mutationFn: async () => {
       if (typeof window === "undefined" || typeof Notification === "undefined") return false;
+      if (!publicKey) throw new Error("Push is not configured on the server.");
       const nextPermission = await Notification.requestPermission();
       setPermission(nextPermission);
       if (nextPermission !== "granted") return false;
@@ -64,7 +74,7 @@ export function usePushNotifications(userId: string) {
         existing ??
         (await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
         }));
       await apiFetch("/api/workspace/push/subscribe", {
         method: "PUT",
@@ -105,7 +115,7 @@ export function usePushNotifications(userId: string) {
       }),
   });
 
-  const supported = typeof window !== "undefined" && typeof Notification !== "undefined" && "serviceWorker" in navigator;
+  const supported = typeof window !== "undefined" && typeof Notification !== "undefined" && "serviceWorker" in navigator && Boolean(publicKey);
   const pushError = enable.error ?? disable.error ?? send.error;
 
   return {
