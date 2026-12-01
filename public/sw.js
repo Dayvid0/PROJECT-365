@@ -238,6 +238,9 @@ self.addEventListener("push", (event) => {
       body: data.body ?? "Your habit is due now. Open Daymark for the nudge.",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
+      vibrate: [200, 100, 200],
+      tag: "daymark-reminder",
+      renotify: true,
       data: { url: data.data?.url ?? "/app/today" },
     })
   );
