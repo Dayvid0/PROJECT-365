@@ -32,6 +32,8 @@ export interface ReminderStatus {
   detail: string;
   /** Minutes until this nudge could next appear, when meaningful. */
   nextDueMinutes: number | null;
+  /** The snooze deadline, when this nudge is due again after a snooze. */
+  resumedAt?: number;
 }
 
 export function minuteOfDay(value: string): number {
@@ -143,8 +145,8 @@ export function evaluateReminder(input: {
     return status(reminder, input.habitName, "quiet", "Quiet hours are active.", null);
   }
 
-  const suppression = input.suppression;
-  if (suppression && suppression.date === input.date && now.getTime() < suppression.until) {
+  const suppression = input.suppression?.date === input.date ? input.suppression : undefined;
+  if (suppression && now.getTime() < suppression.until) {
     const remaining = minutesUntil(suppression.until, now);
     return suppression.kind === "snooze"
       ? status(reminder, input.habitName, "snoozed", `Snoozed for ${remaining} more minutes.`, remaining)
@@ -152,7 +154,10 @@ export function evaluateReminder(input: {
   }
 
   if (clock.minutes >= scheduled && clock.minutes - scheduled <= window) {
-    return status(reminder, input.habitName, "due", `Scheduled for ${reminder.time}.`, null);
+    return {
+      ...status(reminder, input.habitName, "due", `Scheduled for ${reminder.time}.`, null),
+      ...(suppression?.kind === "snooze" ? { resumedAt: suppression.until } : {}),
+    };
   }
 
   return status(

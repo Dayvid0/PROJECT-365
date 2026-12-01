@@ -33,35 +33,35 @@ function saveSeen(seen: Set<string>): void {
 }
 
 /**
- * Turns the shared reminder-center status into one sonner toast per due
- * reminder per browser session. Mounted by AppShell so it works on every
+ * Turns the shared reminder-center status into one toast per due window,
+ * including a new window after a snooze. Mounted by AppShell so it works on every
  * workspace page; there is no Notification API, push, or VAPID involvement.
  */
 export function DueNudgeToaster() {
   const router = useRouter();
   const { statuses, profile, isLoading } = useReminderCenter();
+  const userId = profile.user?.id;
   const seenRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     if (!seenRef.current) seenRef.current = loadSeen();
-    if (isLoading || !profile.enabled || !profile.date) return;
+    if (isLoading || !profile.enabled || !profile.date || !userId) return;
 
     const seen = seenRef.current;
-    const fresh = statuses.filter(
-      (status) =>
-        status.state === "due" && !seen.has(`${profile.date}:${status.id}`)
-    );
-    if (fresh.length === 0) return;
-
-    for (const status of fresh) {
-      seen.add(`${profile.date}:${status.id}`);
+    let changed = false;
+    for (const status of statuses) {
+      if (status.state !== "due") continue;
+      const key = `${userId}:${profile.date}:${status.id}:${status.time}:${status.resumedAt ?? "scheduled"}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      changed = true;
       toast(`In-app nudge: ${status.habitName} is due now`, {
-        description: `Scheduled for ${status.time}. This appeared because Daymark is open.`,
+        description: `${status.resumedAt === undefined ? `Scheduled for ${status.time}.` : "Snooze ended."} This appeared because Daymark is open.`,
         action: { label: "Go to Today", onClick: () => router.push("/app/today") },
       });
     }
-    saveSeen(seen);
-  }, [isLoading, profile.date, profile.enabled, router, statuses]);
+    if (changed) saveSeen(seen);
+  }, [isLoading, profile.date, profile.enabled, router, statuses, userId]);
 
   return null;
 }

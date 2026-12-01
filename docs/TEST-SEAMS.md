@@ -15,5 +15,7 @@ These are the public boundaries this repo tests. Tests observe behaviour at thes
 | Moderation gate seam | `src/domain/moderation.ts` exports | Moderator allowlist parsing, public-discovery configuration, forward-only report/challenge status transitions, and active-only joins. Verified by `pnpm test`. |
 | Public discovery seam | `/api/workspace/discovery/*` and `/api/workspace/moderation/*` | Signed-in discovery exposes only title/summary/dates/aggregate count; proposals stay hidden until an allowlisted moderator approves; only moderators can change report/challenge status. Verified by `pnpm typecheck`, `pnpm build`, and manual browser walkthrough. |
 | Optimistic-write seam | React Query cache + local pending queue | A cell tap updates the UI immediately, queues the write on failure, clears pending writes after a successful flush, and never survives sign-out. Verified in the browser. |
+| Reminder evaluation seam | `src/domain/reminders.ts` exports | Quiet hours, the due window, weekday and completion gates, and snooze/dismiss scope behave as specified; a snoozed nudge re-fires in a new window when the hold expires. |
+| Reminder save seam | `workspaceRepository.upsertReminder` | Saving an enabled habit reminder turns the account reminder switch on; per-habit disables stay local to that habit. |
 
 Deliberately not tested at the DOM implementation level: individual Tailwind class strings and third-party Radix/shadcn internals.

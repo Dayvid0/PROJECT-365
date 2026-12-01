@@ -737,14 +737,30 @@ export const workspaceRepository = {
         .set(values)
         .where(eq(habitReminders.id, existing.id))
         .returning();
-      return toReminder(updated!);
+      const reminder = toReminder(updated!);
+      if (input.enabled) {
+        await ensurePreferences(userId);
+        await db
+          .update(userPreferences)
+          .set({ remindersEnabled: true, updatedAt: new Date() })
+          .where(eq(userPreferences.userId, userId));
+      }
+      return reminder;
     }
 
     const [created] = await db
       .insert(habitReminders)
       .values({ id: ulid(), ...values, createdAt: now })
       .returning();
-    return toReminder(created!);
+    const reminder = toReminder(created!);
+    if (input.enabled) {
+      await ensurePreferences(userId);
+      await db
+        .update(userPreferences)
+        .set({ remindersEnabled: true, updatedAt: new Date() })
+        .where(eq(userPreferences.userId, userId));
+    }
+    return reminder;
   },
 
   async getSnapshot(userId: string, month: string): Promise<MonthlySnapshot> {
