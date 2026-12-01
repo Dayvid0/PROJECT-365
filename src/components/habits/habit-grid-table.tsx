@@ -48,6 +48,7 @@ export function HabitGridTable({
   schedules,
   exceptions,
   onCellTap,
+  onRemoveException,
 }: {
   month: string;
   habits: Habit[];
@@ -55,6 +56,7 @@ export function HabitGridTable({
   schedules: HabitSchedule[];
   exceptions: ScheduleException[];
   onCellTap: (habitId: string, date: string, next: HabitStatus) => void;
+  onRemoveException?: (exceptionId: string) => void;
 }) {
   const weeks = getMonthDayGrid(month);
   const monthDays = weeks.flat().map((day) => format(day, "yyyy-MM-dd"));
@@ -96,7 +98,6 @@ export function HabitGridTable({
           const habitLogs = logs.filter((log) => log.habitId === habit.id);
           const habitExceptions = exceptions.filter((exception) => exception.habitId === habit.id);
           const scheduled = opportunities.filter(({ habitId }) => habitId === habit.id);
-          const scheduledSet = new Set(scheduled.map(({ date }) => date));
           const rate = scheduled.length ? summarizeOpportunities(habitLogs, scheduled).completionRate : null;
           return (
             <div key={habit.id} className="flex border-b border-border last:border-b-0">
@@ -115,21 +116,30 @@ export function HabitGridTable({
                     const log = getLog(habit.id, date);
                     const next = cycleStatus(log?.status);
                     const excused = isExceptionDate(habitExceptions, date);
+                    const exception = excused
+                      ? habitExceptions.find((item) => item.startDate <= date && date <= item.endDate)
+                      : undefined;
                     const shownIcon = statusIcon(log?.status);
                     const label = excused
-                      ? `${habit.name} on ${format(day, "MMM d")}: excused — outside your control, not counted`
-                      : `${habit.name} on ${format(day, "MMM d")}: ${shownIcon}${scheduledSet.has(date) ? "" : " (not scheduled)"} (tap for ${statusIcon(next)})`;
+                      ? `${habit.name} on ${format(day, "MMM d")}: excused — tap to remove the exception`
+                      : `${habit.name} on ${format(day, "MMM d")}: ${shownIcon} (tap for ${statusIcon(next)})`;
                     return (
                       <button
                         key={date}
                         type="button"
-                        disabled={excused}
-                        onClick={() => onCellTap(habit.id, date, next)}
+                        disabled={excused && !onRemoveException}
+                        onClick={() => {
+                          if (excused && exception && onRemoveException) {
+                            onRemoveException(exception.id);
+                            return;
+                          }
+                          onCellTap(habit.id, date, next);
+                        }}
                         aria-label={label}
                         title={
                           excused
-                            ? `${format(day, "MMM d")} · excused — outside your control, not counted`
-                            : `${format(day, "MMM d")} · ${shownIcon}${scheduledSet.has(date) ? "" : " · not scheduled"}`
+                            ? `${format(day, "MMM d")} · excused — tap to remove the exception`
+                            : `${format(day, "MMM d")} · ${shownIcon}`
                         }
                         className={cn(
                           "m-0.5 flex size-10 shrink-0 items-center justify-center rounded border text-[13px] font-bold transition-transform focus-visible:outline-2 focus-visible:outline-ring",
@@ -150,35 +160,6 @@ export function HabitGridTable({
           );
         })}
 
-        <div className={cn("flex bg-muted/30", styles.gridFoot)}>
-          <div className={cn("sticky left-0 z-10 w-40 shrink-0 border-r border-border bg-muted px-3 py-2 text-xs font-semibold", styles.gridLabel)}>
-            Daily score
-          </div>
-          {weeks.map((week, weekIndex) => (
-            <div key={weekIndex} className="flex items-center px-1">
-              {week.map((day) => {
-                const date = format(day, "yyyy-MM-dd");
-                const dayLogs = logs.filter((log) => log.date === date);
-                const scheduled = opportunities.filter((opportunity) => opportunity.date === date);
-                const score = scheduled.length ? summarizeOpportunities(dayLogs, scheduled).completionRate : null;
-                return (
-                  <div
-                    key={date}
-                    className={cn(
-                      "m-0.5 flex size-10 shrink-0 items-center justify-center rounded border border-border text-[10px] font-bold tabular",
-                      styles.gridCell,
-                      rateTone(score)
-                    )}
-                    title={score === null ? "No scheduled check-ins" : `${Math.round(score * 100)}%`}
-                  >
-                    {score === null ? "–" : Math.round(score * 100)}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-          <div className="w-14 shrink-0" />
-        </div>
       </div>
     </div>
   );

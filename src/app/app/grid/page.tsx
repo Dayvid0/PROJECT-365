@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/card";
 import { toMonthString } from "@/domain/calculations";
 import type { HabitStatus } from "@/domain/types";
-import { useHabits, useLogs, useUpsertLogs } from "@/lib/hooks/use-workspace";
+import { useHabits, useLogs, useUpsertLogs, useDeleteException } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 
 const LEGEND = [
@@ -34,6 +34,10 @@ export default function GridPage() {
   const { habits, schedules, exceptions, isLoading, isError, refetch } = useHabits(userId);
   const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month);
   const upsertLogs = useUpsertLogs(userId);
+  const deleteException = useDeleteException(userId);
+  const handleRemoveException = (exceptionId: string) => {
+    void deleteException.mutateAsync(exceptionId);
+  };
 
   const activeHabits = habits.filter((habit) => habit.isActive);
   const monthHabits = activeHabits.filter((habit) =>
@@ -111,6 +115,7 @@ export default function GridPage() {
             schedules={schedules}
             exceptions={exceptions}
             onCellTap={handleCellTap}
+            onRemoveException={handleRemoveException}
           />
           <div className={styles.legend} aria-label="Grid legend">
             {LEGEND.map((item) => (
