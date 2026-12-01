@@ -118,8 +118,6 @@ function TodaySchedule({ now }: { now: number }) {
 
   const due = items.filter((item) => item.opportunities.length > 0 && !item.done);
   const complete = items.filter((item) => item.opportunities.length > 0 && item.done);
-  const onBreak = items.filter((item) => item.exception);
-  const unscheduled = items.filter((item) => !item.exception && item.opportunities.length === 0);
 
   const total = items.reduce((sum, item) => sum + item.opportunities.length, 0);
   const earned = items.reduce((sum, item) => sum + item.completed, 0);
@@ -366,12 +364,6 @@ function TodaySchedule({ now }: { now: number }) {
         <>
           {renderGroup("Due today", "Your scheduled opportunities for this date.", due)}
           {renderGroup("Complete", "Already done. Nothing left to prove today.", complete)}
-          {renderGroup("Rest & breaks", "Planned time off never counts as a miss.", onBreak)}
-          {renderGroup(
-            "Not scheduled",
-            "These habits are active, but their schedule does not call for a check-in on this date.",
-            unscheduled
-          )}
         </>
       )}
 
