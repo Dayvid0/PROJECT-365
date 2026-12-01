@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import {
   CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  Grid3X3,
   Heart,
   Sparkles,
   Sun,
@@ -14,15 +14,19 @@ import {
 import { InAppReminders } from "@/components/today/in-app-reminders";
 import { TodayHabitCard } from "@/components/today/today-habit-card";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { dedupeLogs, formatPercent } from "@/domain/calculations";
 import {
   addDays,
   localDateForInstant,
   scheduledOpportunitiesForRange,
+  scheduleVersionForDate,
   weekdayOf,
 } from "@/domain/schedule";
 import type { HabitLog } from "@/domain/types";
+import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import {
   useCreateException,
   useDeleteException,
@@ -37,26 +41,38 @@ import styles from "./today.module.css";
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 
 export default function TodayPage() {
+  // The browser may already have workspace data when this route hydrates.
+  // Keep that data and the local date out of the initial server snapshot.
+  const now = useExternalClock(60_000);
+  if (now !== null) return <TodaySchedule now={now} />;
+
+  return (
+    <div className={styles.page}>
+      <h1 className={styles.title}>Today</h1>
+      <p className={styles.subtitle} role="status">Loading today&apos;s habits…</p>
+    </div>
+  );
+}
+
+function TodaySchedule({ now }: { now: number }) {
   const userId = useWorkspaceUserId();
-  const { habits, schedules, exceptions, reminders, user } = useHabits(userId);
+  const { habits, schedules, exceptions, user, isLoading: bootstrapLoading, isError: bootstrapError } = useHabits(userId);
   const [manualDate, setManualDate] = useState<string | null>(null);
 
   // Account timezone decides which calendar day the list represents. Until
   // the profile loads, fall back to the browser's UTC calendar date.
-  const timezone = user?.timezone;
-  const accountToday = timezone
-    ? localDateForInstant(new Date(), timezone, 0)
-    : new Date().toISOString().slice(0, 10);
+  const accountToday = localDateForInstant(new Date(now), user?.timezone ?? "UTC", 0);
   const date = manualDate ?? accountToday;
 
   const month = date.slice(0, 7);
-  const { logs, isLoading: monthLoading } = useLogs(userId, month);
+  const { logs, isLoading: monthLoading, isError: monthError } = useLogs(userId, month);
   const weekStart = addDays(date, -((weekdayOf(date) + 6) % 7));
   const weekEnd = addDays(weekStart, 6);
-  const adjacentMonth = weekEnd.slice(0, 7) === month ? null : weekEnd.slice(0, 7);
+  const adjacentMonth = [weekStart.slice(0, 7), weekEnd.slice(0, 7)].find((item) => item !== month);
   const { logs: adjacentLogs, isLoading: adjacentLoading } = useLogs(
     userId,
-    adjacentMonth ?? month
+    adjacentMonth ?? month,
+    Boolean(adjacentMonth)
   );
   const upsertLogs = useUpsertLogs(userId);
   const deleteLog = useDeleteLog(userId);
@@ -78,9 +94,10 @@ export default function TodayPage() {
         (item) => item.habitId === habit.id && item.startDate <= date && date <= item.endDate
       );
       const habitLogs = logs.filter((log) => log.habitId === habit.id && log.date === date);
-      const schedule = schedules
-        .filter((item) => item.habitId === habit.id && item.effectiveFrom <= date)
-        .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      const schedule = scheduleVersionForDate(
+        schedules.filter((item) => item.habitId === habit.id),
+        date
+      );
       const completed = opportunities.filter((opportunity) =>
         habitLogs.some(
           (log) =>
@@ -239,33 +256,40 @@ export default function TodayPage() {
           <h1 className={styles.title}>Today</h1>
           <p className={styles.subtitle}>Small steps count. Rest days count too.</p>
         </div>
-        <div className={styles.dayNav}>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Previous day"
-            onClick={() => setManualDate(addDays(date, -1))}
-          >
-            <ChevronLeft />
-          </Button>
-          <time className={styles.dayTime} dateTime={date}>
-            {new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-              timeZone: "UTC",
-            })}
-          </time>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Next day"
-            onClick={() => setManualDate(addDays(date, 1))}
-          >
-            <ChevronRight />
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setManualDate(accountToday)}>
-            Today
+        <div className={styles.headerActions}>
+          <div className={styles.dayNav}>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Previous day"
+              onClick={() => setManualDate(addDays(date, -1))}
+            >
+              <ChevronLeft />
+            </Button>
+            <time className={styles.dayTime} dateTime={date}>
+              {new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                timeZone: "UTC",
+              })}
+            </time>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Next day"
+              onClick={() => setManualDate(addDays(date, 1))}
+            >
+              <ChevronRight />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setManualDate(accountToday)}>
+              Today
+            </Button>
+          </div>
+          <Button asChild size="lg" className={styles.openGrid}>
+            <WorkspaceLink href="/app/grid">
+              <Grid3X3 aria-hidden="true" /> Open grid
+            </WorkspaceLink>
           </Button>
         </div>
       </div>
@@ -304,9 +328,13 @@ export default function TodayPage() {
           {formatPercent(progress)}
         </span>
         <p className={styles.progressNote}>
-          {total
-            ? `${earned} of ${total} scheduled opportunities complete`
-            : "Nothing scheduled for this day"}
+          {bootstrapError || monthError
+            ? "Schedule or check-ins unavailable for this date"
+            : bootstrapLoading || monthLoading
+            ? "Loading the schedule and check-ins…"
+            : total
+              ? `${earned} of ${total} scheduled opportunities complete`
+              : "No check-ins due on this date"}
         </p>
       </div>
 
@@ -324,20 +352,28 @@ export default function TodayPage() {
         </div>
       )}
 
-      <div className={styles.reminders}>
-        <InAppReminders
-          habits={habits}
-          reminders={reminders}
-          user={user}
-          date={date}
-          logs={logs}
-        />
-      </div>
+      {date === accountToday ? <div className={styles.reminders}><InAppReminders /></div> : null}
 
-      {renderGroup("Due today", "Your scheduled opportunities for this date.", due)}
-      {renderGroup("Complete", "Already done. Nothing left to prove today.", complete)}
-      {renderGroup("Rest & breaks", "Planned time off never counts as a miss.", onBreak)}
-      {renderGroup("Not scheduled", "Not due today — no action needed.", unscheduled)}
+      {bootstrapError || monthError ? (
+        <Card><CardContent role="status">This date could not be loaded. Reconnect to open dates not saved on this device.</CardContent></Card>
+      ) : bootstrapLoading || monthLoading ? (
+        <Card className="animate-pulse" role="status">
+          <CardContent className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
+            Loading today&apos;s habits…
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {renderGroup("Due today", "Your scheduled opportunities for this date.", due)}
+          {renderGroup("Complete", "Already done. Nothing left to prove today.", complete)}
+          {renderGroup("Rest & breaks", "Planned time off never counts as a miss.", onBreak)}
+          {renderGroup(
+            "Not scheduled",
+            "These habits are active, but their schedule does not call for a check-in on this date.",
+            unscheduled
+          )}
+        </>
+      )}
 
       <div className={styles.bottomGrid}>
         <section className={styles.miniCard} aria-label="This week">
@@ -376,11 +412,11 @@ export default function TodayPage() {
       </div>
 
       <div className={styles.footerLinks}>
-        <Link href="/app/grid">
+        <WorkspaceLink href="/app/grid">
           <CalendarDays className="size-3.5" /> Monthly grid
-        </Link>
+        </WorkspaceLink>
         <span>·</span>
-        <Link href="/app/habits">Manage habits</Link>
+        <WorkspaceLink href="/app/habits">Manage habits</WorkspaceLink>
       </div>
     </div>
   );

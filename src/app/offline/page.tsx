@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,13 +20,13 @@ export default function OfflinePage() {
           <WifiOff className="mx-auto size-8 text-muted-foreground" />
           <CardTitle>You&apos;re offline</CardTitle>
           <CardDescription>
-            {APP_NAME} will reconnect when your network is back. Any habit changes you make
-            are saved locally first.
+            This page wasn&apos;t saved on this device. Open a previously visited Today, Grid,
+            Finance or Analytics page, or reconnect to {APP_NAME}. Only check-ins can be saved offline.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center">
           <Button asChild variant="outline">
-            <Link href="/app">Try again</Link>
+            <a href="/app/today">Open Today</a>
           </Button>
         </CardContent>
       </Card>

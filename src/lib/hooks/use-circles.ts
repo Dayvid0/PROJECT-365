@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { CircleStanding } from "@/domain/circles-leaderboard";
 import type {
   Circle,
   CircleChallenge,
@@ -29,6 +30,7 @@ import type {
 } from "@/domain/validation";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { workspaceKeys } from "@/lib/query/query-keys";
+import { scopedRequest } from "./use-workspace";
 
 interface CircleDetail extends CircleSummary {
   members: CircleMember[];
@@ -388,9 +390,10 @@ export function useCircleChallenges(userId: string, circleId: string, enabled = 
   return useQuery({
     queryKey: keys(userId).challenges(circleId),
     queryFn: () =>
-      apiFetch<{ challenges: CircleChallenge[] }>(
-        `/api/workspace/circles/${encodeURIComponent(circleId)}/challenges`
+      apiFetch<{ challenges: CircleChallenge[]; standings: CircleStanding[] }>(
+        `/api/workspace/circles/${encodeURIComponent(circleId)}/challenges`, scopedRequest(userId)
       ),
+    staleTime: 0,
     enabled: enabled && Boolean(circleId),
   });
 }
@@ -402,6 +405,7 @@ export function useCreateCircleChallenge(userId: string, circleId: string) {
       apiFetch<{ challenge: CircleChallenge }>(
         `/api/workspace/circles/${encodeURIComponent(circleId)}/challenges`,
         {
+          ...scopedRequest(userId),
           method: "POST",
           body: JSON.stringify(input),
         }
@@ -422,16 +426,14 @@ export function useSetCircleChallengeParticipation(userId: string, circleId: str
   return useMutation({
     mutationFn: ({
       challengeId,
-      joined,
-    }: {
-      challengeId: string;
-      joined: boolean;
-    }) =>
+      ...input
+    }: { challengeId: string } & CircleChallengeParticipationInput) =>
       apiFetch<{ challenge: CircleChallenge }>(
         `/api/workspace/circles/${encodeURIComponent(circleId)}/challenges/${encodeURIComponent(challengeId)}/participation`,
         {
+          ...scopedRequest(userId),
           method: "POST",
-          body: JSON.stringify({ joined } satisfies CircleChallengeParticipationInput),
+          body: JSON.stringify(input),
         }
       ),
     onSuccess: invalidate,
@@ -445,7 +447,7 @@ export function useDeleteCircleChallenge(userId: string, circleId: string) {
     mutationFn: (challengeId: string) =>
       apiFetch(
         `/api/workspace/circles/${encodeURIComponent(circleId)}/challenges?id=${encodeURIComponent(challengeId)}`,
-        { method: "DELETE" }
+        { ...scopedRequest(userId), method: "DELETE" }
       ),
     onSuccess: () => {
       invalidate();

@@ -12,6 +12,7 @@ import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FINANCE_TRANSACTION_LABELS } from "@/domain/finance/constants";
 import { formatFinanceMoney } from "@/domain/finance/format";
 import { useFinance, useFinanceDelete } from "@/lib/hooks/use-finance";
+import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 import styles from "@/components/finance/finance.module.css";
 
 export default function FinanceAccountsPage() {
@@ -19,6 +20,7 @@ export default function FinanceAccountsPage() {
   const { period, month } = useFinancePeriod();
   const { data, isLoading, isError } = useFinance(userId, period, month);
   const remove = useFinanceDelete();
+  const online = useOnlineStatus();
   const currency = data?.accounts[0]?.currency ?? "UGX";
 
   const accountFields = [
@@ -47,14 +49,14 @@ export default function FinanceAccountsPage() {
               <div className={styles.panelHeader}>
                 <div>
                   <h2 className={styles.panelTitle}>Accounts</h2>
-                  <p className={styles.panelDescription}>These are labels you created. Daymark does not connect to banks or mobile money.</p>
+                  <p className={styles.panelDescription}>These are recorded balances, not live bank or mobile money balances. Lifetime balances include undated records.</p>
                 </div>
               </div>
               <div className={styles.panelBody}>
                 <div className={styles.tableWrap}>
                   <table className={styles.table}>
                     <thead>
-                      <tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Opening</th><th scope="col">Current</th><th scope="col" /></tr>
+                      <tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Opening</th><th scope="col">Lifetime</th><th scope="col" /></tr>
                     </thead>
                     <tbody>
                       {data.accounts.map((account) => (
@@ -67,6 +69,7 @@ export default function FinanceAccountsPage() {
                             <button
                               type="button"
                               className={`${styles.button} ${styles.ghostButton}`}
+                              disabled={!online || remove.isPending}
                               onClick={() => remove.mutateAsync({ userId, resource: "accounts", id: account.id }).then(() => toast.success("Account removed.")).catch(() => undefined)}
                             >
                               Delete
@@ -101,6 +104,7 @@ export default function FinanceAccountsPage() {
                           <button
                             type="button"
                             className={`${styles.button} ${styles.ghostButton}`}
+                            disabled={!online || remove.isPending}
                             onClick={() => remove.mutateAsync({ userId, resource: "recurring", id: rule.id }).then(() => toast.success("Rule removed.")).catch(() => undefined)}
                           >
                             Delete

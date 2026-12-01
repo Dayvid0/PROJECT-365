@@ -399,7 +399,7 @@ export default function CircleDetailPage() {
           <CardHeader>
             <CardTitle className={styles.panelTitle}>Invitations</CardTitle>
             <CardDescription className={styles.panelDescription}>
-              Invite by exact email. Your link is shared out of band; there is no user search.
+               Enter their exact email, then copy and send the link yourself. Daymark doesn&apos;t send an email.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -429,7 +429,7 @@ export default function CircleDetailPage() {
                 />
               </div>
               <Button type="submit" disabled={createInvite.isPending}>
-                Send invite
+                 Create invite link
               </Button>
             </form>
             <ul className={styles.rowList}>
@@ -443,17 +443,22 @@ export default function CircleDetailPage() {
                     </span>
                   </span>
                   <span className={styles.rowActions}>
-                    <Button variant="ghost" size="sm" onClick={() => void copyLink(invite.token)}>
-                      <Copy className="size-3.5" /> Copy link
-                    </Button>
-                    {invite.status === "pending" ? (
-                      <Button
+                     {invite.status === "pending" ? (
+                      <>
+                        <Button variant="ghost" size="sm" onClick={() => void copyLink(invite.token)}>
+                          <Copy className="size-3.5" /> Copy link
+                        </Button>
+                        <Button variant="ghost" size="sm" asChild>
+                          <Link href={`/app/circles/invites/${invite.token}`} prefetch={false}>Open link</Link>
+                        </Button>
+                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => cancelInvite.mutate(invite.id)}
                       >
                         Cancel
-                      </Button>
+                       </Button>
+                      </>
                     ) : null}
                   </span>
                 </li>

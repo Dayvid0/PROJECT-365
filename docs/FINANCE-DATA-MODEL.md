@@ -11,7 +11,7 @@ User-created labels for cash, bank, mobile money, savings, or other holdings. No
 Income, expense, or savings categories with an active flag and display order. The workbook seed creates the categories found in the source tracker plus an interest category for manual records.
 
 ### `finance_import_batches`
-Records the filename, row count, issue count, and status of a preview or commit. The workbook seed uses batch id `seed-workbook-v1`.
+Records the filename, row count, issue count, and status of a committed import. The workbook seed uses batch id `seed-workbook-v1`.
 
 ### `finance_transactions`
 The ledger. Important fields:
@@ -38,16 +38,27 @@ Reminder-style rules with cadence and next expected date. Nothing is posted auto
 
 ## API contract
 
-- `GET /api/workspace/finance/bootstrap?period=weekly|monthly|quarterly|yearly&month=YYYY-MM` — all lists plus overview, reports, and the derived `monthPage`. `month` is optional and defaults to the real current month. Seeds the workbook once if the workspace is empty.
-- `POST /api/workspace/finance/seed` — explicitly load the supplied workbook history.
+- `GET /api/workspace/finance/bootstrap?period=weekly|monthly|quarterly|yearly&month=YYYY-MM` — all lists plus overview, reports, and the derived `monthPage`. `month` is optional and defaults to the real current month. An empty workspace stays empty.
+- `POST /api/workspace/finance/seed` — owner-only action to explicitly load the supplied workbook history.
 - `POST|PATCH|DELETE /api/workspace/finance/{resource}` — CRUD for `accounts`, `categories`, `transactions`, `budgets`, `goals`, `debts`, `recurring`.
-- `POST /api/workspace/finance/import/preview` — multipart file upload, returns rows and issues without writing.
-- `POST /api/workspace/finance/import/commit` — validates and writes previewed rows atomically.
+- `POST /api/workspace/finance/import/preview` — returns rows and issues without writing. Missing, incomplete, and invalid dates stay `Needs date`; the title or sheet cannot supply missing date parts.
+- `POST /api/workspace/finance/import/commit` — skips preview rows with errors and atomically writes the remaining valid rows, including undated rows with warnings. An import with no eligible rows writes nothing.
 - `GET /api/workspace/finance/export` — private JSON download.
 
 ## Monthly pages
 
 There is no month table, snapshot table, or stored opening-balance row. `monthPage` is derived on read from the same `finance_transactions`, `finance_accounts`, `finance_debts`, and `finance_goals` rows used by the lifetime ledger. The API accepts a validated `YYYY-MM` value; the client keeps it in Finance context and includes it in the React Query cache key so switching months fetches a distinct derived page. Editing history therefore changes later months' opening values instead of leaving stale snapshots behind.
+
+The derived `monthPage` separates balances by account type instead of calling every account "cash":
+
+- `openingLiquidCash` / `closingLiquidCash` — replayed balances of `cash`, `bank`, and `mobile_money` accounts. The legacy `openingCash` / `closingCash` fields alias these liquid values.
+- `openingSavings` / `closingSavings` — replayed balances of `savings` accounts.
+- `declaredOpeningLiquidCash` / `declaredOpeningSavings` — straight sums of `finance_accounts.opening_balance` for liquid and savings accounts. They are what the user entered, not replay output, and are deliberately reported alongside the carried-forward figures.
+- `openingAssets` / `closingAssets` — replayed balances of all accounts, including `other` holdings that are neither liquid cash nor savings.
+- `openingNetWorth` / `closingNetWorth` — assets minus outstanding loan balances; never a pocket-cash amount.
+- `hasSampleAccounts` — true when any account is a seeded sample, so the UI can label sample workbook records.
+
+Declared and carried-forward values can differ without any data being fixed or reset: the workbook seed entered `opening_balance = 0` for every account, while its dated records build up the carried-forward balances over time.
 
 ## Backup and restore
 

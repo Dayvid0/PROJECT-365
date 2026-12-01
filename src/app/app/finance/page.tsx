@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle } from "lucide-react";
+import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import {
   FinanceCharts,
   FinanceInsights,
@@ -15,12 +16,14 @@ import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
 import { formatFinanceMoney } from "@/domain/finance/format";
 import { useFinance } from "@/lib/hooks/use-finance";
+import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 import styles from "@/components/finance/finance.module.css";
 
 export default function FinanceOverviewPage() {
   const userId = useWorkspaceUserId();
   const { period, month } = useFinancePeriod();
   const { data, isLoading, isError } = useFinance(userId, period, month);
+  const online = useOnlineStatus();
 
   const currency = data?.accounts[0]?.currency ?? FINANCE_DEFAULT_CURRENCY;
   const hasData = Boolean(data);
@@ -30,11 +33,26 @@ export default function FinanceOverviewPage() {
       <FinanceStatus isLoading={isLoading} isError={isError} hasData={hasData}>
         {data ? (
           <>
-            <FinanceQuickEntry
+            {data.accounts.length ? <FinanceQuickEntry
               userId={userId}
               accounts={data.accounts}
               categories={data.categories}
-            />
+            /> : (
+              <section className={styles.panel}>
+                <div className={styles.panelBody}>
+                  <h2 className={styles.panelTitle}>Start with your own balance</h2>
+                  <p className={styles.panelDescription}>{online
+                    ? "Add an account with the balance you actually started with, or import your own workbook."
+                    : "No accounts recorded yet. Reconnect to add an account or import a workbook."}</p>
+                  {online ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <WorkspaceLink href="/app/finance/accounts" className={styles.button}>Add an account</WorkspaceLink>
+                      <WorkspaceLink href="/app/finance/transactions" className={styles.button}>Review or import records</WorkspaceLink>
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            )}
             <FinanceMonthOpening page={data.monthPage} currency={currency} />
             <FinanceKpis metrics={data.overview.metrics} currency={currency} />
             {data.overview.undatedCount > 0 ? (

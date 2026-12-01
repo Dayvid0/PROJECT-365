@@ -360,6 +360,18 @@ export const circleChallengeSchema = z
 
 export const circleChallengeParticipationSchema = z.object({
   joined: z.boolean(),
+  /** Optional opt-in alias for the participation-only board. */
+  displayAlias: z.string().trim().min(1).max(80).nullable().optional(),
+});
+
+export const partnerReportPublishSchema = z.object({
+  recipientId: z.string().trim().min(1).max(128),
+  weekStart: dateSchema,
+});
+
+export const partnerReportQuerySchema = z.object({
+  partnerId: z.string().trim().min(1).max(128),
+  week: dateSchema.optional(),
 });
 
 export const deleteAccountSchema = z.object({

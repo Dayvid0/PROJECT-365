@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { FinanceInsights, FinanceStatus } from "@/components/finance/finance-panels";
+import { FinanceInsights, FinanceMonthOpening, FinanceStatus } from "@/components/finance/finance-panels";
 import { useFinancePeriod } from "@/components/finance/finance-period-context";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { formatFinanceMoney } from "@/domain/finance/format";
@@ -28,9 +28,10 @@ export default function FinanceReportsPage() {
   const currency = data?.accounts[0]?.currency ?? "UGX";
 
   return (
-    <FinanceStatus isLoading={isLoading} isError={isError} hasData={Boolean(data && data.transactions.length > 0)}>
+    <FinanceStatus isLoading={isLoading} isError={isError} hasData={Boolean(data)}>
       {data ? (
         <div className={styles.stack}>
+          <FinanceMonthOpening page={data.monthPage} currency={currency} />
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
               <div>
@@ -58,7 +59,7 @@ export default function FinanceReportsPage() {
           <div className={styles.gridTwo}>
             <section className={styles.panel}>
               <div className={styles.panelHeader}>
-                <div><h2 className={styles.panelTitle}>Net worth history</h2><p className={styles.panelDescription}>Assets minus recorded loan balances at each month end.</p></div>
+                <div><h2 className={styles.panelTitle}>Net worth history</h2><p className={styles.panelDescription}>All accounts, including savings, minus recorded loans at each month end. This is not cash on hand.</p></div>
               </div>
               <div className={styles.panelBody}>
                 <div className={styles.chartFrame}>

@@ -12,6 +12,8 @@ import type {
 
 const COLUMN_LIMIT = 5000;
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
 const EXPENSE_HEADER_KEYS = [
   ["transport", "transport"],
   ["food", "food"],
@@ -86,61 +88,28 @@ function mapColumns(sheet: XLSX.WorkSheet, headerRow: number, maxColumns: number
   return result;
 }
 
-function parseDate(value: unknown, referenceYear: number | null): { occurredOn: string | null; occurredAt: number | null; precision: "day" | "unknown"; warning: string | null } {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return {
-      occurredOn: value.toISOString().slice(0, 10),
-      occurredAt: null,
-      precision: "day",
-      warning: null,
-    };
-  }
-  if (typeof value === "number") {
-    const converted = XLSX.SSF.parse_date_code(value);
-    if (converted?.y && converted.m && converted.d) {
-      const occurredOn = `${converted.y}-${String(converted.m).padStart(2, "0")}-${String(converted.d).padStart(2, "0")}`;
-      return { occurredOn, occurredAt: null, precision: "day", warning: null };
-    }
-  }
-  if (typeof value === "string" && value.trim()) {
-    const text = value.trim();
-    let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-    if (match) return { occurredOn: text, occurredAt: null, precision: "day", warning: null };
-    match = /^(\d{1,2})[-/]([A-Za-z]{3})/.exec(text);
-    if (match) {
-      const months: Record<string, string> = {
-        jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
-        jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
-      };
-      const month = months[match[2]!.toLowerCase()];
-      if (month && referenceYear) {
-        const year = String(referenceYear);
-        return {
-          occurredOn: `${year}-${month}-${match[1]!.padStart(2, "0")}`,
-          occurredAt: null,
-          precision: "day",
-          warning: /20\d{2}/.test(text)
-            ? null
-            : `Year taken from the workbook title (${year}); the row itself had no year.`,
-        };
-      }
-    }
-    return { occurredOn: null, occurredAt: null, precision: "unknown", warning: "Date could not be read; record stays marked Needs date." };
-  }
-  return { occurredOn: null, occurredAt: null, precision: "unknown", warning: "No date in this row; record stays marked Needs date." };
+function calendarDate(year: string | number, month: string | number, day: string | number): string | null {
+  const iso = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : null;
 }
 
-function findReferenceYear(workbook: XLSX.WorkBook): number | null {
-  for (const sheetName of workbook.SheetNames) {
-    const sheet = workbook.Sheets[sheetName];
-    if (!sheet) continue;
-    for (let row = 0; row < 3; row += 1) {
-      for (let column = 0; column < 8; column += 1) {
-        const match = /(20\d{2})/.exec(String(sheet[XLSX.utils.encode_cell({ r: row, c: column })]?.v ?? ""));
-        if (match) return Number(match[1]);
-      }
-    }
+function parseDate(cell: XLSX.CellObject | undefined, date1904: boolean): string | null {
+  const value = cell?.v;
+  if (typeof value === "number" && cell?.t === "n" && typeof cell.z === "string" && XLSX.SSF.is_date(cell.z)) {
+    // Do not interpret a time-only field or an unformatted number as a date.
+    const format = cell.z.replace(/"[^"]*"|\[[^\]]*\]|\\.|_.|\*./g, "");
+    if (!/[dy]/i.test(format)) return null;
+    const parts = XLSX.SSF.parse_date_code(Math.floor(value), { date1904 });
+    return parts ? calendarDate(parts.y, parts.m, parts.d) : null;
   }
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (iso) return calendarDate(iso[1]!, iso[2]!, iso[3]!);
+
+  const named = /^(\d{1,2})[-/]([a-z]{3})[-/](\d{4})$/i.exec(text);
+  if (named) return calendarDate(named[3]!, MONTHS.indexOf(named[2]!.toLowerCase()) + 1, named[1]!);
   return null;
 }
 
@@ -171,10 +140,11 @@ export function parseFinanceWorkbook(
   data: ArrayBuffer | Uint8Array | Buffer,
   fileName: string
 ): FinanceImportPreview {
-  const workbook = XLSX.read(data, { type: "array", cellDates: true });
+  // Keep plaintext dates literal and Excel dates in their original date system.
+  const workbook = XLSX.read(data, { type: "array", raw: true, cellDates: false, cellNF: true });
   const rows: FinanceImportRow[] = [];
   const issues: FinanceImportIssue[] = [];
-  const referenceYear = findReferenceYear(workbook);
+  const date1904 = workbook.Workbook?.WBProps?.date1904 ?? false;
   let detectedColumns: Record<string, string | null> = {};
 
   for (const sheetName of workbook.SheetNames) {
@@ -191,7 +161,8 @@ export function parseFinanceWorkbook(
     for (let rowIndex = headerRow + 1; rowIndex <= range.e.r; rowIndex += 1) {
       if (rows.length >= COLUMN_LIMIT) break;
       const dateCell = columns.date === null ? undefined : sheet[XLSX.utils.encode_cell({ r: rowIndex, c: columns.date })];
-      const date = parseDate(dateCell?.v, referenceYear);
+      const occurredOn = parseDate(dateCell, date1904);
+      const hasDate = String(dateCell?.v ?? "").trim() !== "";
       const candidates: Array<{ key: string; column: number | null }> = [
         ...columns.expenses.map((entry) => ({ key: entry.key, column: entry.column })),
         { key: "income", column: columns.income },
@@ -201,24 +172,28 @@ export function parseFinanceWorkbook(
       ];
       for (const candidate of candidates) {
         if (candidate.column === null) continue;
-        const raw = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: candidate.column })]?.v;
+        const cell: XLSX.CellObject | undefined = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: candidate.column })];
+        if (cell?.t === "e") continue;
+        const raw = cell?.v;
         if (raw === undefined || raw === null || raw === "") continue;
         const amount = numericValue(raw);
         if (amount === null || amount === 0) continue;
         const rowNumber = rowIndex + 1;
         const details = typeAndCategory(candidate.key);
         const rowIssues: FinanceImportIssue[] = [];
-        if (date.warning) {
-          rowIssues.push({ row: rowNumber, field: "occurredOn", level: "warning", message: date.warning });
+        if (!occurredOn) {
+          rowIssues.push({ row: rowNumber, field: "occurredOn", level: "warning", message: hasDate
+            ? "Date could not be read; use YYYY-MM-DD. Record stays marked Needs date."
+            : "No date in this row; record stays marked Needs date." });
         }
         if (amount < 0) {
           rowIssues.push({ row: rowNumber, field: "amount", level: "error", message: "Negative values need manual review before import." });
         }
         rows.push({
           row: rowNumber,
-          occurredOn: date.occurredOn,
-          occurredAt: date.occurredAt,
-          datePrecision: date.precision,
+          occurredOn,
+          occurredAt: null,
+          datePrecision: occurredOn ? "day" : "unknown",
           type: details.type,
           amount: Math.abs(amount),
           category: details.category,

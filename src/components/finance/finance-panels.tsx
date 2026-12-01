@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { AlertTriangle } from "lucide-react";
+import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import {
   formatFinanceDate,
   formatFinanceMoney,
@@ -43,6 +44,15 @@ export function FinanceMonthOpening({
     .filter((item) => item.value > 0)
     .map((item) => `${item.name}: ${money(item.value)}`)
     .join(" · ");
+  const declaredTotal = page.declaredOpeningLiquidCash + page.declaredOpeningSavings;
+  const openingOther = page.openingAssets - page.openingLiquidCash - page.openingSavings;
+  const closingOther = page.closingAssets - page.closingLiquidCash - page.closingSavings;
+  const card = (label: string, value: number) => (
+    <div className={styles.openingCard} key={label}>
+      <span className={styles.openingLabel}>{label}</span>
+      <span className={styles.openingValue}>{money(value)}</span>
+    </div>
+  );
 
   return (
     <section className={styles.panel}>
@@ -50,32 +60,45 @@ export function FinanceMonthOpening({
         <div>
           <h2 className={styles.panelTitle}>{page.label} opening</h2>
           <p className={styles.panelDescription}>
-            Carried forward from records dated before this month. Nothing is reset or invented.
+            The first-of-month balance starts from your account opening balances and adds records dated before this month.
           </p>
         </div>
       </div>
       <div className={styles.panelBody}>
+        <p className={styles.openingGroupTitle}>On the 1st</p>
         <div className={styles.openingGrid}>
-          <div className={styles.openingCard}>
-            <span className={styles.openingLabel}>Opening cash</span>
-            <span className={styles.openingValue}>{money(page.openingCash)}</span>
-          </div>
-          <div className={styles.openingCard}>
-            <span className={styles.openingLabel}>Loans still unpaid</span>
-            <span className={styles.openingValue}>{money(page.openingDebt)}</span>
-          </div>
-          <div className={styles.openingCard}>
-            <span className={styles.openingLabel}>Month-end cash</span>
-            <span className={styles.openingValue}>{money(page.closingCash)}</span>
-          </div>
-          <div className={styles.openingCard}>
-            <span className={styles.openingLabel}>Month-end loans</span>
-            <span className={styles.openingValue}>{money(page.closingDebt)}</span>
-          </div>
+          {card("Recorded cash", page.openingCashOnHand)}
+          {card("Bank & mobile money", page.openingLiquidCash - page.openingCashOnHand)}
+          {card("Savings balance", page.openingSavings)}
+          {card("Loans still unpaid", page.openingDebt)}
+          {card("Net worth", page.openingNetWorth)}
         </div>
+        <p className={styles.openingDetail}>
+          Declared starting balances: {money(declaredTotal)} total ({money(page.declaredOpeningLiquidCash)} cash, bank and mobile money + {money(page.declaredOpeningSavings)} savings). These are the entered balances, not figures derived from records.
+        </p>
         <p className={styles.openingDetail}>Accounts on the 1st: {accounts || "No accounts yet."}</p>
         <p className={styles.openingDetail}>
           Outstanding loans on the 1st: {debts || "None outstanding."}
+        </p>
+        <p className={styles.openingDetail}>
+          All accounts on the 1st (assets): {money(page.openingAssets)} · other holdings: {money(openingOther)}. Net worth is assets minus loans, not money in pocket.
+        </p>
+        <p className={styles.openingGroupTitle}>At month end</p>
+        <div className={styles.openingGrid}>
+          {card("Recorded cash", page.closingCashOnHand)}
+          {card("Bank & mobile money", page.closingLiquidCash - page.closingCashOnHand)}
+          {card("Savings balance", page.closingSavings)}
+          {card("Loans still unpaid", page.closingDebt)}
+          {card("Net worth", page.closingNetWorth)}
+        </div>
+        <p className={styles.openingDetail}>
+          All accounts at month end (assets): {money(page.closingAssets)} · other holdings: {money(closingOther)}.
+        </p>
+        {page.hasSampleAccounts ? (
+          <p className={styles.meta}>Previously imported workbook records are included in these balances.</p>
+        ) : null}
+        <p className={styles.meta}>
+          Balances come from your ledger, not a live cash count. If they differ from what you hold, <WorkspaceLink href="/app/finance/transactions" className="underline underline-offset-2">review the records</WorkspaceLink> before changing an opening balance.
         </p>
         {page.undatedCount > 0 ? (
           <p className={styles.meta}>
@@ -99,7 +122,7 @@ export function FinanceStatus({
   children: React.ReactNode;
 }) {
   if (isLoading) return <div className={styles.loading}>Loading your private finance records…</div>;
-  if (isError) return <div className={cn(styles.loading, styles.errorText)}>Could not load finance records. Please try again.</div>;
+  if (isError && !hasData) return <div className={cn(styles.loading, styles.errorText)}>Could not load this period. Reconnect to open records not saved on this device.</div>;
   if (!hasData) return <div className={styles.empty}>No finance records yet. Use the quick entry above to begin.</div>;
   return <>{children}</>;
 }
@@ -218,12 +241,14 @@ export function FinanceTransactionTable({
   accounts,
   currency,
   onDelete,
+  deleteDisabled = false,
 }: {
   transactions: FinanceTransaction[];
   categories: FinanceCategory[];
   accounts: FinanceAccount[];
   currency: string;
   onDelete?: (id: string) => void;
+  deleteDisabled?: boolean;
 }) {
   if (transactions.length === 0) {
     return <div className={styles.empty}>No transactions in this view yet.</div>;
@@ -255,7 +280,7 @@ export function FinanceTransactionTable({
               <td className={styles.money}>{formatFinanceMoney(transaction.amount, currency)}</td>
               {onDelete ? (
                 <td>
-                  <button type="button" className={cn(styles.button, styles.ghostButton)} onClick={() => onDelete(transaction.id)}>
+                  <button type="button" className={cn(styles.button, styles.ghostButton)} disabled={deleteDisabled} onClick={() => onDelete(transaction.id)}>
                     Delete
                   </button>
                 </td>

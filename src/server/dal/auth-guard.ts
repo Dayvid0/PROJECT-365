@@ -48,14 +48,18 @@ export async function requireModerator(
   return context;
 }
 
-const ownerSessionResolver: SessionResolver = {
+const liveSessionResolver: SessionResolver = {
   async getSession() {
     return auth.api.getSession({ headers: await headers(), query: { disableCookieCache: true } });
   },
 };
 
+export function requireLiveSession(): Promise<AuthenticatedContext> {
+  return requireSession(liveSessionResolver);
+}
+
 /** Share the live database check within one server render, never across requests. */
-export const requirePlatformOwner = cache(async (resolver: SessionResolver = ownerSessionResolver) => {
+export const requirePlatformOwner = cache(async (resolver: SessionResolver = liveSessionResolver) => {
   const context = await requireSession(resolver);
   if (!isPlatformOwner(context.user.id)) {
     throw new ForbiddenError("Owner dashboard access is not available for this account.");

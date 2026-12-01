@@ -1,16 +1,18 @@
 import { deleteLogSchema, monthSchema, upsertLogsSchema } from "@/domain/validation";
 import { recordAction } from "@/server/platform-usage/collection";
-import { requireSession } from "@/server/dal/auth-guard";
+import { requireLiveSession, requireSession } from "@/server/dal/auth-guard";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { readJson, routeErrorResponse } from "@/server/http/responses";
+import { assertExpectedWorkspace, workspaceJson } from "@/server/http/workspace-scope";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
     const { user } = await requireSession();
+    assertExpectedWorkspace(request, user.id);
     const month = monthSchema.parse(new URL(request.url).searchParams.get("month"));
-    return Response.json({ logs: await workspaceRepository.listLogs(user.id, month) });
+    return workspaceJson(user.id, { logs: await workspaceRepository.listLogs(user.id, month) });
   } catch (error) {
     return routeErrorResponse(error);
   }
@@ -18,7 +20,8 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const { user } = await requireSession();
+    const { user } = await requireLiveSession();
+    assertExpectedWorkspace(request, user.id);
     const logs = await readJson(request, upsertLogsSchema);
     const completed = await workspaceRepository.upsertLogs(user.id, logs);
     if (completed) await recordAction(request, "check_in_completed", completed);
@@ -30,7 +33,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const { user } = await requireSession();
+    const { user } = await requireLiveSession();
+    assertExpectedWorkspace(request, user.id);
     const input = deleteLogSchema.parse(
       Object.fromEntries(new URL(request.url).searchParams.entries())
     );

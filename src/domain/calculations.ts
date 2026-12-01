@@ -259,7 +259,9 @@ export function buildMonthlySnapshot(
 
   const opportunitiesByHabit = new Map<string, ScheduledOpportunity[]>();
   const opportunitiesByDate = new Map<string, ScheduledOpportunity[]>();
+  const activeIds = new Set(activeHabits.map(({ id }) => id));
   for (const opportunity of opportunities) {
+    if (!activeIds.has(opportunity.habitId)) continue;
     const habitList = opportunitiesByHabit.get(opportunity.habitId) ?? [];
     habitList.push(opportunity);
     opportunitiesByHabit.set(opportunity.habitId, habitList);

@@ -19,7 +19,11 @@ import {
   startOfYear,
   subMonths,
 } from "date-fns";
-import { FINANCE_CHART_COLOURS, financeCategoryLabel } from "./constants";
+import {
+  FINANCE_CHART_COLOURS,
+  financeCategoryLabel,
+  isLiquidFinanceAccount,
+} from "./constants";
 import type {
   FinanceAccount,
   FinanceBudget,
@@ -171,7 +175,7 @@ export function totalTransactionAmounts(transactions: FinanceTransaction[]): Fin
   return totals;
 }
 
-/** Net worth counts real assets minus real liabilities. Undated rows are excluded. */
+/** Net worth is the assets minus liabilities in the supplied ledger. */
 export function financeNetWorth(state: FinanceLedgerState): number {
   const assets = state.accounts.reduce((sum, account) => sum + account.currentBalance, 0);
   const liabilities = state.debts.reduce((sum, debt) => sum + debt.outstandingBalance, 0);
@@ -303,11 +307,20 @@ export function deriveLedgerState(
   return state;
 }
 
+function ledgerThrough(
+  input: Pick<FinanceLedgerState, "accounts" | "debts" | "goals"> & { transactions: FinanceTransaction[] },
+  date: string
+): FinanceLedgerState {
+  return deriveLedgerState(input, input.transactions.filter(({ occurredOn }) => occurredOn !== null && occurredOn <= date));
+}
+
 /**
- * Builds the fresh page for one calendar month. Opening cash and outstanding
- * loans are the balances after replaying every dated record before the first
- * of that month, so they are carried forward from real history. Records dated
- * after the month and undated records are deliberately excluded.
+ * Builds the fresh page for one calendar month. Carried-forward balances and
+ * outstanding loans are the result of replaying every dated record before the
+ * first of that month, so they come from real history. Liquid cash, savings,
+ * and other holdings are reported separately; declared opening balances are
+ * read from the account records and never derived. Records dated after the
+ * month and undated records are deliberately excluded.
  */
 export function buildFinanceMonthPage(
   input: Pick<FinanceLedgerState, "accounts" | "debts" | "goals"> & {
@@ -324,14 +337,39 @@ export function buildFinanceMonthPage(
   const opening = deriveLedgerState(input, before);
   const closing = deriveLedgerState(input, [...before, ...inMonth]);
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  const totalFor = (accounts: FinanceAccount[], select: (account: FinanceAccount) => boolean) =>
+    sum(accounts.filter(select).map((account) => account.currentBalance));
+  const liquid = (account: FinanceAccount) => isLiquidFinanceAccount(account);
+  const physicalCash = (account: FinanceAccount) => account.type === "cash";
+  const savings = (account: FinanceAccount) => account.type === "savings";
+  const openingAssets = sum(opening.accounts.map((account) => account.currentBalance));
+  const closingAssets = sum(closing.accounts.map((account) => account.currentBalance));
+  const openingDebt = sum(opening.debts.map((debt) => debt.outstandingBalance));
+  const closingDebt = sum(closing.debts.map((debt) => debt.outstandingBalance));
+  const openingLiquidCash = totalFor(opening.accounts, liquid);
+  const closingLiquidCash = totalFor(closing.accounts, liquid);
 
   return {
     month: input.month,
     label: range.label,
-    openingCash: sum(opening.accounts.map((account) => account.currentBalance)),
-    openingDebt: sum(opening.debts.map((debt) => debt.outstandingBalance)),
-    closingCash: sum(closing.accounts.map((account) => account.currentBalance)),
-    closingDebt: sum(closing.debts.map((debt) => debt.outstandingBalance)),
+    openingCashOnHand: totalFor(opening.accounts, physicalCash),
+    openingLiquidCash,
+    openingSavings: totalFor(opening.accounts, savings),
+    closingCashOnHand: totalFor(closing.accounts, physicalCash),
+    closingLiquidCash,
+    closingSavings: totalFor(closing.accounts, savings),
+    declaredOpeningLiquidCash: sum(input.accounts.filter(liquid).map((account) => account.openingBalance)),
+    declaredOpeningSavings: sum(input.accounts.filter(savings).map((account) => account.openingBalance)),
+    openingAssets,
+    closingAssets,
+    openingNetWorth: openingAssets - openingDebt,
+    closingNetWorth: closingAssets - closingDebt,
+    // Kept for compatibility: legacy "cash" meant every account, but callers
+    // now receive liquid cash here so the label can never imply pocket money.
+    openingCash: openingLiquidCash,
+    closingCash: closingLiquidCash,
+    openingDebt,
+    closingDebt,
     openingAccounts: opening.accounts.map((account) => ({
       id: account.id,
       name: account.name,
@@ -342,6 +380,7 @@ export function buildFinanceMonthPage(
       name: debt.lender,
       value: debt.outstandingBalance,
     })),
+    hasSampleAccounts: input.accounts.some((account) => account.isSample),
     transactions: [...inMonth].sort((a, b) =>
       (b.occurredOn ?? "").localeCompare(a.occurredOn ?? "") ||
       b.createdAt - a.createdAt ||
@@ -536,7 +575,10 @@ export function buildFinanceOverview(input: {
   const range = financePeriodRange(input.period, now);
   const periodTransactions = input.transactions.filter((transaction) => isInFinanceRange(transaction, range));
   const totals = totalTransactionAmounts(periodTransactions);
-  const ledger = deriveLedgerState(input, input.transactions);
+  const ledger = ledgerThrough(input, range.end);
+  const cashOnHand = ledger.accounts.reduce((sum, account) => sum + (account.type === "cash" ? account.currentBalance : 0), 0);
+  const bankAndMobile = ledger.accounts.reduce((sum, account) => sum + (account.type === "bank" || account.type === "mobile_money" ? account.currentBalance : 0), 0);
+  const savingsBalance = ledger.accounts.reduce((sum, account) => sum + (account.type === "savings" ? account.currentBalance : 0), 0);
   const spending = totals.expense + totals.interest;
   const cashFlow = totals.income - spending;
   const savingsRate = totals.income > 0 ? totals.savings / totals.income : null;
@@ -546,8 +588,11 @@ export function buildFinanceOverview(input: {
     { label: "Income", value: totals.income, caption: "Earned only; loans excluded", tone: "primary" },
     { label: "Spending", value: spending, caption: "Includes interest, excludes principal", tone: "neutral" },
     { label: "Net cash flow", value: cashFlow, caption: "Income minus spending", tone: cashFlow < 0 ? "attention" : "neutral" },
-    { label: "Net worth", value: financeNetWorth(ledger), caption: "Assets minus loan balances", tone: "muted" },
-    { label: "Saved", value: totals.savings, caption: savingsRate === null ? "No income this period" : `${Math.round(savingsRate * 100)}% of earned income`, tone: "neutral" },
+    { label: "Recorded cash", value: cashOnHand, caption: `Cash accounts through ${range.end}; not a live wallet balance`, tone: "neutral" },
+    { label: "Bank & mobile money", value: bankAndMobile, caption: `Recorded balances through ${range.end}; cash and savings excluded`, tone: "neutral" },
+    { label: "Savings balance", value: savingsBalance, caption: `Savings accounts through ${range.end}; goal earmarks excluded`, tone: "neutral" },
+    { label: "Net worth", value: financeNetWorth(ledger), caption: `All accounts including savings, minus loans through ${range.end}`, tone: "muted" },
+    { label: "Allocated to savings", value: totals.savings, caption: savingsRate === null ? "No income this period" : `${Math.round(savingsRate * 100)}% of earned income`, tone: "neutral" },
     { label: "Borrowed", value: totals.borrowing, caption: "Cash in, liability up", tone: "muted" },
     { label: "Principal paid", value: totals.principal, caption: "Debt down, not a spending", tone: "muted" },
   ];
@@ -584,7 +629,7 @@ export function buildFinanceOverview(input: {
     spendingTrend,
     categoryBreakdown,
     budgetStatuses: statuses,
-    recentTransactions: [...input.transactions]
+    recentTransactions: [...periodTransactions]
       .sort((a, b) => financeSortKey(b) - financeSortKey(a))
       .slice(0, 10),
     upcomingRecurring,
@@ -622,18 +667,17 @@ export function buildFinanceReports(input: {
     };
   });
 
-  const ledger = deriveLedgerState(input, input.transactions);
+  const ledger = ledgerThrough(input, overview.periodEnd);
+  const totals = totalTransactionAmounts(input.transactions.filter((transaction) =>
+    isInFinanceRange(transaction, { start: overview.periodStart, end: overview.periodEnd })
+  ));
   return {
     period: input.period,
     incomeVsExpense: overview.incomeVsExpense,
     spendingByCategory: overview.categoryBreakdown,
     dailyTrend: overview.spendingTrend,
     monthlyComparison: monthEnds,
-    savingsRate: overview.metrics.find((metric) => metric.label === "Saved")?.value &&
-      overview.metrics.find((metric) => metric.label === "Income")?.value
-      ? (overview.metrics.find((metric) => metric.label === "Saved")!.value /
-         overview.metrics.find((metric) => metric.label === "Income")!.value)
-      : null,
+    savingsRate: totals.income > 0 ? totals.savings / totals.income : null,
     budgetPerformance: overview.budgetStatuses,
     debtReduction: ledger.debts.map((debt, index) => ({
       label: debt.lender.slice(0, 18),
@@ -643,10 +687,7 @@ export function buildFinanceReports(input: {
     netWorthHistory: monthEnds.map((point, index) => {
       const month = subMonths(now, 5 - index);
       const cutoff = iso(endOfMonth(month));
-      const history = input.transactions.filter(
-        (transaction) => transaction.occurredOn !== null && transaction.occurredOn <= cutoff
-      );
-      return { label: point.label, value: financeNetWorth(deriveLedgerState(input, history)) };
+      return { label: point.label, value: financeNetWorth(ledgerThrough(input, cutoff)) };
     }),
     cashFlow: monthEnds,
     insights: overview.insights,

@@ -45,7 +45,7 @@ import {
 } from "@/lib/hooks/use-workspace";
 import { useDeleteAccount } from "@/lib/hooks/use-delete-account";
 import { useSignOut } from "@/lib/hooks/use-sign-out";
-import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
+import { usePendingCheckIns, useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 
 interface ReminderPrefsDraft {
   enabled: boolean;
@@ -62,7 +62,7 @@ export default function SettingsPage() {
   const restoreBackup = useRestoreBackup(userId);
   const signOut = useSignOut();
   const deleteAccount = useDeleteAccount();
-  const pendingCount = useWorkspaceUIStore((state) => state.pendingLogs.length);
+  const pendingCount = usePendingCheckIns(userId).length;
   const [draft, setDraft] = useState<{ name: string; timezone: string } | null>(null);
   const [streakDraft, setStreakDraft] = useState<StreakPolicy | null>(null);
   const [reminderDraft, setReminderDraft] = useState<ReminderPrefsDraft | null>(null);
@@ -96,16 +96,15 @@ export default function SettingsPage() {
     }
   };
 
-  const savePreferences = async () => {
+  const savePreferences = async (section: "progress" | "reminders") => {
     try {
-      await updatePreferences.mutateAsync({
-        streakPolicy,
-        remindersEnabled,
-        quietHoursStart,
-        quietHoursEnd,
-      });
-      setStreakDraft(null);
-      setReminderDraft(null);
+      if (section === "progress") {
+        await updatePreferences.mutateAsync({ streakPolicy });
+        setStreakDraft(null);
+      } else {
+        await updatePreferences.mutateAsync({ remindersEnabled, quietHoursStart, quietHoursEnd });
+        setReminderDraft(null);
+      }
     } catch {
       // Toast handled by the mutation hook.
     }
@@ -127,7 +126,7 @@ export default function SettingsPage() {
   };
 
   const discardPending = () => {
-    useWorkspaceUIStore.getState().clearPending();
+    useWorkspaceUIStore.getState().clearPending(userId);
     setConfirmDiscard(false);
     toast.success("Pending changes discarded");
   };
@@ -230,13 +229,13 @@ export default function SettingsPage() {
               streak.
             </p>
           </div>
-          <Button onClick={() => void savePreferences()} disabled={preferencesPending}>
+          <Button onClick={() => void savePreferences("progress")} disabled={!streakDraft || preferencesPending}>
             Save progress style
           </Button>
         </CardContent>
       </Card>
 
-      <Card className={styles.panel}>
+      <Card id="reminders" className={`${styles.panel} scroll-mt-24`}>
         <CardHeader>
           <CardTitle className={styles.panelTitle}>Reminders</CardTitle>
           <CardDescription className={styles.panelDescription}>
@@ -314,9 +313,10 @@ export default function SettingsPage() {
                 : "Reminders are off. This preview stays quiet until you turn them on."}
             </p>
           </div>
-          <Button onClick={() => void savePreferences()} disabled={preferencesPending}>
+          <Button onClick={() => void savePreferences("reminders")} disabled={!reminderDraft || preferencesPending || !quietHoursStart || !quietHoursEnd}>
             Save reminders
           </Button>
+          <p className={styles.rowMeta}>{reminderDraft ? "Unsaved changes. Select Save reminders to apply them." : "Showing your saved reminder settings."}</p>
         </CardContent>
       </Card>
 

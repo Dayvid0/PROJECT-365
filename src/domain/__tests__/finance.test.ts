@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildFinanceMonthPage,
   buildFinanceOverview,
+  buildFinanceReports,
   computeBudgetStatuses,
   deriveLedgerState,
   financeNetWorth,
@@ -11,7 +12,7 @@ import {
 import { buildWorkbookSeed } from "../finance/seed";
 import {
   financeImportCommitSchema,
-  validateFinanceImportRows,
+  isFinanceImportRowReady,
 } from "../finance/validation";
 import type {
   FinanceAccount,
@@ -173,7 +174,7 @@ describe("finance transaction semantics", () => {
       goals: [goal("goal", 200_000)],
     });
     expect(result.metrics.find((metric) => metric.label === "Spending")?.value).toBe(0);
-    expect(result.metrics.find((metric) => metric.label === "Saved")?.value).toBe(60_000);
+    expect(result.metrics.find((metric) => metric.label === "Allocated to savings")?.value).toBe(60_000);
   });
 });
 
@@ -216,8 +217,8 @@ describe("finance import validation", () => {
         issues: [{ row: 4, field: "amount", level: "error", message: "Negative" }],
       }],
     }).rows;
-    const issues = validateFinanceImportRows(parsed);
-    expect(issues.some((issue) => issue.includes("validation error"))).toBe(true);
+    expect(isFinanceImportRowReady(parsed[0]!)).toBe(false);
+    expect(isFinanceImportRowReady({ ...parsed[0]!, issues: [], occurredOn: "2026-12-01" })).toBe(false);
   });
 
   it("accepts an undated warning row so it can be reviewed later", () => {
@@ -230,7 +231,7 @@ describe("finance import validation", () => {
         issues: [{ row: 34, field: "occurredOn", level: "warning", message: "No date in this row" }],
       }],
     }).rows;
-    expect(validateFinanceImportRows(parsed)).toEqual([]);
+    expect(isFinanceImportRowReady(parsed[0]!)).toBe(true);
   });
 });
 
@@ -306,6 +307,39 @@ describe("repository derivation with workbook history", () => {
 });
 
 describe("finance month pages", () => {
+  it("uses the same dated December balances in the overview, month page, and report", () => {
+    const data = {
+      accounts: [
+        account("cash", 50_000),
+        { ...account("bank", 20_000), type: "bank" as const },
+        { ...account("mobile", 10_000), type: "mobile_money" as const },
+        { ...account("savings", 400_000), type: "savings" as const },
+        { ...account("other", 5_000), type: "other" as const },
+      ],
+      debts: [], goals: [], budgets: [], categories: [], recurring: [],
+      transactions: [
+        transaction({ id: "dec", type: "expense", amount: 2_000, occurredOn: "2026-12-01" }),
+        transaction({ id: "undated", type: "expense", amount: 3_800, occurredOn: null }),
+        transaction({ id: "jan", type: "income", amount: 100_000, occurredOn: "2027-01-01" }),
+      ],
+    };
+    const input = { ...data, period: "monthly" as const, now: new Date(2026, 11, 15, 12) };
+    const page = buildFinanceMonthPage({ ...data, month: "2026-12" });
+    const kpis = buildFinanceOverview(input).metrics;
+    expect(kpis.find(({ label }) => label === "Recorded cash")?.value).toBe(48_000);
+    expect(kpis.find(({ label }) => label === "Bank & mobile money")?.value).toBe(30_000);
+    expect(kpis.find(({ label }) => label === "Savings balance")?.value).toBe(400_000);
+    expect(kpis.find(({ label }) => label === "Net worth")?.value).toBe(483_000);
+    expect(page).toMatchObject({
+      openingCashOnHand: 50_000,
+      closingCashOnHand: 48_000,
+      closingLiquidCash: 78_000,
+      closingSavings: 400_000,
+      closingNetWorth: 483_000,
+    });
+    expect(buildFinanceReports(input).netWorthHistory.at(-1)?.value).toBe(483_000);
+  });
+
   it("carries prior-month closing cash into the new month's opening", () => {
     const page = buildFinanceMonthPage({
       month: "2026-10",
@@ -370,5 +404,48 @@ describe("finance month pages", () => {
     expect(page.transactions).toHaveLength(0);
     expect(page.openingCash).toBe(100_000);
     expect(page.closingCash).toBe(100_000);
+  });
+
+  it("separates liquid cash, savings, declared balances, and net worth in a mixed ledger", () => {
+    const page = buildFinanceMonthPage({
+      month: "2026-12",
+      accounts: [
+        account("cash", 50_000),
+        { ...account("bank", 20_000), type: "bank" },
+        { ...account("savings", 300_000), type: "savings", isSample: true },
+        { ...account("other", 100_000), type: "other" },
+      ],
+      debts: [debt("loan", 0)],
+      goals: [],
+      transactions: [
+        transaction({ id: "pre-borrow", type: "loan_received", amount: 400_000, accountId: "cash", debtId: "loan", occurredOn: "2026-11-01" }),
+        transaction({ id: "pre-income", type: "income", amount: 30_000, accountId: "cash", occurredOn: "2026-11-05" }),
+        transaction({ id: "pre-transfer", type: "transfer", amount: 10_000, accountId: "cash", relatedAccountId: "savings", occurredOn: "2026-11-06" }),
+        transaction({ id: "dec-expense", type: "expense", amount: 15_000, accountId: "cash", occurredOn: "2026-12-03" }),
+      ],
+    });
+
+    // Declared values come from the entered opening balances; derived values
+    // come from replaying the pre-month records. They must not be conflated.
+    expect(page.declaredOpeningLiquidCash).toBe(70_000);
+    expect(page.declaredOpeningSavings).toBe(300_000);
+    expect(page.openingLiquidCash).toBe(490_000);
+    expect(page.openingSavings).toBe(310_000);
+    expect(page.openingLiquidCash).not.toBe(page.declaredOpeningLiquidCash);
+    expect(page.openingSavings).not.toBe(page.declaredOpeningSavings);
+
+    // Net worth is all accounts minus loans, not the money in your pocket.
+    expect(page.openingAssets).toBe(900_000);
+    expect(page.openingDebt).toBe(400_000);
+    expect(page.openingNetWorth).toBe(500_000);
+    expect(page.openingNetWorth).toBe(page.openingAssets - page.openingDebt);
+    expect(page.openingNetWorth).not.toBe(page.openingLiquidCash);
+    expect(page.openingCash).toBe(page.openingLiquidCash);
+
+    expect(page.closingLiquidCash).toBe(475_000);
+    expect(page.closingSavings).toBe(310_000);
+    expect(page.closingAssets).toBe(885_000);
+    expect(page.closingNetWorth).toBe(485_000);
+    expect(page.hasSampleAccounts).toBe(true);
   });
 });

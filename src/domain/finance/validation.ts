@@ -243,23 +243,12 @@ export type CreateFinanceRecurringInput = z.infer<typeof createFinanceRecurringS
 export type FinanceImportCommitInput = z.infer<typeof financeImportCommitSchema>;
 export type FinanceResourceRequest = z.infer<typeof financeResourceRequestSchema>;
 
-export function validateFinanceImportRows(rows: FinanceImportCommitInput["rows"]): string[] {
-  const issues: string[] = [];
-  rows.forEach((row, index) => {
-    const label = `Row ${row.row || index + 1}`;
-    if (row.issues.some((issue) => issue.level === "error")) {
-      issues.push(`${label} has an unresolved validation error.`);
-    }
-    if (row.datePrecision === "unknown" && (row.occurredOn || row.occurredAt)) {
-      issues.push(`${label} has an unknown date but includes a date value.`);
-    }
-    if (row.datePrecision === "day" && !row.occurredOn) {
-      issues.push(`${label} has day precision but no date.`);
-    }
-    if (!Number.isInteger(row.amount) || row.amount <= 0) {
-      issues.push(`${label} needs a positive whole-number amount.`);
-    }
-    if (!row.account.trim()) issues.push(`${label} needs an account.`);
-  });
-  return issues;
+/** The import schema checks shape; this also checks preview errors and date consistency. */
+export function isFinanceImportRowReady(row: FinanceImportCommitInput["rows"][number]): boolean {
+  if (row.issues.some((issue) => issue.level === "error")) return false;
+  switch (row.datePrecision) {
+    case "unknown": return row.occurredOn === null && row.occurredAt === null;
+    case "day": return row.occurredOn !== null && row.occurredAt === null;
+    case "minute": return row.occurredAt !== null && Number.isFinite(new Date(row.occurredAt).getTime());
+  }
 }

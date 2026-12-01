@@ -189,15 +189,13 @@ export function MonthlyRhythmWheel({
                     </text>
                   );
                 })}
-                <text x={CENTER} y={CENTER - 22} textAnchor="middle" className={styles.centerMonth}>
+                <text x={CENTER} y={CENTER - 24} textAnchor="middle" dominantBaseline="central" className={styles.centerMonth}>
                   {format(new Date(`${selectedMonth}-01T12:00:00Z`), "MMM").toUpperCase()}
                 </text>
-                <text x={CENTER} y={CENTER} textAnchor="middle" className={styles.centerScore}>
+                <text x={CENTER} y={CENTER} textAnchor="middle" dominantBaseline="central" className={styles.centerScore}>
                   {formatPercent(wheel.rate)}
                 </text>
-                <text x={CENTER} y={CENTER + 22} textAnchor="middle" className={styles.centerCaption}>
-                  MONTHLY RHYTHM
-                </text>
+                <text x={CENTER} y={CENTER + 23} textAnchor="middle" dominantBaseline="central" className={styles.centerCaption}>RHYTHM</text>
               </svg>
             </div>
 

@@ -279,19 +279,39 @@ export interface FinanceMonthBalance {
 }
 
 /**
- * A fresh month page. Opening values are derived from real records dated before
- * the first of the month; nothing is invented or reset. Undated records belong
- * to no month and are reported separately rather than being folded in.
+ * A fresh month page. Carried-forward values are derived from real records
+ * dated before the first of the month; nothing is invented or reset. Undated
+ * records belong to no month and are reported separately rather than folded in.
+ *
+ * Liquid cash covers `cash`, `bank`, and `mobile_money` accounts. Savings is
+ * its own bucket. `other` accounts count toward total assets and net worth but
+ * are neither liquid cash nor savings. Declared balances come straight from
+ * the user-entered `account.openingBalance` values; they are never derived
+ * from the replay and may legitimately differ from carried-forward values.
  */
 export interface FinanceMonthPage {
   month: string;
   label: string;
+  openingCashOnHand: number;
+  openingLiquidCash: number;
+  openingSavings: number;
+  closingCashOnHand: number;
+  closingLiquidCash: number;
+  closingSavings: number;
+  declaredOpeningLiquidCash: number;
+  declaredOpeningSavings: number;
+  openingAssets: number;
+  closingAssets: number;
+  openingNetWorth: number;
+  closingNetWorth: number;
+  /** Compatibility aliases: cash here means liquid cash only. */
   openingCash: number;
-  openingDebt: number;
   closingCash: number;
+  openingDebt: number;
   closingDebt: number;
   openingAccounts: FinanceMonthBalance[];
   openingDebts: FinanceMonthBalance[];
+  hasSampleAccounts: boolean;
   transactions: FinanceTransaction[];
   undatedCount: number;
 }

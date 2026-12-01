@@ -1,7 +1,8 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, between, desc, eq } from "drizzle-orm";
 import { buildSharePreview } from "@/domain/sharing";
 import type { ShareGrant, SharePreview } from "@/domain/types";
 import { db } from "@/server/db";
+import type { DbExecutor } from "@/server/db/client";
 import {
   habitLogs,
   habits,
@@ -33,22 +34,34 @@ export function toShareGrant(row: ShareGrantRow): ShareGrant {
 }
 
 /** Shared previews always read the owner's habit and newest log, never a raw request body. */
-export async function loadSharePreviewData(userId: string, habitId: string) {
-  const [habit] = await db
+export async function loadSharePreviewData(
+  userId: string,
+  habitId: string,
+  week?: { start: string; end: string; includeHistory: boolean },
+  executor: DbExecutor = db
+) {
+  const [habit] = await executor
     .select()
     .from(habits)
     .where(and(eq(habits.userId, userId), eq(habits.id, habitId)))
     .limit(1);
   if (!habit) throw new Error("Habit not found for share preview.");
 
-  const [latestLog] = await db
+  const logs = executor
     .select()
     .from(habitLogs)
-    .where(and(eq(habitLogs.userId, userId), eq(habitLogs.habitId, habitId)))
-    .orderBy(desc(habitLogs.updatedAt))
-    .limit(1);
+    .where(and(
+      eq(habitLogs.userId, userId),
+      eq(habitLogs.habitId, habitId),
+      week ? between(habitLogs.date, week.start, week.end) : undefined
+    ))
+    .orderBy(week ? desc(habitLogs.date) : desc(habitLogs.updatedAt), desc(habitLogs.updatedAt));
 
-  return { habit, latestLog };
+  const rows = await (week?.includeHistory ? logs : logs.limit(1));
+  const history = week?.includeHistory
+    ? `${rows.filter(({ status }) => status === 1).length} complete · ${rows.filter(({ status }) => status === 0.5).length} partial · ${rows.length} recorded`
+    : undefined;
+  return { habit, latestLog: rows[0], history };
 }
 
 function toHabit(row: HabitRow) {
@@ -83,11 +96,14 @@ function toLatestLog(row: HabitLogRow | undefined) {
 
 export function previewFromGrant(
   grant: ShareGrant,
-  data: Awaited<ReturnType<typeof loadSharePreviewData>>
+  data: Awaited<ReturnType<typeof loadSharePreviewData>>,
+  now?: Date
 ): SharePreview {
   return buildSharePreview({
     grant,
     habit: toHabit(data.habit),
     latestLog: toLatestLog(data.latestLog),
+    history: data.history,
+    now,
   });
 }

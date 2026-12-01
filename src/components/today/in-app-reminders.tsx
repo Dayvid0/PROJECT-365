@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Bell, Clock3 } from "lucide-react";
 import styles from "@/components/trust/trust.module.css";
 import {
@@ -11,14 +12,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import type { Habit, HabitLog, HabitReminder, UserProfile } from "@/domain/types";
-import {
-  endOfLocalDay,
-  evaluateReminder,
-  type ReminderStatus,
-  type ReminderSuppression,
-} from "@/domain/reminders";
-import { useExternalClock } from "@/lib/hooks/use-external-clock";
+import type { ReminderStatus } from "@/domain/reminders";
+import { useReminderCenter } from "@/lib/hooks/use-reminder-center";
 
 const HELD_STATES: ReminderStatus["state"][] = ["snoozed", "dismissed", "quiet"];
 
@@ -34,59 +29,14 @@ const STATE_LABELS: Record<ReminderStatus["state"], string> = {
 };
 
 /** Honest web-only nudges: visible here while the tab is open, no push delivery. */
-export function InAppReminders({
-  habits,
-  reminders,
-  user,
-  date,
-  logs,
-}: {
-  habits: Habit[];
-  reminders: HabitReminder[];
-  user?: UserProfile;
-  date: string;
-  logs: HabitLog[];
-}) {
+export function InAppReminders() {
   const [preview, setPreview] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
-  const [suppressions, setSuppressions] = useState<Record<string, ReminderSuppression>>({});
-  const tick = useExternalClock(60_000);
+  const { statuses, reminders, profile, snooze, dismiss, isLoading, isError } = useReminderCenter();
+  if (!profile.enabled || reminders.length === 0) return null;
 
-  if (!user?.remindersEnabled || reminders.length === 0) return null;
-
-  const now = tick === null ? null : new Date(tick);
-  const habitNames = new Map(habits.map((habit) => [habit.id, habit.name]));
-  const statuses = now
-    ? reminders.map((reminder) =>
-        evaluateReminder({
-          reminder,
-          habitName: habitNames.get(reminder.habitId) ?? "A habit",
-          now,
-          date,
-          timezone: user.timezone,
-          quietHoursStart: user.quietHoursStart,
-          quietHoursEnd: user.quietHoursEnd,
-          logs,
-          suppression: suppressions[reminder.id],
-        })
-      )
-    : [];
   const due = statuses.filter((item) => item.state === "due");
   const held = statuses.filter((item) => HELD_STATES.includes(item.state));
-
-  const hold = (reminder: HabitReminder, kind: ReminderSuppression["kind"]) => {
-    setSuppressions((current) => ({
-      ...current,
-      [reminder.id]: {
-        kind,
-        date,
-        until:
-          kind === "dismiss"
-            ? endOfLocalDay(new Date(), user.timezone)
-            : Date.now() + reminder.snoozeMinutes * 60_000,
-      },
-    }));
-  };
 
   return (
     <Card className={styles.panelAccent}>
@@ -102,7 +52,9 @@ export function InAppReminders({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!now ? (
+        {isError ? (
+          <p className={styles.empty}>Reminder status is unavailable.</p>
+        ) : isLoading ? (
           <p className={styles.empty}>Checking reminder times…</p>
         ) : due.length ? (
           <ul className="space-y-2">
@@ -120,12 +72,12 @@ export function InAppReminders({
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => hold(reminder, "snooze")}
+                          onClick={() => snooze(reminder)}
                         >
                           Snooze {reminder.snoozeMinutes}m
                         </Button>
                       ) : null}
-                      <Button variant="ghost" size="sm" onClick={() => hold(reminder, "dismiss")}>
+                      <Button variant="ghost" size="sm" onClick={() => dismiss(reminder)}>
                         Dismiss
                       </Button>
                     </span>
@@ -145,6 +97,9 @@ export function InAppReminders({
         ) : null}
 
         <div className={`${styles.rowActions} border-t border-border pt-3`}>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/app/notifications">Open Notifications</Link>
+          </Button>
           <Button variant="ghost" size="sm" onClick={() => setPreview((open) => !open)}>
             {preview ? "Hide sample" : "Preview a nudge"}
           </Button>

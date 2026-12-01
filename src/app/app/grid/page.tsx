@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Grid3X3, ShieldCheck } from "lucide-react";
+import { Grid3X3, ShieldCheck, TriangleAlert } from "lucide-react";
 import { HabitGridTable } from "@/components/habits/habit-grid-table";
 import { MonthNav } from "@/components/habits/month-nav";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
@@ -24,7 +24,7 @@ const LEGEND = [
   { icon: "✔", label: "Done", tone: styles.swatchDone },
   { icon: "◐", label: "Partial", tone: styles.swatchPartial },
   { icon: "✗", label: "Missed", tone: styles.swatchMissed },
-  { icon: "⚠", label: "Excused — not counted", tone: styles.swatchExcused },
+  { icon: <TriangleAlert className="size-3" />, label: "Excused — not counted", tone: styles.swatchExcused },
   { icon: "–", label: "No log", tone: styles.swatchNone },
 ] as const;
 
@@ -32,7 +32,7 @@ export default function GridPage() {
   const userId = useWorkspaceUserId();
   const [month, setMonth] = useState(() => toMonthString(new Date()));
   const { habits, schedules, exceptions, isLoading, isError, refetch } = useHabits(userId);
-  const { logs, isError: logsError, refetch: refetchLogs } = useLogs(userId, month);
+  const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month);
   const upsertLogs = useUpsertLogs(userId);
 
   const activeHabits = habits.filter((habit) => habit.isActive);
@@ -60,8 +60,7 @@ export default function GridPage() {
           <h1 className={styles.title}>Habit grid</h1>
           <p className={styles.subtitle}>
             Every square is a real day; filled squares come from saved check-ins. Tap a cell to
-            cycle: done → partial → missed → done. Excused days marked ⚠ are outside your control
-            and are not counted.
+            cycle: done → partial → missed → done. Excused days have a warning icon and don&apos;t count toward scores.
           </p>
         </div>
         <div className={styles.actions}>
@@ -80,7 +79,7 @@ export default function GridPage() {
             <Button variant="outline" onClick={() => void refetchLogs()}>Retry logs</Button>
           </CardContent>
         </Card>
-      ) : isLoading ? (
+      ) : isLoading || logsLoading ? (
         <Card className="animate-pulse"><CardContent className="h-96" /></Card>
       ) : activeHabits.length === 0 ? (
         <Card className="border-border bg-card">
@@ -128,7 +127,7 @@ export default function GridPage() {
             <ShieldCheck className="size-4" aria-hidden="true" />
             <span>
               <strong>Private by default.</strong> Your grid is derived from your own check-ins
-              and is never shown to other people unless you invite them to a Circle.
+              and is not shared with partners or Circles. You choose what to share separately.
             </span>
           </p>
         </>

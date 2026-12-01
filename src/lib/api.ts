@@ -20,6 +20,9 @@ export async function apiFetch<T>(
   path: string,
   init?: RequestInit
 ): Promise<T> {
+  if (!isReadRequest(init) && typeof navigator !== "undefined" && !navigator.onLine) {
+    throw new WorkspaceHttpError(503, "OFFLINE", "Reconnect to make this change.");
+  }
   const response = await fetch(path, {
     credentials: "same-origin",
     ...init,
@@ -45,6 +48,10 @@ export async function apiFetch<T>(
   }
 
   return (await response.json()) as T;
+}
+
+function isReadRequest(init?: RequestInit) {
+  return ["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase());
 }
 
 export function errorMessage(error: unknown): string {

@@ -66,6 +66,27 @@ describe("schedule versions", () => {
     expect(scheduleVersionForDate(versions, "2025-12-31")).toBeUndefined();
   });
 
+  it("carries daily schedules across a month boundary without a gap", () => {
+    const dates = scheduledDatesForRange(
+      [
+        schedule({ id: "v1", version: 1, effectiveFrom: "2026-01-01", effectiveTo: "2026-01-31" }),
+        schedule({ id: "v2", version: 2, effectiveFrom: "2026-02-01", effectiveTo: null }),
+      ],
+      [],
+      "2026-01-29",
+      "2026-02-02",
+      "a"
+    );
+    expect(dates).toEqual([
+      "2026-01-29",
+      "2026-01-30",
+      "2026-01-31",
+      "2026-02-01",
+      "2026-02-02",
+    ]);
+    expect(scheduleVersionForDate([schedule({ effectiveFrom: "2026-01-01", effectiveTo: "2026-01-31" }), schedule({ id: "v2", version: 2, effectiveFrom: "2026-02-01" })], "2026-02-01")?.id).toBe("v2");
+  });
+
   it("respects weekdays, intervals and monthly dates", () => {
     const weekdays = scheduledDatesForRange(
       [schedule({ cadence: "weekly", weekdays: [1, 3, 5] })],

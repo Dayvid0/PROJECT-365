@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Bell,
   CalendarCheck2,
   ChevronRight,
   CloudOff,
@@ -20,19 +21,23 @@ import {
 } from "lucide-react";
 import { DaymarkMark } from "@/components/brand/daymark-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { DueNudgeToaster } from "@/components/today/due-nudge-toaster";
+import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
 import { useSignOut } from "@/lib/hooks/use-sign-out";
+import { useReminderCenter } from "@/lib/hooks/use-reminder-center";
 import { useBootstrap, useOnlineStatus } from "@/lib/hooks/use-workspace";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
-import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
+import { usePendingCheckIns } from "@/stores/workspace-ui-store";
 import { APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import styles from "./app-shell.module.css";
 
 const NAV = [
   { href: "/app/today", label: "Today", icon: CalendarCheck2 },
-  { href: "/app", label: "Dashboard", icon: LayoutDashboard },
   { href: "/app/grid", label: "Grid", icon: Grid3X3 },
+  { href: "/app/notifications", label: "Notifications", icon: Bell },
+  { href: "/app", label: "Dashboard", icon: LayoutDashboard },
   { href: "/app/habits", label: "Habits", icon: ListChecks },
   { href: "/app/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/app/finance", label: "Finance", icon: WalletCards },
@@ -64,9 +69,10 @@ export function AppShell({
   const pathname = usePathname();
   const userId = useWorkspaceUserId();
   const { data: bootstrap } = useBootstrap(userId);
+  const { dueCount } = useReminderCenter();
   const signOut = useSignOut();
   const isOnline = useOnlineStatus();
-  const pendingCount = useWorkspaceUIStore((state) => state.pendingLogs.length);
+  const pendingCount = usePendingCheckIns(userId).length;
   const navItems = discoveryEnabled
     ? NAV
     : NAV.filter((item) => item.href !== "/app/discover");
@@ -103,6 +109,7 @@ export function AppShell({
 
   return (
     <div className={styles.shell}>
+      <DueNudgeToaster />
       <a
         href="#main-content"
         className={styles.skipLink}
@@ -111,12 +118,12 @@ export function AppShell({
       </a>
 
       <aside className={styles.sidebar}>
-        <Link href="/app" className={styles.brand}>
+        <WorkspaceLink href="/app" className={styles.brand}>
           <span className={styles.brandMark}>
             <DaymarkMark />
           </span>
           <span>{APP_NAME}</span>
-        </Link>
+        </WorkspaceLink>
 
         <div className={styles.workspace}>
           <span className={styles.workspaceAvatar} aria-hidden="true">
@@ -133,16 +140,23 @@ export function AppShell({
         <nav className={styles.nav} aria-label="Main navigation">
           {desktopNav.map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
+            const badge = href === "/app/notifications" ? dueCount : 0;
             return (
-              <Link
+              <WorkspaceLink
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
+                aria-label={badge > 0 ? `${label}, ${badge} due` : undefined}
                 className={cn(styles.navLink, active && styles.navLinkActive)}
               >
                 <Icon className="size-4" />
                 <span>{label}</span>
-              </Link>
+                {badge > 0 ? (
+                  <span className={styles.navBadge} aria-hidden="true">
+                    {badge}
+                  </span>
+                ) : null}
+              </WorkspaceLink>
             );
           })}
         </nav>
@@ -183,7 +197,7 @@ export function AppShell({
             className={styles.syncText}
           >
             {syncStatus}
-            {pendingCount > 0 ? (
+            {pendingCount > 0 && isOnline ? (
               <Link href="/app/settings" className={styles.syncLink}>
                 Review pending changes
               </Link>
@@ -191,16 +205,12 @@ export function AppShell({
           </div>
 
           <div className={styles.topbarActions}>
-            {isOwner && <Link href="/usage-dashboard" prefetch={false} className="inline-flex items-center gap-1.5 rounded px-2 py-2 text-xs font-semibold text-[var(--chrome-foreground)]" aria-label="Owner dashboard"><ShieldCheck className="size-4" /><span className="hidden sm:inline">Owner dashboard</span></Link>}
+            {isOwner && isOnline && <Link href="/usage-dashboard" prefetch={false} className="inline-flex items-center gap-1.5 rounded px-2 py-2 text-xs font-semibold text-[var(--chrome-foreground)]" aria-label="Owner dashboard"><ShieldCheck className="size-4" /><span className="hidden sm:inline">Owner dashboard</span></Link>}
             {pendingCount > 0 ? (
-              <Link
-                href="/app/settings"
-                aria-label={`${checkInLabel} waiting to sync. Review in Settings.`}
-                className={cn(styles.statusPill, styles.pendingPill)}
-              >
+              <span className={cn(styles.statusPill, styles.pendingPill)}>
                 <CloudOff className="size-3" />
                 {pendingCount} pending
-              </Link>
+              </span>
             ) : !isOnline ? (
               <span className={styles.statusPill}>
                 <CloudOff className="size-3" />
@@ -232,16 +242,23 @@ export function AppShell({
       >
         {navItems.map(({ href, label, icon: Icon }) => {
           const active = isActive(href);
+          const badge = href === "/app/notifications" ? dueCount : 0;
           return (
-            <Link
+            <WorkspaceLink
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
+              aria-label={badge > 0 ? `${label}, ${badge} due` : undefined}
               className={cn(styles.mobileNavLink, active && styles.mobileNavLinkActive)}
             >
               <Icon className="size-5" />
               <span>{label}</span>
-            </Link>
+              {badge > 0 ? (
+                <span className={styles.mobileNavBadge} aria-hidden="true">
+                  {badge}
+                </span>
+              ) : null}
+            </WorkspaceLink>
           );
         })}
       </nav>

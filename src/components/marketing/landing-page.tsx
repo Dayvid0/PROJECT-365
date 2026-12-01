@@ -671,8 +671,8 @@ export function LandingPage() {
                 </span>
                 <h3>Encouragement, not pressure</h3>
                 <p>
-                  No leaderboards, no public missed-day alerts, and no group
-                  penalties. Support counts stay anonymous.
+                   No habit rankings, public missed-day alerts, or group penalties.
+                   Private challenge standings count only joins that members choose to show.
                 </p>
                 <span className={styles.privacyNote}>A gentler accountability</span>
               </article>

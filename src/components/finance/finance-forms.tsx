@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import {
   FINANCE_ACCOUNT_TYPES,
   FINANCE_CATEGORY_KINDS,
@@ -19,12 +20,26 @@ import {
 } from "@/domain/finance/types";
 import { FINANCE_ACCOUNT_LABELS, FINANCE_TRANSACTION_LABELS } from "@/domain/finance/constants";
 import { useFinanceDelete, useFinanceWrite } from "@/lib/hooks/use-finance";
+import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import styles from "./finance.module.css";
 
 type FieldValue = string | number | boolean;
 
 const QUICK_ENTRY_TYPES: FinanceTransactionType[] = ["income", "expense"];
+
+function FinanceWriteForm({ className, onSubmit, children }: {
+  className?: string;
+  onSubmit: React.FormEventHandler<HTMLFormElement>;
+  children: React.ReactNode;
+}) {
+  const online = useOnlineStatus();
+  return (
+    <form onSubmit={onSubmit}>
+      <fieldset disabled={!online} className={cn(styles.writeFields, className)}>{children}</fieldset>
+    </form>
+  );
+}
 
 export interface FinanceField {
   name: string;
@@ -80,7 +95,7 @@ export function FinanceRecordForm({
   }
 
   return (
-    <form onSubmit={submit} className={styles.stack}>
+    <FinanceWriteForm onSubmit={submit} className={styles.stack}>
       <div className={styles.formGrid}>
         {fields.map((field) => (
           <label key={field.name} className={styles.field}>
@@ -121,7 +136,7 @@ export function FinanceRecordForm({
           {write.isPending ? "Saving…" : submitLabel}
         </button>
       </div>
-    </form>
+    </FinanceWriteForm>
   );
 }
 
@@ -200,11 +215,11 @@ export function FinanceQuickEntry({
           <p className={styles.panelDescription}>Record income or spending now. Kind decides how it counts.</p>
         </div>
         {showMoreLink ? (
-          <a className={styles.textLink} href="/app/finance/transactions">More options &amp; categories</a>
+          <WorkspaceLink className={styles.textLink} href="/app/finance/transactions">More options &amp; categories</WorkspaceLink>
         ) : null}
       </div>
       <div className={styles.panelBody}>
-        <form onSubmit={submit} className={styles.quickForm}>
+        <FinanceWriteForm onSubmit={submit} className={styles.quickForm}>
           <label className={styles.field}>
             <span className={styles.label}>Kind</span>
             <span className={styles.kindSelectWrap}>
@@ -248,7 +263,7 @@ export function FinanceQuickEntry({
           <button type="submit" className={styles.button} disabled={write.isPending || accounts.length === 0}>
             {write.isPending ? "Saving…" : "Add record"}
           </button>
-        </form>
+        </FinanceWriteForm>
         <p className={styles.meta}>Leave the date blank for “Needs date”. Loans, transfers, goals, and notes are in More options.</p>
       </div>
     </section>
@@ -271,6 +286,7 @@ export function FinanceCategoryManager({
   const [name, setName] = useState("");
   const [kind, setKind] = useState<FinanceCategoryKind>("expense");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const online = useOnlineStatus();
   const write = useFinanceWrite();
   const remove = useFinanceDelete();
 
@@ -347,7 +363,7 @@ export function FinanceCategoryManager({
         </div>
       </div>
       <div className={styles.panelBody}>
-        <form onSubmit={add} className={styles.categoryForm}>
+        <FinanceWriteForm onSubmit={add} className={styles.categoryForm}>
           <label className={styles.field}>
             <span className={styles.label}>New category</span>
             <input
@@ -372,7 +388,7 @@ export function FinanceCategoryManager({
             </span>
           </label>
           <button type="submit" className={styles.button} disabled={write.isPending}>Add category</button>
-        </form>
+        </FinanceWriteForm>
         <div className={styles.categoryList}>
           {sorted.map((category) => {
             const used = usageCount(category.id) > 0;
@@ -392,11 +408,12 @@ export function FinanceCategoryManager({
                       type="text"
                       maxLength={160}
                       autoFocus
+                      disabled={!online}
                       value={editing.name}
                       onChange={(event) => setEditing({ id: category.id, name: event.target.value })}
                       aria-label={`Rename ${category.name}`}
                     />
-                    <button type="submit" className={styles.button} disabled={write.isPending}>Save</button>
+                    <button type="submit" className={styles.button} disabled={!online || write.isPending}>Save</button>
                     <button type="button" className={cn(styles.button, styles.ghostButton)} onClick={() => setEditing(null)}>Cancel</button>
                   </form>
                 ) : (
@@ -404,6 +421,7 @@ export function FinanceCategoryManager({
                     <button
                       type="button"
                       className={styles.textLink}
+                      disabled={!online}
                       onClick={() => setEditing({ id: category.id, name: category.name })}
                     >
                       {category.name}
@@ -414,7 +432,7 @@ export function FinanceCategoryManager({
                     <button
                       type="button"
                       className={cn(styles.button, styles.ghostButton)}
-                      disabled={write.isPending || remove.isPending}
+                      disabled={!online || write.isPending || remove.isPending}
                       onClick={() => toggleActive(category)}
                     >
                       {category.isActive ? "Archive" : "Restore"}
@@ -423,7 +441,7 @@ export function FinanceCategoryManager({
                       <button
                         type="button"
                         className={cn(styles.button, styles.ghostButton)}
-                        disabled={write.isPending || remove.isPending}
+                        disabled={!online || write.isPending || remove.isPending}
                         onClick={() => removeCategory(category)}
                       >
                         Delete
@@ -512,7 +530,7 @@ export function TransactionForm({
   }
 
   return (
-    <form onSubmit={submit} className={styles.stack}>
+    <FinanceWriteForm onSubmit={submit} className={styles.stack}>
       <div className={styles.formGrid}>
         <label className={styles.field}>
           <span className={styles.label}>Kind</span>
@@ -596,7 +614,7 @@ export function TransactionForm({
         </button>
         <span className={styles.meta}>Leave the date blank to mark a record as “Needs date”.</span>
       </div>
-    </form>
+    </FinanceWriteForm>
   );
 }
 

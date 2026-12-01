@@ -24,15 +24,16 @@ import type {
   FinanceSavingsGoal,
   FinanceTransaction,
 } from "@/domain/finance/types";
-import type {
-  CreateFinanceAccountInput,
-  CreateFinanceBudgetInput,
-  CreateFinanceCategoryInput,
-  CreateFinanceDebtInput,
-  CreateFinanceGoalInput,
-  CreateFinanceRecurringInput,
-  CreateFinanceTransactionInput,
-  FinanceImportCommitInput,
+import {
+  isFinanceImportRowReady,
+  type CreateFinanceAccountInput,
+  type CreateFinanceBudgetInput,
+  type CreateFinanceCategoryInput,
+  type CreateFinanceDebtInput,
+  type CreateFinanceGoalInput,
+  type CreateFinanceRecurringInput,
+  type CreateFinanceTransactionInput,
+  type FinanceImportCommitInput,
 } from "@/domain/finance/validation";
 import { db, type DbExecutor } from "@/server/db";
 import { insertInBatches } from "./batch";
@@ -206,18 +207,6 @@ async function insertSeed(userId: string, seed: WorkbookSeed, executor: DbExecut
   await rederiveBalances(userId, executor);
 }
 
-async function ensureWorkbookSeed(userId: string): Promise<void> {
-  const existing = await db.select({ id: financeAccounts.id }).from(financeAccounts)
-    .where(eq(financeAccounts.userId, userId)).limit(1);
-  if (existing.length > 0) return;
-  const transactions = await db.select({ id: financeTransactions.id })
-    .from(financeTransactions).where(eq(financeTransactions.userId, userId)).limit(1);
-  if (transactions.length > 0) return;
-  await db.transaction(async (tx) => {
-    await insertSeed(userId, buildWorkbookSeed(), tx);
-  });
-}
-
 async function resolveCategoryId(
   userId: string,
   category: string | null,
@@ -320,7 +309,6 @@ export const financeRepository = {
     period: FinancePeriod = "monthly",
     month?: string
   ): Promise<FinanceBootstrap> {
-    await ensureWorkbookSeed(userId);
     const [accountRows, categoryRows, transactionRows, budgetRows, goalRows, debtRows, recurringRows, batchRows] =
       await Promise.all([
         db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
@@ -513,6 +501,9 @@ export const financeRepository = {
   },
 
   async importRows(userId: string, input: FinanceImportCommitInput): Promise<{ imported: number; batchId: string }> {
+    const ready = input.rows.filter(isFinanceImportRowReady);
+    if (!ready.length) throw new ValidationError("No workbook rows are ready to import.");
+
     return db.transaction(async (tx) => {
       const batchId = ulid();
       await tx.insert(financeImportBatches).values({
@@ -524,8 +515,7 @@ export const financeRepository = {
       let debtId: string | null = null;
       const now = new Date();
       let imported = 0;
-      for (const row of input.rows) {
-        if (row.issues.some((issue) => issue.level === "error")) continue;
+      for (const row of ready) {
         const kind: FinanceCategoryKind = row.type === "income" ? "income" : row.type === "savings_allocation" ? "savings" : "expense";
         const categoryId = await resolveCategoryId(userId, row.category, kind, tx);
         if ((row.type === "loan_received" || row.type === "loan_repayment") && !debtId) {
@@ -542,7 +532,7 @@ export const financeRepository = {
           subcategory: null,
           amount: row.amount,
           occurredOn: row.occurredOn,
-          occurredAt: row.occurredAt ? new Date(row.occurredAt) : null,
+          occurredAt: row.occurredAt === null ? null : new Date(row.occurredAt),
           datePrecision: row.datePrecision,
           description: row.description,
           merchant: row.merchant,
@@ -565,7 +555,6 @@ export const financeRepository = {
   },
 
   async exportData(userId: string): Promise<FinanceBackupInput> {
-    await ensureWorkbookSeed(userId);
     const bootstrap = await this.getBootstrap(userId);
     return {
       exportedAt: new Date().toISOString(),

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { PartnerReportView, PartnerReportWeek } from "@/domain/partner-reports";
 import type {
   PartnerInvite,
   PartnerSummary,
@@ -18,6 +19,7 @@ import type {
 } from "@/domain/validation";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { workspaceKeys } from "@/lib/query/query-keys";
+import { scopedRequest } from "./use-workspace";
 
 interface InvitesResponse {
   sent: PartnerInvite[];
@@ -60,6 +62,8 @@ function keys(userId: string) {
     grants: [...workspaceKeys.userRoot(userId), "share-grants"] as const,
     controls: [...workspaceKeys.userRoot(userId), "safety-controls"] as const,
     reports: [...workspaceKeys.userRoot(userId), "safety-reports"] as const,
+    partnerReports: (partnerId: string, week?: string) =>
+      [...workspaceKeys.userRoot(userId), "partner-reports", partnerId, week ?? "current"] as const,
   };
 }
 
@@ -74,6 +78,33 @@ export function usePartners(userId: string) {
   return useQuery({
     queryKey: keys(userId).partners,
     queryFn: () => apiFetch<PartnersResponse>("/api/workspace/partner/partners"),
+  });
+}
+
+export function usePartnerReportWeek(userId: string, partnerId: string, week: string | undefined, online: boolean) {
+  return useQuery({
+    queryKey: keys(userId).partnerReports(partnerId, week),
+    queryFn: () => apiFetch<PartnerReportWeek>(
+      `/api/workspace/partner/reports?${new URLSearchParams({ partnerId, ...(week ? { week } : {}) })}`,
+      scopedRequest(userId)
+    ),
+    enabled: online && Boolean(partnerId),
+    staleTime: 0,
+  });
+}
+
+export function usePublishPartnerReport(userId: string) {
+  const invalidate = useInvalidateAccountability(userId);
+  return useMutation({
+    mutationFn: (input: { recipientId: string; weekStart: string }) =>
+      apiFetch<{ report: PartnerReportView }>("/api/workspace/partner/reports", {
+        ...scopedRequest(userId), method: "POST", body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Report published in Daymark", { description: "Only this partner can open it. No email was sent." });
+    },
+    onError: (error) => toast.error("Could not publish report", { description: errorMessage(error) }),
   });
 }
 
@@ -204,7 +235,7 @@ export function useRevokeShareGrant(userId: string) {
     onSuccess: () => {
       invalidate();
       toast.success("Sharing revoked", {
-        description: "Future updates stop. Already-seen content stays with the recipient.",
+        description: "These fields are hidden in Daymark. This cannot take back anything already seen or copied.",
       });
     },
     onError: (error) => toast.error("Could not revoke sharing", { description: errorMessage(error) }),

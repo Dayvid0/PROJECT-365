@@ -167,6 +167,31 @@
   color: var(--lime);
 }
 
+.navBadge,
+.mobileNavBadge {
+  display: grid;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  place-items: center;
+  padding-inline: 0.2rem;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 0.65rem;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.navBadge {
+  margin-inline-start: auto;
+}
+
+.mobileNavBadge {
+  position: absolute;
+  top: 0.15rem;
+  left: calc(50% + 0.45rem);
+}
+
 .sidebarBottom {
   display: grid;
   gap: 0.75rem;

@@ -388,6 +388,7 @@ export interface CircleChallenge {
   endsAt: string;
   participantCount: number;
   viewerJoined: boolean;
+  viewerDisplayAlias: string | null;
   canDelete: boolean;
   createdAt: string;
 }

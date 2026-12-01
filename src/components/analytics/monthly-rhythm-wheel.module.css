@@ -161,7 +161,7 @@
 .centerMonth,
 .centerCaption {
   fill: color-mix(in oklab, var(--chart-foreground) 68%, transparent);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
 }
@@ -169,7 +169,7 @@
 .centerScore {
   fill: var(--chart-foreground);
   font-family: var(--font-newsreader), Georgia, serif;
-  font-size: 1.6rem;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.04em;
 }

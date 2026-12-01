@@ -29,6 +29,7 @@ import {
   SHARE_FREQUENCIES,
   STREAK_POLICIES,
 } from "@/lib/constants";
+import type { PartnerReportPayload } from "@/domain/partner-reports";
 import type { ShareField } from "@/domain/types";
 import { users } from "./auth";
 
@@ -329,6 +330,36 @@ export const shareGrants = sqliteTable(
 );
 
 /**
+ * In-app partner reports. A payload is built only from grants the owner already
+ * previewed and confirmed; nothing is delivered by email or any other provider.
+ */
+export const partnerReports = sqliteTable(
+  "partner_reports",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    recipientUserId: text("recipient_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    weekStart: text("week_start").notNull(),
+    payload: text("payload", { mode: "json" }).$type<PartnerReportPayload>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("partner_reports_owner_recipient_week_uidx").on(
+      table.ownerUserId,
+      table.recipientUserId,
+      table.weekStart
+    ),
+    index("partner_reports_owner_idx").on(table.ownerUserId),
+    index("partner_reports_recipient_idx").on(table.recipientUserId),
+  ]
+);
+
+/**
  * Supportive interactions attach only to a still-active, circle-scoped grant.
  * Reactions are anonymous counts; comments are authored support, not habit data.
  */
@@ -420,6 +451,7 @@ export const circleChallengeParticipants = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    displayAlias: text("display_alias"),
     joinedAt: integer("joined_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   },
   (table) => [

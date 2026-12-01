@@ -35,6 +35,17 @@
   font-size: 0.875rem;
 }
 
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.openGrid {
+  font-weight: 600;
+}
+
 .dayNav {
   display: flex;
   align-items: center;

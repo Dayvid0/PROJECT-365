@@ -15,7 +15,8 @@ export function makeQueryClient(): QueryClient {
             typeof error === "object" && error !== null && "status" in error
               ? (error as { status?: number }).status
               : undefined;
-          if (status && [400, 401, 403, 404].includes(status)) return false;
+          if ((typeof navigator !== "undefined" && !navigator.onLine) ||
+              (status && [400, 401, 403, 404].includes(status))) return false;
           return failureCount < 2;
         },
       },

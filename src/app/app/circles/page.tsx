@@ -91,8 +91,7 @@ export default function CirclesPage() {
             they review what joining means before accepting, and every habit field still needs a
             separate preview and your explicit consent. Supportive reactions, replies, and private
             challenges stay inside the circle. Public challenge discovery is a separate,
-            moderation-gated area; circles never feed into it. There is no direct messaging or
-            leaderboard.
+             moderation-gated area; circles never feed into it. Participation standings are private and opt-in. There is no direct messaging.
           </p>
         </CardContent>
       </Card>

@@ -23,6 +23,7 @@ import type {
 } from "@/domain/types";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import { useLocalTimer } from "@/lib/hooks/use-local-timer";
+import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import styles from "./today-habit-card.module.css";
 
@@ -61,6 +62,7 @@ export function TodayHabitCard({
   const [countDraft, setCountDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
   const [timer, setTimer] = useLocalTimer(habit.id, date);
+  const online = useOnlineStatus();
   const now = useExternalClock(1000) ?? 0;
 
   const primaryLog = useMemo(
@@ -76,12 +78,12 @@ export function TodayHabitCard({
     date,
     status: 1,
     occurrence: 1,
-    updatedAt: new Date().toISOString(),
     value: null,
     unit: null,
     note: null,
     source: "manual",
     ...primaryLog,
+    updatedAt: new Date().toISOString(),
     ...overrides,
   });
 
@@ -89,6 +91,10 @@ export function TodayHabitCard({
     setBusy(true);
     try {
       await action();
+      return true;
+    } catch {
+      // The mutation shows a specific error and keeps the previous state visible.
+      return false;
     } finally {
       setBusy(false);
     }
@@ -122,7 +128,7 @@ export function TodayHabitCard({
       ? "On a planned break"
       : "Skipped"
     : opportunities.length === 0
-      ? "Not scheduled"
+      ? schedule ? "Not due on this day" : "No schedule for this date"
       : completedOccurrences === opportunities.length
         ? "Complete"
         : completedOccurrences > 0
@@ -176,7 +182,7 @@ export function TodayHabitCard({
               onClick={() => {
                 const parsed = Number(countDraft);
                 if (!Number.isFinite(parsed) || parsed < 0) return;
-                void run(() => saveValue(parsed)).then(() => setCountDraft(""));
+                 void run(() => saveValue(parsed)).then((saved) => { if (saved) setCountDraft(""); });
               }}
             >
               Set
@@ -195,7 +201,7 @@ export function TodayHabitCard({
           </output>
           {timer.startedAt === null ? (
             <Button
-              disabled={busy}
+              disabled={busy || !online}
               aria-label={`${elapsedSeconds > 0 ? "Resume" : "Start"} timer for ${habit.name}`}
               onClick={() => setTimer({ accumulatedSeconds: elapsedSeconds, startedAt: Date.now() })}
             >
@@ -204,7 +210,7 @@ export function TodayHabitCard({
           ) : (
             <Button
               variant="secondary"
-              disabled={busy}
+              disabled={busy || !online}
               aria-label={`Pause timer for ${habit.name}`}
               onClick={() => setTimer({ accumulatedSeconds: elapsedSeconds, startedAt: null })}
             >
@@ -237,7 +243,7 @@ export function TodayHabitCard({
       <Button
         size="lg"
         className={styles.primaryAction}
-        disabled={busy || opportunities.length === 0}
+        disabled={busy || opportunities.length === 0 || (allDone && !online)}
         aria-label={`${allDone ? "Undo" : "Mark done"}: ${habit.name}`}
         onClick={() =>
           void run(async () => {
@@ -298,6 +304,7 @@ export function TodayHabitCard({
                 variant="outline"
                 size="sm"
                 aria-label={`Put ${habit.name} back on the schedule`}
+                disabled={!online}
                 onClick={() => void run(onUnskip)}
               >
                 <RotateCcw /> Put it back on the schedule
@@ -326,6 +333,7 @@ export function TodayHabitCard({
               variant="ghost"
               size="sm"
               aria-label={`Skip ${habit.name} today`}
+              disabled={!online}
               onClick={() => setConfirmSkip(true)}
             >
               Skip today
@@ -336,7 +344,7 @@ export function TodayHabitCard({
               variant="ghost"
               size="sm"
               aria-label={`Undo check-in for ${habit.name}`}
-              disabled={busy}
+              disabled={busy || !online}
               onClick={() => void run(onUndo)}
             >
               <RotateCcw /> Undo check-in
@@ -390,6 +398,7 @@ export function TodayHabitCard({
               Keep it scheduled
             </Button>
             <Button
+              disabled={!online}
               onClick={() =>
                 void run(async () => {
                   await onSkip();

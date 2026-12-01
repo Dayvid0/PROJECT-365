@@ -1,62 +1,251 @@
-/* Daymark Service Worker — public-only offline fallback.
- * No push handlers: web notifications are intentionally unavailable.
- * Private /api/* and /app/* responses are never cached.
+/* Daymark: public assets and a single, server-confirmed offline workspace.
+ * Keep the allowlists in sync with src/domain/offline.ts. Never cache auth,
+ * owner, social, export, or RSC responses; never replay writes here.
  */
+const VERSION = "v4";
+const STATIC = `daymark-static-${VERSION}`;
+const META = `daymark-meta-${VERSION}`;
+const PRIVATE_PREFIX = `daymark-private-${VERSION}-`;
+const LEASE_KEY = "/__daymark__/workspace-lease";
+const OFFLINE = "/offline";
+const SESSION = "/api/workspace/offline-session";
+const SCOPE = "X-Daymark-Workspace";
+const MAX_LEASE_MS = 24 * 60 * 60 * 1000;
+const PUBLIC = [OFFLINE, "/manifest.webmanifest", "/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+const PAGES = new Set([
+  "/app", "/app/today", "/app/grid", "/app/analytics", "/app/habits", "/app/finance",
+  "/app/finance/accounts", "/app/finance/budgets", "/app/finance/debts", "/app/finance/goals",
+  "/app/finance/reports", "/app/finance/transactions",
+]);
+const API_READS = new Set([
+  "/api/workspace/bootstrap", "/api/workspace/logs", "/api/workspace/analytics", "/api/workspace/finance/bootstrap",
+]);
+const USER_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const isPage = (path) => PAGES.has(path) || /^\/app\/habits\/[A-Za-z0-9_-]{1,128}$/.test(path);
+const isRead = (path) => API_READS.has(path) || /^\/api\/workspace\/snapshots\/\d{4}-(0[1-9]|1[0-2])$/.test(path);
+const isStatic = (path) => PUBLIC.includes(path) || /^\/icons\/[A-Za-z0-9._-]+\.(png|svg|ico|webp)$/.test(path) || path.startsWith("/_next/static/");
+const cacheName = (userId) => PRIVATE_PREFIX + encodeURIComponent(userId);
 
-const PUBLIC_CACHE_NAME = "project365-public-v1";
-const OFFLINE_URL = "/offline";
-const PUBLIC_PRECACHE_URLS = [
-  OFFLINE_URL,
-  "/manifest.webmanifest",
-  "/icon.svg",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-];
+let generation = 0;
+let workspaceChanges = Promise.resolve();
+const clientScopes = new Map();
+
+function withWorkspaceLock(task) {
+  const result = workspaceChanges.then(task);
+  workspaceChanges = result.catch(() => undefined);
+  return result;
+}
+
+async function lease() {
+  const cache = await caches.open(META);
+  const response = await cache.match(LEASE_KEY);
+  const saved = response ? await response.json() : null;
+  return saved && USER_ID.test(saved.userId) && saved.expiresAt > Date.now() ? saved : null;
+}
+
+async function clearWorkspace() {
+  generation += 1;
+  await caches.delete(META);
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((key) => key.startsWith(PRIVATE_PREFIX)).map((key) => caches.delete(key)));
+}
+
+function jsonOffline() {
+  return Response.json({ error: { code: "OFFLINE", message: "Reconnect to load data not saved on this device." } }, {
+    status: 503,
+    headers: { "Cache-Control": "no-store", "X-Daymark-Offline": "1" },
+  });
+}
+
+function canStore(response, type) {
+  return response.type === "basic" && response.status === 200 && !response.redirected &&
+    (!type || (response.headers.get("Content-Type") || "").includes(type));
+}
+
+function cacheCopy(response, offline = false) {
+  const headers = new Headers(response.headers);
+  headers.delete("Set-Cookie");
+  headers.delete("Set-Cookie2");
+  if (offline) headers.set("X-Daymark-Offline", "1");
+  // The stream was already decoded by fetch. Vary is handled by explicit
+  // document/API keys and the server-verified workspace scope.
+  headers.delete("Content-Encoding");
+  headers.delete("Content-Length");
+  headers.delete("Vary");
+  return new Response(response.body, { status: response.status, headers });
+}
+
+async function savePrivate(userId, observedGeneration, key, response) {
+  await withWorkspaceLock(async () => {
+    if (observedGeneration !== generation || (await lease())?.userId !== userId) return;
+    const cache = await caches.open(cacheName(userId));
+    await cache.put(key, cacheCopy(response));
+  });
+}
+
+async function readPrivate(userId, key) {
+  return withWorkspaceLock(async () => {
+    if (!userId || (await lease())?.userId !== userId) return undefined;
+    return (await caches.open(cacheName(userId))).match(key);
+  });
+}
+
+async function warmAsset(path) {
+  const cache = await caches.open(STATIC);
+  if (await cache.match(path)) return;
+  const response = await fetch(path);
+  if (canStore(response)) await cache.put(path, response);
+}
+
+async function warmDocument(path, userId, observedGeneration) {
+  const response = await fetch(path, {
+    cache: "no-store", credentials: "same-origin", redirect: "error",
+    headers: { "X-Daymark-Offline-Prepare": "1" },
+  });
+  if (!canStore(response, "text/html") || response.headers.get(SCOPE) !== userId) return;
+
+  // The first document (or a route visited via Next Link) may have loaded its
+  // assets before this worker controlled the page. Save the document and the
+  // same-origin Next assets it declares, never arbitrary URLs from its body.
+  const html = await response.clone().text();
+  const assets = new Set([...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"<>]+)"/g)]
+    .map((match) => match[1].replaceAll("&amp;", "&")));
+  await Promise.allSettled([...assets].map(warmAsset));
+  await savePrivate(userId, observedGeneration, path, response);
+}
+
+async function prepareWorkspace(source, { userId, pathname, reads }) {
+  if (!USER_ID.test(userId) || typeof pathname !== "string") return;
+  const started = generation;
+  let response;
+  try {
+    response = await fetch(SESSION, { cache: "no-store", credentials: "same-origin", redirect: "error" });
+  } catch {
+    // A cached document can hydrate while offline, but it cannot extend the lease.
+    if (started === generation && (await lease())?.userId === userId) clientScopes.set(source.id, userId);
+    return;
+  }
+  if (response.status >= 500) return;
+  const authenticated = response.ok ? response.headers.get(SCOPE) : null;
+  const expiry = authenticated ? (await response.json()).expiresAt : 0;
+  const observedGeneration = await withWorkspaceLock(async () => {
+    if (started !== generation) return null; // sign-out or account change won the race
+    const previous = await lease();
+    if (!authenticated || authenticated !== userId || !Number.isFinite(expiry) || expiry <= Date.now()) {
+      // A stale tab can't clear the other account's freshly authorised cache.
+      if (!authenticated || previous?.userId === userId) await clearWorkspace();
+      return null;
+    }
+    if (previous?.userId !== userId) await clearWorkspace();
+    const meta = await caches.open(META);
+    await meta.put(LEASE_KEY, Response.json({ userId, expiresAt: Math.min(expiry, Date.now() + MAX_LEASE_MS) }));
+    clientScopes.set(source.id, userId);
+    return generation;
+  });
+  if (observedGeneration === null) return;
+
+  const tasks = [];
+  if (isPage(pathname)) tasks.push(warmDocument(pathname, userId, observedGeneration));
+  // Refill already-mounted data if it was requested before the worker gained
+  // control. Only this fixed list of GET endpoints is eligible.
+  for (const read of Array.isArray(reads) ? reads.slice(0, 6) : []) {
+    if (typeof read !== "string" || !read.startsWith("/api/workspace/")) continue;
+    const url = new URL(read, self.location.origin);
+    if (url.origin !== self.location.origin || !isRead(url.pathname)) continue;
+    tasks.push((async () => {
+      const data = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { [SCOPE]: userId } });
+      if (canStore(data, "application/json") && data.headers.get(SCOPE) === userId) {
+        await savePrivate(userId, observedGeneration, url.pathname + url.search, data);
+      }
+    })());
+  }
+  await Promise.allSettled(tasks);
+}
+
+async function handleNavigation(event, url) {
+  try {
+    return await fetch(event.request);
+  } catch {
+    const current = await lease();
+    const initiator = clientScopes.get(event.clientId);
+    if (current && (!initiator || initiator === current.userId) && isPage(url.pathname) && !url.search) {
+      const cached = await readPrivate(current.userId, url.pathname);
+      if (cached) {
+        if (event.resultingClientId) clientScopes.set(event.resultingClientId, current.userId);
+        return cacheCopy(cached, true);
+      }
+    }
+    return (await caches.open(STATIC)).match(OFFLINE)
+      .then((response) => response || new Response("Daymark is offline. Reconnect to open this page.", { status: 503 }));
+  }
+}
+
+async function handleRead(request, url) {
+  const expected = request.headers.get(SCOPE);
+  const key = url.pathname + url.search;
+  const started = generation;
+  let response;
+  try {
+    response = await fetch(request);
+  } catch {
+    const cached = await readPrivate(expected, key);
+    return cached ? cacheCopy(cached, true) : jsonOffline();
+  }
+  if (expected && response.headers.get(SCOPE) === expected && canStore(response, "application/json")) {
+    // A storage failure must not turn a successful online read into an error.
+    await savePrivate(expected, started, key, response.clone()).catch(() => undefined);
+  }
+  return response;
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(PUBLIC_CACHE_NAME)
-      .then((cache) => cache.addAll(PUBLIC_PRECACHE_URLS))
-      .catch(() => undefined)
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    await Promise.allSettled(PUBLIC.map(warmAsset));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key !== PUBLIC_CACHE_NAME)
-            .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key === "project365-public-v1" || (
+      /^daymark-(?:static|public|meta|private)-v\d+(?:$|-)/.test(key) &&
+      key !== STATIC && key !== META && !key.startsWith(PRIVATE_PREFIX)
+    )).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("message", (event) => {
+  const source = event.source;
+  if (source?.type !== "window" || new URL(source.url).origin !== self.location.origin) return;
+  if (event.data?.type === "DAYMARK_CLEAR_WORKSPACE") {
+    event.waitUntil(withWorkspaceLock(clearWorkspace).then(() => event.ports[0]?.postMessage(true)));
+  } else if (event.data?.type === "DAYMARK_PREPARE_WORKSPACE" && /^\/app(?:\/|$)/.test(new URL(source.url).pathname)) {
+    event.waitUntil(prepareWorkspace(source, event.data).catch(() => undefined));
+  }
 });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
-
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.origin !== self.location.origin || /%2f|%5c/i.test(url.pathname)) return;
+  const path = url.pathname;
 
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(async () => {
-        const cache = await caches.open(PUBLIC_CACHE_NAME);
-        const cachedOffline = await cache.match(OFFLINE_URL);
-        if (cachedOffline) return cachedOffline;
-        return new Response("You are offline. Reconnect to use Daymark.", {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
-        });
-      })
-    );
+  if (isStatic(path)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC);
+      // Next chunks are immutable; the public offline page is replaced on worker updates.
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (canStore(response)) await cache.put(request, response.clone()).catch(() => undefined);
+      return response;
+    })());
+  } else if (isRead(path)) {
+    event.respondWith(handleRead(request, url));
+  } else if (request.mode === "navigate" && /^\/app(?:\/|$)/.test(path)) {
+    event.respondWith(handleNavigation(event, url));
   }
 });

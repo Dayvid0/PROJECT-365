@@ -11,6 +11,7 @@ import { useFinancePeriod } from "@/components/finance/finance-period-context";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { financeProgress, formatFinanceDate, formatFinanceMoney } from "@/domain/finance/format";
 import { useFinance, useFinanceDelete } from "@/lib/hooks/use-finance";
+import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 import styles from "@/components/finance/finance.module.css";
 
 export default function FinanceGoalsPage() {
@@ -18,6 +19,7 @@ export default function FinanceGoalsPage() {
   const { period, month } = useFinancePeriod();
   const { data, isLoading, isError } = useFinance(userId, period, month);
   const remove = useFinanceDelete();
+  const online = useOnlineStatus();
   const currency = data?.accounts[0]?.currency ?? "UGX";
 
   const fields = [
@@ -62,6 +64,7 @@ export default function FinanceGoalsPage() {
                             <button
                               type="button"
                               className={`${styles.button} ${styles.ghostButton}`}
+                              disabled={!online || remove.isPending}
                               onClick={() => remove.mutateAsync({ userId, resource: "goals", id: goal.id }).then(() => toast.success("Goal removed.")).catch(() => undefined)}
                             >
                               Delete

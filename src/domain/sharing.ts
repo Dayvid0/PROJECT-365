@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 export const REVOCATION_NOTICE =
-  "Revoking stops future sharing. Anything already seen may remain in the recipient’s history or notes; ask them to delete it if needed.";
+  "Revoking stops future sharing and hides these fields in Daymark. It cannot take back anything the recipient already saw or copied.";
 
 const FIELD_LABELS: Record<ShareField, string> = {
   name: "Habit name",
@@ -85,10 +85,14 @@ export function buildSharePreview({
   grant,
   habit,
   latestLog,
+  now,
+  history,
 }: {
   grant: ShareGrant;
   habit: Habit;
   latestLog?: HabitLog;
+  now?: Date;
+  history?: string;
 }): SharePreview {
   const status =
     latestLog === undefined
@@ -100,14 +104,14 @@ export function buildSharePreview({
       : `${latestLog.value}${latestLog.unit ? ` ${latestLog.unit}` : ""}`;
   const values: Record<ShareField, string> = {
     name: habit.name,
-    alias: grant.alias ?? habit.name,
+    alias: grant.alias ?? "Shared habit",
     status,
     quantity,
     note: latestLog?.note || "No note shared",
-    history: "Calendar and trend for this habit only, without private notes",
+    history: history ?? "Calendar and trend for this habit only, without private notes",
   };
 
-  const fields: SharePreviewField[] = shareableFields(grant).map((field) => ({
+  const fields: SharePreviewField[] = shareableFields(grant, now).map((field) => ({
     field,
     label: FIELD_LABELS[field],
     value: values[field],

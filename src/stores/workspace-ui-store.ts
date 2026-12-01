@@ -1,53 +1,96 @@
 "use client";
 
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-import type { HabitLog } from "@/domain/types";
 import { logKey } from "@/domain/calculations";
+import type { HabitLog } from "@/domain/types";
+
+export const WORKSPACE_QUEUE_KEY = "daymark-offline-check-ins-v2";
+
+interface QueuedCheckIn {
+  revision: string;
+  log: HabitLog;
+}
+
+interface SavedQueue {
+  userId: string;
+  entries: QueuedCheckIn[];
+}
 
 interface WorkspaceUIState {
   isOnline: boolean;
-  pendingLogs: HabitLog[];
-  /** Held during full restore so stale habit ids cannot flush into a replaced workspace. */
+  userId: string | null;
+  pendingLogs: QueuedCheckIn[];
   flushPaused: boolean;
   setIsOnline: (isOnline: boolean) => void;
-  setFlushPaused: (flushPaused: boolean) => void;
-  enqueueLogs: (logs: HabitLog[]) => void;
-  removeLogs: (logs: HabitLog[]) => void;
-  clearPending: () => void;
+  setWorkspace: (userId: string) => void;
+  setFlushPaused: (userId: string, paused: boolean) => void;
+  enqueueLogs: (userId: string, logs: HabitLog[]) => boolean;
+  removeLogs: (userId: string, saved: QueuedCheckIn[]) => void;
+  clearPending: (userId: string, deactivate?: boolean) => void;
 }
 
-/**
- * The only state that survives a reload: failed log writes waiting to be
- * flushed. It is explicitly cleared on sign-out and never contains credentials.
- */
-export const useWorkspaceUIStore = create<WorkspaceUIState>()(
-  persist(
-    (set) => ({
-      isOnline: true,
-      pendingLogs: [],
-      flushPaused: false,
-      setIsOnline: (isOnline) => set({ isOnline }),
-      setFlushPaused: (flushPaused) => set({ flushPaused }),
-      enqueueLogs: (logs) =>
-        set((state) => {
-          const byKey = new Map(state.pendingLogs.map((log) => [logKey(log), log]));
-          for (const log of logs) byKey.set(logKey(log), log);
-          return { pendingLogs: [...byKey.values()] };
-        }),
-      removeLogs: (logs) =>
-        set((state) => {
-          const removed = new Set(logs.map(logKey));
-          return {
-            pendingLogs: state.pendingLogs.filter((log) => !removed.has(logKey(log))),
-          };
-        }),
-      clearPending: () => set({ pendingLogs: [] }),
-    }),
-    {
-      name: "project365-offline-v1",
-      storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ pendingLogs: state.pendingLogs } as WorkspaceUIState),
-    }
-  )
-);
+function storedQueue(): SavedQueue | null {
+  try {
+    const queue = JSON.parse(localStorage.getItem(WORKSPACE_QUEUE_KEY) ?? "null") as SavedQueue | null;
+    return queue && typeof queue.userId === "string" && Array.isArray(queue.entries) ? queue : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveQueue(userId: string, entries: QueuedCheckIn[]): boolean {
+  try {
+    if (entries.length) localStorage.setItem(WORKSPACE_QUEUE_KEY, JSON.stringify({ userId, entries }));
+    else localStorage.removeItem(WORKSPACE_QUEUE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The device's pending queue belongs to just one explicitly identified workspace. */
+export const useWorkspaceUIStore = create<WorkspaceUIState>()((set, get) => ({
+  isOnline: true,
+  userId: null,
+  pendingLogs: [],
+  flushPaused: false,
+  setIsOnline: (isOnline) => set({ isOnline }),
+  setWorkspace: (userId) => {
+    const queue = storedQueue();
+    try { localStorage.removeItem("project365-offline-v1"); } catch { /* No storage access. */ }
+    if (queue && queue.userId !== userId) saveQueue(userId, []);
+    set({ userId, pendingLogs: queue?.userId === userId ? queue.entries : [], flushPaused: false });
+  },
+  setFlushPaused: (userId, flushPaused) => {
+    if (get().userId === userId) set({ flushPaused });
+  },
+  enqueueLogs: (userId, logs) => {
+    if (get().userId !== userId || get().flushPaused) return false;
+    const queue = storedQueue();
+    if (queue && queue.userId !== userId) return false;
+    const latest = new Map((queue?.entries ?? []).map((entry) => [logKey(entry.log), entry]));
+    for (const log of logs) latest.set(logKey(log), { revision: crypto.randomUUID(), log });
+    const pendingLogs = [...latest.values()];
+    if (!saveQueue(userId, pendingLogs)) return false;
+    set({ pendingLogs });
+    return true;
+  },
+  removeLogs: (userId, saved) => {
+    if (get().userId !== userId) return;
+    const queue = storedQueue();
+    if (queue?.userId !== userId) return;
+    const revisions = new Set(saved.map(({ revision }) => revision));
+    const pendingLogs = queue.entries.filter(({ revision }) => !revisions.has(revision));
+    if (saveQueue(userId, pendingLogs)) set({ pendingLogs });
+  },
+  clearPending: (userId, deactivate = false) => {
+    if (storedQueue()?.userId === userId) saveQueue(userId, []);
+    if (get().userId === userId) set({ pendingLogs: [], ...(deactivate ? { userId: null } : {}) });
+  },
+}));
+
+export function usePendingCheckIns(userId: string) {
+  return useWorkspaceUIStore((state) => state.userId === userId ? state.pendingLogs : EMPTY);
+}
+
+const EMPTY: QueuedCheckIn[] = [];

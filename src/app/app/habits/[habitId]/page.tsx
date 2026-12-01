@@ -33,6 +33,7 @@ import {
 } from "@/domain/schedule";
 import type { HabitSchedule, HabitStatus } from "@/domain/types";
 import type { HabitReminderInput } from "@/domain/validation";
+import { reminderTimeIn, minuteOfDay, withinQuietHours } from "@/domain/reminders";
 import { WEEKDAY_LABELS } from "@/lib/constants";
 import {
   useAnalytics,
@@ -340,18 +341,20 @@ export default function HabitDetailPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-border bg-card">
+      <Card id="reminder" className="scroll-mt-24 border-border bg-card">
         <CardHeader>
           <CardTitle className={cn("flex items-center gap-2", styles.panelTitle)}>
             <Bell className="size-4 text-muted-foreground" /> Reminder
           </CardTitle>
           <CardDescription className={styles.panelDescription}>
-            Preferences are saved here. The web app does not send push notifications; nudges appear
-            on Today while a tab is open. Snooze and dismiss are available there for this visit only.
+            Set the time in {user?.timezone ?? "UTC"}. Nudges show in <Link className="underline" href="/app/notifications">Notifications</Link> while Daymark is open. No push notifications are sent.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={saveReminder} className="space-y-4">
+            {user && !user.remindersEnabled ? (
+              <p className="text-sm text-muted-foreground">Account reminders are off. <Link className="underline" href="/app/settings#reminders">Enable and save them in Settings</Link> to receive nudges.</p>
+            ) : null}
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="reminder-enabled"><span className="text-sm">Reminder for this habit</span></Label>
               <Switch
@@ -360,6 +363,16 @@ export default function HabitDetailPage() {
                 onCheckedChange={(enabled) => setReminderDraft({ ...reminder, enabled })}
               />
             </div>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Set a reminder time relative to now">
+              {[2, 10, 30].map((minutes) => (
+                <Button key={minutes} type="button" variant="outline" size="sm" onClick={() =>
+                  setReminderDraft({ ...reminder, time: reminderTimeIn(new Date(), user?.timezone ?? "UTC", minutes) })
+                }>In {minutes} minutes</Button>
+              ))}
+            </div>
+            {user && reminder.time && withinQuietHours(minuteOfDay(reminder.time), user.quietHoursStart, user.quietHoursEnd) ? (
+              <p className="text-sm text-muted-foreground">This time is inside your quiet hours and may not show a nudge.</p>
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="reminder-time">Time</Label>
@@ -421,6 +434,7 @@ export default function HabitDetailPage() {
               Stop nudging after this habit is complete
             </label>
             <Button type="submit" disabled={upsertReminder.isPending}>Save reminder</Button>
+            {reminderDraft ? <p className="text-xs text-muted-foreground">Unsaved reminder changes.</p> : null}
           </form>
         </CardContent>
       </Card>

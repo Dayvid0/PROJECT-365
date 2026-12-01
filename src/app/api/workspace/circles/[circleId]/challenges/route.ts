@@ -1,7 +1,8 @@
 import { circleChallengeSchema } from "@/domain/validation";
-import { requireSession } from "@/server/dal/auth-guard";
+import { requireLiveSession } from "@/server/dal/auth-guard";
 import { circleRepository } from "@/server/dal/circle-repository";
 import { readJson, routeErrorResponse } from "@/server/http/responses";
+import { assertExpectedWorkspace, workspaceJson } from "@/server/http/workspace-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -9,14 +10,13 @@ interface Context {
   params: Promise<{ circleId: string }>;
 }
 
-/** Circle-local intentions only: no public discovery, progress feed, or ranking. */
-export async function GET(_request: Request, context: Context) {
+/** Private challenge participation and alias-only standings for current members. */
+export async function GET(request: Request, context: Context) {
   try {
-    const { user } = await requireSession();
+    const { user } = await requireLiveSession();
+    assertExpectedWorkspace(request, user.id);
     const { circleId } = await context.params;
-    return Response.json({
-      challenges: await circleRepository.listCircleChallenges(user.id, circleId),
-    });
+    return workspaceJson(user.id, await circleRepository.listCircleChallenges(user.id, circleId));
   } catch (error) {
     return routeErrorResponse(error);
   }
@@ -24,7 +24,8 @@ export async function GET(_request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   try {
-    const { user } = await requireSession();
+    const { user } = await requireLiveSession();
+    assertExpectedWorkspace(request, user.id);
     const { circleId } = await context.params;
     const input = await readJson(request, circleChallengeSchema);
     return Response.json(
@@ -40,7 +41,8 @@ export async function POST(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   try {
-    const { user } = await requireSession();
+    const { user } = await requireLiveSession();
+    assertExpectedWorkspace(request, user.id);
     const { circleId } = await context.params;
     const id = new URL(request.url).searchParams.get("id");
     if (!id) {

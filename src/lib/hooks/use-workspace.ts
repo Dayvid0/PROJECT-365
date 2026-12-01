@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { dedupeLogs } from "@/domain/calculations";
+import { WORKSPACE_SCOPE_HEADER } from "@/domain/offline";
 import type {
   AnalyticsRangeData,
   BootstrapData,
@@ -22,9 +23,9 @@ import type {
   ScheduleExceptionInput,
   UpdateHabitInput,
 } from "@/domain/validation";
-import { apiFetch, errorMessage } from "@/lib/api";
+import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
 import { workspaceKeys } from "@/lib/query/query-keys";
-import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
+import { usePendingCheckIns, useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 
 interface LogsResponse {
   logs: HabitLog[];
@@ -42,7 +43,8 @@ export interface UpsertVariables {
 export function useBootstrap(userId: string) {
   return useQuery({
     queryKey: workspaceKeys.bootstrap(userId),
-    queryFn: () => apiFetch<BootstrapData>("/api/workspace/bootstrap"),
+    queryFn: () => apiFetch<BootstrapData>("/api/workspace/bootstrap", scopedRequest(userId)),
+    networkMode: "always",
   });
 }
 
@@ -55,22 +57,27 @@ export function useHabits(userId: string) {
     exceptions: query.data?.exceptions ?? [],
     reminders: query.data?.reminders ?? [],
     isLoading: query.isLoading,
-    isError: query.isError,
+    isError: query.isError && !query.data,
     error: query.error,
     refetch: query.refetch,
   };
 }
 
-export function useLogs(userId: string, month: string) {
+export function useLogs(userId: string, month: string, enabled = true) {
+  const pending = usePendingCheckIns(userId);
   const query = useQuery({
     queryKey: workspaceKeys.logs(userId, month),
     queryFn: () =>
-      apiFetch<LogsResponse>(`/api/workspace/logs?month=${encodeURIComponent(month)}`),
+      apiFetch<LogsResponse>(`/api/workspace/logs?month=${encodeURIComponent(month)}`, scopedRequest(userId)),
+    networkMode: "always",
+    // Callers with a not-yet-resolved local date must not fetch an empty month.
+    enabled,
   });
   return {
-    logs: query.data?.logs ?? [],
+    logs: dedupeLogs([...(query.data?.logs ?? []), ...pending
+      .map(({ log }) => log).filter(({ date }) => date.startsWith(month))]),
     isLoading: query.isLoading,
-    isError: query.isError,
+    isError: query.isError && !query.data,
     error: query.error,
     refetch: query.refetch,
   };
@@ -81,8 +88,9 @@ export function useSnapshot(userId: string, month: string) {
     queryKey: workspaceKeys.snapshot(userId, month),
     queryFn: () =>
       apiFetch<SnapshotResponse>(
-        `/api/workspace/snapshots/${encodeURIComponent(month)}`
+        `/api/workspace/snapshots/${encodeURIComponent(month)}`, scopedRequest(userId)
       ),
+    networkMode: "always",
     select: (data) => data.snapshot,
   });
 }
@@ -91,12 +99,23 @@ export function useAnalytics(userId: string, months = 12) {
   return useQuery({
     queryKey: workspaceKeys.analytics(userId, months),
     queryFn: () =>
-      apiFetch<AnalyticsRangeData>(`/api/workspace/analytics?months=${months}`),
+      apiFetch<AnalyticsRangeData>(`/api/workspace/analytics?months=${months}`, scopedRequest(userId)),
+    networkMode: "always",
   });
 }
 
 export function useOnlineStatus() {
   return useWorkspaceUIStore((state) => state.isOnline);
+}
+
+export function scopedRequest(userId: string): RequestInit {
+  return { cache: "no-store", headers: { [WORKSPACE_SCOPE_HEADER]: userId } };
+}
+
+export function writeCheckIns(userId: string, logs: HabitLog[]) {
+  return apiFetch<{ saved: number }>("/api/workspace/logs", {
+    ...scopedRequest(userId), method: "PUT", body: JSON.stringify(logs),
+  });
 }
 
 export function useCreateHabit(userId: string) {
@@ -154,18 +173,26 @@ export function useUpdateHabit(userId: string) {
 }
 
 /**
- * Optimistic log writes. A failed write is rolled back in the cache, queued in
- * localStorage, and surfaced with a toast; a successful queue flush is handled
- * by the provider's online bridge.
+ * Optimistic check-ins. Only transport failures are queued; server rejections
+ * are rolled back and never retried under a different account.
  */
 export function useUpsertLogs(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ logs }: UpsertVariables) =>
-      apiFetch<{ saved: number }>("/api/workspace/logs", {
-        method: "PUT",
-        body: JSON.stringify(logs),
-      }),
+    mutationFn: async ({ logs }: UpsertVariables) => {
+      const state = useWorkspaceUIStore.getState();
+      if (state.userId !== userId || state.flushPaused) throw new Error("Reload Daymark to save to this workspace.");
+      if (!state.pendingLogs.length) {
+        try {
+          await writeCheckIns(userId, logs);
+          return { queued: false };
+        } catch (error) {
+          if (!(error instanceof TypeError || (error instanceof WorkspaceHttpError && error.code === "OFFLINE"))) throw error;
+        }
+      }
+      if (!state.enqueueLogs(userId, logs)) throw new Error("This device could not store the check-in. Reconnect and try again.");
+      return { queued: true };
+    },
     onMutate: async ({ month, logs }) => {
       const key = workspaceKeys.logs(userId, month);
       await queryClient.cancelQueries({ queryKey: key });
@@ -175,18 +202,20 @@ export function useUpsertLogs(userId: string) {
       });
       return { previous, month };
     },
-    onError: (error, variables, context) => {
-      // Offline changes stay visible as pending; a real server rejection is
-      // rolled back because it will never be accepted by a later flush.
-      if (context?.previous && navigator.onLine) {
-        queryClient.setQueryData(workspaceKeys.logs(userId, context.month), context.previous);
-      }
-      useWorkspaceUIStore.getState().enqueueLogs(variables.logs);
-      toast.error("Saved offline", {
-        description: `${errorMessage(error)} We'll sync it when you're back online.`,
+    onError: (error, { month, logs }, context) => {
+      const previous = context?.previous?.logs ?? [];
+      queryClient.setQueryData<LogsResponse>(workspaceKeys.logs(userId, month), (current) => {
+        const rejected = new Set(logs.map((log) => `${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`));
+        return { logs: dedupeLogs([...previous, ...(current?.logs ?? []).filter((log) =>
+          !rejected.has(`${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`))]) };
       });
+      toast.error("Could not save check-in", { description: errorMessage(error) });
     },
-    onSuccess: (_result, variables) => {
+    onSuccess: async ({ queued }, variables) => {
+      if (queued) {
+        toast.success("Check-in saved on this device", { description: "It will sync when Daymark reconnects." });
+        return;
+      }
       void queryClient.invalidateQueries({
         queryKey: workspaceKeys.snapshot(userId, variables.month),
       });
@@ -196,6 +225,9 @@ export function useUpsertLogs(userId: string) {
       void queryClient.invalidateQueries({
         queryKey: workspaceKeys.bootstrap(userId),
       });
+      // Optimistic updates only live in memory. Refetch so the worker stores
+      // the server-confirmed check-ins for the next offline visit, too.
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.logs(userId, variables.month) });
     },
   });
 }
@@ -213,7 +245,7 @@ export function useDeleteLog(userId: string) {
     mutationFn: ({ habitId, date, occurrence }: DeleteLogVariables) =>
       apiFetch<{ deleted: boolean }>(
         `/api/workspace/logs?habitId=${encodeURIComponent(habitId)}&date=${encodeURIComponent(date)}&occurrence=${occurrence ?? 1}`,
-        { method: "DELETE" }
+        { ...scopedRequest(userId), method: "DELETE" }
       ),
     onSuccess: (_result, variables) => {
       void queryClient.invalidateQueries({
@@ -243,7 +275,10 @@ export function useUpsertReminder(userId: string) {
         body: JSON.stringify({ habitId, reminder }),
       });
     },
-    onSuccess: () => {
+    onSuccess: ({ reminder }) => {
+      queryClient.setQueryData<BootstrapData>(workspaceKeys.bootstrap(userId), (current) =>
+        current ? { ...current, reminders: [...current.reminders.filter((entry) => entry.habitId !== reminder.habitId), reminder] } : current
+      );
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(userId) });
       toast.success("Reminder saved");
     },
@@ -260,15 +295,15 @@ export function useRestoreBackup(userId: string) {
         body: JSON.stringify(backup),
       }),
     // Held until onSettled so a reconnect cannot flush stale habit ids mid-restore.
-    onMutate: () => useWorkspaceUIStore.getState().setFlushPaused(true),
+    onMutate: () => useWorkspaceUIStore.getState().setFlushPaused(userId, true),
     onSuccess: async () => {
       // Queued logs carry old habit ids; after a restore those ids no longer exist.
-      useWorkspaceUIStore.getState().clearPending();
+      useWorkspaceUIStore.getState().clearPending(userId);
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.userRoot(userId) });
       toast.success("Backup restored");
     },
     onError: (error) => toast.error("Could not restore backup", { description: errorMessage(error) }),
-    onSettled: () => useWorkspaceUIStore.getState().setFlushPaused(false),
+    onSettled: () => useWorkspaceUIStore.getState().setFlushPaused(userId, false),
   });
 }
 

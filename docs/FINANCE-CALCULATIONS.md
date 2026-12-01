@@ -29,8 +29,11 @@ Because the result is a running balance, a loan entered with a backdated day can
 - **Income** — only `income` transactions. Loans received are excluded.
 - **Spending** — `expense` plus `interest`. Principal repayment and transfers are excluded.
 - **Net cash flow** — income minus spending.
-- **Net worth** — assets minus liabilities as of the end of the replay.
-- **Saved** — `savings_allocation` total. Savings rate is `saved / income` and is `null` when no earned income exists in the period.
+- **Recorded cash** — balances of `cash` accounts through the selected period end, not a live wallet count.
+- **Bank & mobile money** — recorded balances of `bank` and `mobile_money` accounts through that same date; excludes cash and savings.
+- **Savings balance** — balances of `savings` accounts through that date, excluding goal earmarks.
+- **Net worth** — all account balances, including savings and other holdings, minus outstanding debt through that date. It is not money in pocket.
+- **Allocated to savings** — the period’s `savings_allocation` total, not an account balance. Savings rate is `allocated / income` and is `null` when no earned income exists in the period.
 - **Borrowed** — `loan_received` total, shown separately so borrowing cannot be mistaken for income.
 - **Principal paid** — `loan_repayment` total, shown separately so debt reduction cannot be mistaken for spending.
 
@@ -40,15 +43,21 @@ Changing the period selector recomputes all metrics and charts server-side; the 
 
 `buildFinanceMonthPage()` creates a fresh page for one `YYYY-MM` month without writing to the database:
 
-- **Opening cash** = sum of account balances after replaying every dated record with `occurredOn` before the first of the month.
-- **Loans still unpaid** = sum of debt outstanding balances after that same replay. Principal already repaid before the month is not carried forward.
-- **Month-end cash / loans** = the same replay with the selected month's dated records added.
+- **Carried-forward cash** (`openingLiquidCash`) = balances of `cash`, `bank`, and `mobile_money` accounts after replaying every dated record with `occurredOn` before the first of the month. `openingCash` is kept as a compatibility alias and now carries this liquid value instead of every account's balance.
+- **Recorded cash vs. bank and mobile money** — `openingCashOnHand` and `closingCashOnHand` count only `cash` accounts. Subtract these from the corresponding liquid balances to get the bank and mobile money subtotal.
+- **Carried-forward savings** (`openingSavings`) = balances of `savings` accounts after that same replay. `other` accounts are in neither bucket.
+- **Declared starting balances** (`declaredOpeningLiquidCash` and `declaredOpeningSavings`) = the sum of the user-entered `account.openingBalance` values, split by account type. These are read from the account records, never derived from transactions, and can differ from carried-forward values.
+- **Assets** (`openingAssets`) = every account after the replay, including savings and `other` holdings.
+- **Loans still unpaid** (`openingDebt`) = sum of debt outstanding balances after that replay. Principal already repaid before the month is not carried forward.
+- **Net worth** (`openingNetWorth`) = `openingAssets − openingDebt`. It includes savings and other holdings; it is not money in pocket.
+- **Month-end equivalents** (`closingLiquidCash`, `closingSavings`, `closingAssets`, `closingDebt`, `closingNetWorth`, and the `closingCash` alias) use the same replay with the selected month's dated records added.
 - **Records on the page** = dated records inside the month, newest first. Undated and later-dated records are excluded; the count of undated records is reported separately.
+- **Sample flag** (`hasSampleAccounts`) tells the UI to note that sample workbook records are included.
 - No balance is reset, archived, or invented. "Fresh page" means a clean view of one month, not a new ledger.
 
 The selected month also anchors `financeMonthNow()` (mid-month) for overview and report period ranges, so 1W/1M/3M/1Y follow the month being viewed. Query: `GET /api/workspace/finance/bootstrap?period=monthly&month=2026-12`.
 
-December 2026 QA example: opening cash 743,566 UGX (546,066 cash + 197,500 savings) and loans still unpaid 280,000 UGX, derived entirely from records dated before 1 December. With zero December records, closing values equal opening values. The 3,800 UGX undated workbook row appears in lifetime balances but not in this page.
+**December 2026 bundled workbook fixture** (not a reconciliation of a live workspace): there are no dated December rows, so opening and closing are the same. Both show 548,066 UGX liquid, 197,500 UGX in savings, 280,000 UGX in unpaid loans, and 465,566 UGX net worth. The overview and month-end report agree at 465,566 UGX. The entered opening balances in the fixture are zero; the carried-forward balances come from dated records. A separate lifetime replay includes the undated 3,800 UGX expense and yields 461,766 UGX net worth. No date or balancing transaction is inferred.
 
 ## Budgets
 

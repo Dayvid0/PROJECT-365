@@ -10,6 +10,7 @@ import {
   canSetCircleMemberRole,
   hasActiveSafetyBoundary,
 } from "@/domain/circles";
+import { buildParticipationLeaderboard, type CircleStanding } from "@/domain/circles-leaderboard";
 import { isGrantActive, isSafetyControlActive } from "@/domain/sharing";
 import type {
   Circle,
@@ -105,7 +106,8 @@ function toCircleChallenge(
   participantCount: number,
   viewerJoined: boolean,
   role: MembershipRow["role"] | null,
-  viewerId: string
+  viewerId: string,
+  viewerDisplayAlias: string | null = null
 ): CircleChallenge {
   return {
     id: row.id,
@@ -118,6 +120,7 @@ function toCircleChallenge(
     endsAt: row.endsAt.toISOString(),
     participantCount,
     viewerJoined,
+    viewerDisplayAlias,
     canDelete: canDeleteCircleContent(role, row.creatorUserId === viewerId),
     createdAt: row.createdAt.toISOString(),
   };
@@ -214,11 +217,14 @@ async function isActiveMembership(userId: string, circleId: string): Promise<boo
 }
 
 async function activeMemberIds(circleId: string): Promise<Set<string>> {
-  const rows = await db
-    .select({ userId: circleMemberships.userId })
-    .from(circleMemberships)
-    .where(eq(circleMemberships.circleId, circleId));
-  return new Set(rows.map((row) => row.userId));
+  const [rows, departures] = await Promise.all([
+    db.select({ userId: circleMemberships.userId }).from(circleMemberships)
+      .where(eq(circleMemberships.circleId, circleId)),
+    db.select({ userId: safetyControls.userId, expiresAt: safetyControls.expiresAt }).from(safetyControls)
+      .where(and(eq(safetyControls.circleId, circleId), eq(safetyControls.kind, "leave"))),
+  ]);
+  const left = new Set(departures.filter((row) => isSafetyControlActive(row)).map(({ userId }) => userId));
+  return new Set(rows.map(({ userId }) => userId).filter((userId) => !left.has(userId)));
 }
 
 async function boundaryControlsForViewer(viewerId: string): Promise<SafetyControl[]> {
@@ -1129,7 +1135,10 @@ export const circleRepository = {
     await db.delete(circleComments).where(eq(circleComments.id, row.id));
   },
 
-  async listCircleChallenges(userId: string, circleId: string): Promise<CircleChallenge[]> {
+  async listCircleChallenges(userId: string, circleId: string): Promise<{
+    challenges: CircleChallenge[];
+    standings: CircleStanding[];
+  }> {
     const membership = await requireMembership(userId, circleId);
     if (!(await isActiveMembership(userId, circleId))) {
       throw new NotFoundError("Circle not found.");
@@ -1140,46 +1149,52 @@ export const circleRepository = {
       .innerJoin(users, eq(circleChallenges.creatorUserId, users.id))
       .where(eq(circleChallenges.circleId, circleId))
       .orderBy(desc(circleChallenges.startsAt), desc(circleChallenges.createdAt));
-    if (!rows.length) return [];
+    if (!rows.length) return { challenges: [], standings: [] };
 
     const [members, controls, participants] = await Promise.all([
       activeMemberIds(circleId),
       boundaryControlsForViewer(userId),
       db
-        .select({ challengeId: circleChallengeParticipants.challengeId, userId: circleChallengeParticipants.userId })
+        .select({
+          challengeId: circleChallengeParticipants.challengeId,
+          userId: circleChallengeParticipants.userId,
+          alias: circleChallengeParticipants.displayAlias,
+        })
         .from(circleChallengeParticipants)
         .where(
           inArray(
             circleChallengeParticipants.challengeId,
             rows.map((row) => row.challenge.id)
           )
-        ),
+        ).orderBy(desc(circleChallengeParticipants.joinedAt), circleChallengeParticipants.challengeId),
     ]);
+    if (!members.has(userId)) throw new NotFoundError("Circle not found.");
+    const visible = rows.filter(({ challenge }) => members.has(challenge.creatorUserId) &&
+      !hasActiveSafetyBoundary(userId, challenge.creatorUserId, controls));
+    const visibleIds = new Set(visible.map(({ challenge }) => challenge.id));
+    const joins = participants.filter((participant) => visibleIds.has(participant.challengeId) &&
+      members.has(participant.userId) && !hasActiveSafetyBoundary(userId, participant.userId, controls));
     const counts = new Map<string, number>();
-    const joined = new Set<string>();
-    for (const participant of participants) {
-      if (!members.has(participant.userId)) continue;
-      if (hasActiveSafetyBoundary(userId, participant.userId, controls)) continue;
+    const joined = new Map<string, string | null>();
+    for (const participant of joins) {
       counts.set(participant.challengeId, (counts.get(participant.challengeId) ?? 0) + 1);
-      if (participant.userId === userId) joined.add(participant.challengeId);
+      if (participant.userId === userId) joined.set(participant.challengeId, participant.alias);
     }
 
-    return rows
-      .filter(
-        (row) =>
-          members.has(row.challenge.creatorUserId) &&
-          !hasActiveSafetyBoundary(userId, row.challenge.creatorUserId, controls)
-      )
-      .map((row) =>
+    return {
+      challenges: visible.map((row) =>
         toCircleChallenge(
           row.challenge,
           row.creatorName,
           counts.get(row.challenge.id) ?? 0,
           joined.has(row.challenge.id),
           membership.role,
-          userId
+          userId,
+          joined.get(row.challenge.id) ?? null
         )
-      );
+      ),
+      standings: buildParticipationLeaderboard(joins).map(({ alias, joinedChallenges }) => ({ alias, joinedChallenges })),
+    };
   },
 
   async createCircleChallenge(
@@ -1242,47 +1257,35 @@ export const circleRepository = {
       )
       .limit(1);
     if (!row) throw new NotFoundError("Challenge not found.");
-    if (!canJoinCircleChallenge(row.challenge)) {
-      throw new ValidationError("This challenge has already ended.");
-    }
-    const controls = await boundaryControlsForViewer(userId);
-    if (hasActiveSafetyBoundary(userId, row.challenge.creatorUserId, controls)) {
+    const [controls, members] = await Promise.all([boundaryControlsForViewer(userId), activeMemberIds(circleId)]);
+    if (!members.has(userId) || !members.has(row.challenge.creatorUserId) ||
+        hasActiveSafetyBoundary(userId, row.challenge.creatorUserId, controls)) {
       throw new NotFoundError("Challenge not found.");
     }
+    const viewerJoin = and(eq(circleChallengeParticipants.challengeId, challengeId), eq(circleChallengeParticipants.userId, userId));
 
-    if (input.joined) {
-      await db
-        .insert(circleChallengeParticipants)
-        .values({ challengeId, userId })
-        .onConflictDoNothing();
+    if (input.joined && !canJoinCircleChallenge(row.challenge)) {
+      // A past opt-in remains revocable; it is not possible to join or opt in after the fact.
+      if (input.displayAlias !== null) throw new ValidationError("This challenge has already ended.");
+      await db.update(circleChallengeParticipants).set({ displayAlias: null }).where(viewerJoin);
+    } else if (input.joined) {
+      const insert = db.insert(circleChallengeParticipants).values({ challengeId, userId, displayAlias: input.displayAlias });
+      if (input.displayAlias === undefined) await insert.onConflictDoNothing();
+      else await insert.onConflictDoUpdate({
+        target: [circleChallengeParticipants.challengeId, circleChallengeParticipants.userId],
+        set: { displayAlias: input.displayAlias },
+      });
     } else {
       await db
         .delete(circleChallengeParticipants)
-        .where(
-          and(
-            eq(circleChallengeParticipants.challengeId, challengeId),
-            eq(circleChallengeParticipants.userId, userId)
-          )
-        );
+        .where(viewerJoin);
     }
 
-    const [members, participants, joined] = await Promise.all([
-      activeMemberIds(circleId),
-      db
-        .select({ userId: circleChallengeParticipants.userId })
-        .from(circleChallengeParticipants)
-        .where(eq(circleChallengeParticipants.challengeId, challengeId)),
-      db
-        .select({ userId: circleChallengeParticipants.userId })
-        .from(circleChallengeParticipants)
-        .where(
-          and(
-            eq(circleChallengeParticipants.challengeId, challengeId),
-            eq(circleChallengeParticipants.userId, userId)
-          )
-        )
-        .limit(1),
-    ]);
+    const participants = await db
+      .select({ userId: circleChallengeParticipants.userId, alias: circleChallengeParticipants.displayAlias })
+      .from(circleChallengeParticipants)
+      .where(eq(circleChallengeParticipants.challengeId, challengeId));
+    const joined = participants.find((participant) => participant.userId === userId);
     return toCircleChallenge(
       row.challenge,
       row.creatorName,
@@ -1291,9 +1294,10 @@ export const circleRepository = {
           members.has(participant.userId) &&
           !hasActiveSafetyBoundary(userId, participant.userId, controls)
       ).length,
-      joined.length > 0,
+      Boolean(joined),
       membership.role,
-      userId
+      userId,
+      joined?.alias ?? null
     );
   },
 

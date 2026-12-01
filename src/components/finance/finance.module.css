@@ -183,6 +183,13 @@
   gap: 1rem;
 }
 
+.writeFields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .gridTwo {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr);
@@ -570,7 +577,8 @@
   background: color-mix(in oklab, var(--lime) 34%, var(--card));
 }
 
-.button:disabled { cursor: not-allowed; opacity: 0.55; }
+.button:disabled,
+.textLink:disabled { cursor: not-allowed; opacity: 0.55; }
 
 .ghostButton {
   border-color: var(--border);
@@ -654,8 +662,14 @@
 
 .openingGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: 0.75rem;
+}
+
+.openingGroupTitle {
+  margin: 0.9rem 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 
 .openingCard {

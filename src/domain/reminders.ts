@@ -1,7 +1,8 @@
 import { weekdayOf } from "./schedule";
 import type { HabitLog, HabitReminder } from "./types";
 
-export const REMINDER_WINDOW_MINUTES = 120;
+/** A short, honest window: after this, the nudge is no longer called "due". */
+export const REMINDER_WINDOW_MINUTES = 30;
 const MINUTES_PER_DAY = 24 * 60;
 
 export type ReminderState =
@@ -63,6 +64,11 @@ export function clockFor(date: Date, timezone: string): { minutes: number; label
     const minute = String(date.getUTCMinutes()).padStart(2, "0");
     return { minutes: date.getUTCHours() * 60 + date.getUTCMinutes(), label: `${hour}:${minute}` };
   }
+}
+
+/** Convert a near-future instant to the reminder's saved local clock time. */
+export function reminderTimeIn(now: Date, timezone: string, minutes: number): string {
+  return clockFor(new Date(now.getTime() + minutes * 60_000), timezone).label;
 }
 
 function minutesUntil(ms: number, now: Date): number {

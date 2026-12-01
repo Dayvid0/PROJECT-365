@@ -7,6 +7,7 @@ import type { FinanceBootstrap, FinanceImportPreview, FinancePeriod } from "@/do
 import type { FinanceImportCommitInput } from "@/domain/finance/validation";
 import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
 import { workspaceKeys } from "@/lib/query/query-keys";
+import { scopedRequest } from "@/lib/hooks/use-workspace";
 
 export function useFinance(
   userId: string,
@@ -17,8 +18,9 @@ export function useFinance(
     queryKey: workspaceKeys.finance(userId, period, month),
     queryFn: () =>
       apiFetch<FinanceBootstrap>(
-        `/api/workspace/finance/bootstrap?period=${period}&month=${encodeURIComponent(month)}`
+        `/api/workspace/finance/bootstrap?period=${period}&month=${encodeURIComponent(month)}`, scopedRequest(userId)
       ),
+    networkMode: "always",
     staleTime: 30_000,
   });
 }
@@ -65,6 +67,7 @@ export function useFinanceImport() {
   const queryClient = useQueryClient();
   const preview = useMutation({
     mutationFn: async (file: File) => {
+      if (!navigator.onLine) throw new Error("Reconnect to import a workbook.");
       const form = new FormData();
       form.append("file", file);
       const response = await fetch("/api/workspace/finance/import/preview", {

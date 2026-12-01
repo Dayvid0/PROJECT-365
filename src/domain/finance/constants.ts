@@ -1,4 +1,5 @@
 import type {
+  FinanceAccount,
   FinanceAccountType,
   FinancePeriod,
   FinanceTransactionType,
@@ -23,6 +24,11 @@ export const FINANCE_ACCOUNT_LABELS: Record<FinanceAccountType, string> = {
   savings: "Savings account",
   other: "Other account",
 };
+
+/** Liquid money is cash, bank, or mobile money; savings and other holdings are separate. */
+export function isLiquidFinanceAccount(account: Pick<FinanceAccount, "type">): boolean {
+  return account.type === "cash" || account.type === "bank" || account.type === "mobile_money";
+}
 
 export const FINANCE_PERIOD_LABELS: Record<FinancePeriod, string> = {
   weekly: "This week",

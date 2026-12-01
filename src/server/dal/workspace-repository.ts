@@ -1,11 +1,12 @@
 import { and, eq, gte, inArray, isNull, lte, max, or, sql } from "drizzle-orm";
 import { ulid } from "ulidx";
-import { resolveStatus, buildMonthlySnapshot, toMonthString } from "@/domain/calculations";
+import { resolveStatus, buildMonthlySnapshot, shiftMonth } from "@/domain/calculations";
 import {
   addDays,
   localDateForInstant,
   scheduledOpportunitiesForRange,
 } from "@/domain/schedule";
+import { planScheduleCarryover } from "@/domain/schedule-carryover";
 import { buildDefaultHabits } from "@/domain/defaults";
 import { buildWorkspaceBackup, validateBackupIntegrity } from "@/domain/backup";
 import type { WorkspaceBackupInput } from "@/domain/backup";
@@ -394,6 +395,68 @@ async function insertScheduleVersion(
   });
 }
 
+const pendingCarryovers = new Map<string, Promise<HabitSchedule[]>>();
+
+/** Used by every read that scores or displays schedules, even when opened directly. */
+async function schedulesWithCarryover(
+  userId: string,
+  today: string,
+  habitList: Habit[]
+): Promise<HabitSchedule[]> {
+  const current = await listSchedules(userId);
+  if (!planScheduleCarryover({ habits: habitList, schedules: current, today }).length) return current;
+
+  // Concurrent bootstrap, dashboard and analytics requests in one process can
+  // share a write. The database transaction still coordinates separate instances.
+  const key = `${userId}:${today}`;
+  let pending = pendingCarryovers.get(key);
+  if (!pending) {
+    pending = appendScheduleCarryovers(userId, today).finally(() => pendingCarryovers.delete(key));
+    pendingCarryovers.set(key, pending);
+  }
+  return pending;
+}
+
+async function appendScheduleCarryovers(userId: string, today: string): Promise<HabitSchedule[]> {
+  return db.transaction(async (tx) => {
+    // Re-read under the write transaction so an archive or manual schedule edit
+    // that won the race is respected, and snapshots cannot keep the old schedule.
+    const latestHabits = await listHabits(userId, tx);
+    const latestSchedules = await listSchedules(userId, tx);
+    const planned = planScheduleCarryover({
+      habits: latestHabits,
+      schedules: latestSchedules,
+      today,
+    });
+    if (!planned.length) return latestSchedules;
+
+    const versions = new Map<string, number>();
+    for (const schedule of latestSchedules) {
+      versions.set(schedule.habitId, Math.max(versions.get(schedule.habitId) ?? 0, schedule.version));
+    }
+    const values = planned.map((seed) =>
+      buildScheduleValues(userId, seed.habitId, (versions.get(seed.habitId) ?? 0) + 1, seed)
+    );
+    for (let index = 0; index < values.length; index += 30) {
+      await tx
+        .insert(habitScheduleVersions)
+        .values(values.slice(index, index + 30))
+        .onConflictDoNothing({
+          target: [
+            habitScheduleVersions.userId,
+            habitScheduleVersions.habitId,
+            habitScheduleVersions.version,
+          ],
+        });
+    }
+    await tx.delete(monthlySnapshots).where(and(
+      eq(monthlySnapshots.userId, userId),
+      gte(monthlySnapshots.month, today.slice(0, 7))
+    ));
+    return listSchedules(userId, tx);
+  });
+}
+
 export const workspaceRepository = {
   getProfile,
   listHabits,
@@ -402,13 +465,15 @@ export const workspaceRepository = {
   listReminders,
 
   async getBootstrap(userId: string): Promise<BootstrapData> {
-    const [user, habitList, scheduleList, exceptionList, reminderList] = await Promise.all([
+    const [user, habitList, exceptionList, reminderList] = await Promise.all([
       getProfile(userId),
       listHabits(userId),
-      listSchedules(userId),
       listExceptions(userId),
       listReminders(userId),
     ]);
+    const today = localDateForInstant(new Date(), user.timezone, 0);
+    const scheduleList = await schedulesWithCarryover(userId, today, habitList);
+
     return {
       user,
       habits: habitList,
@@ -683,6 +748,11 @@ export const workspaceRepository = {
   },
 
   async getSnapshot(userId: string, month: string): Promise<MonthlySnapshot> {
+    const [timezone, habitList] = await Promise.all([getUserTimezone(userId), listHabits(userId)]);
+    const today = localDateForInstant(new Date(), timezone, 0);
+    const scheduleList = month < today.slice(0, 7)
+      ? undefined
+      : await schedulesWithCarryover(userId, today, habitList);
     const [existing] = await db
       .select()
       .from(monthlySnapshots)
@@ -692,10 +762,9 @@ export const workspaceRepository = {
       .limit(1);
     if (existing) return JSON.parse(existing.payload) as MonthlySnapshot;
 
-    const [habitList, logs, scheduleList, exceptionList] = await Promise.all([
-      listHabits(userId),
+    const [logs, schedules, exceptionList] = await Promise.all([
       listLogsForMonth(userId, month),
-      listSchedules(userId),
+      scheduleList ?? listSchedules(userId),
       listExceptions(userId),
     ]);
     const snapshot = buildMonthlySnapshot(
@@ -703,7 +772,7 @@ export const workspaceRepository = {
       habitList,
       logs,
       new Date(),
-      { schedules: scheduleList, exceptions: exceptionList }
+      { schedules, exceptions: exceptionList }
     );
     await db.insert(monthlySnapshots).values({
       userId,
@@ -727,22 +796,29 @@ export const workspaceRepository = {
     start: string,
     end: string
   ): Promise<ScheduledOpportunity[]> {
+    const [timezone, habitList, exceptions] = await Promise.all([
+      getUserTimezone(userId), listHabits(userId), listExceptions(userId),
+    ]);
+    const today = localDateForInstant(new Date(), timezone, 0);
     return scheduledOpportunitiesForRange(
-      await listSchedules(userId),
-      await listExceptions(userId),
+      end >= today ? await schedulesWithCarryover(userId, today, habitList) : await listSchedules(userId),
+      exceptions,
       start,
       end
     );
   },
 
   async getAnalyticsRange(userId: string, months = 12): Promise<AnalyticsRangeData> {
-    const now = new Date();
+    const [timezone, habitList] = await Promise.all([getUserTimezone(userId), listHabits(userId)]);
+    const today = localDateForInstant(new Date(), timezone, 0);
+    const currentMonth = today.slice(0, 7);
     const monthList = Array.from({ length: months }, (_, index) =>
-      toMonthString(new Date(now.getFullYear(), now.getMonth() - index, 1))
+      shiftMonth(currentMonth, -index)
     ).reverse();
     const start = `${monthList[0]}-01`;
     const end = `${monthList[monthList.length - 1]}-31`;
-    const rows = await db
+    const [rows, scheduleList, exceptionList] = await Promise.all([
+      db
       .select()
       .from(habitLogs)
       .where(
@@ -751,10 +827,8 @@ export const workspaceRepository = {
           gte(habitLogs.date, start),
           lte(habitLogs.date, end)
         )
-      );
-    const [habitList, scheduleList, exceptionList] = await Promise.all([
-      listHabits(userId),
-      listSchedules(userId),
+      ),
+      schedulesWithCarryover(userId, today, habitList),
       listExceptions(userId),
     ]);
     return {

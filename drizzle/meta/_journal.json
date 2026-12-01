@@ -92,6 +92,13 @@
       "when": 1796058511917,
       "tag": "0012_completed_checkins",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796111688968,
+      "tag": "0013_partner_reports_circle_standings",
+      "breakpoints": true
     }
   ]
 }

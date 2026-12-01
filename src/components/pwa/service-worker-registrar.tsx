@@ -3,9 +3,8 @@
 import { useEffect } from "react";
 
 /**
- * Registers `/sw.js` globally once the page is idle so installed PWAs and
- * browsers receive a public-only offline navigation fallback. Private
- * workspace responses are never cached.
+ * Registers `/sw.js`; only an authenticated workspace can prepare private
+ * offline reads. The fallback is public and has no account data.
  */
 export function ServiceWorkerRegistrar() {
   useEffect(() => {

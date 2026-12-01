@@ -5,11 +5,13 @@ import { toast } from "sonner";
 import { FINANCE_TRANSACTION_LABELS } from "@/domain/finance/constants";
 import { formatFinanceMoney } from "@/domain/finance/format";
 import { FINANCE_TRANSACTION_TYPES, type FinanceImportPreview, type FinanceTransactionType } from "@/domain/finance/types";
+import { isFinanceImportRowReady } from "@/domain/finance/validation";
 import { FinanceCategoryManager, FinanceQuickEntry, TransactionForm } from "@/components/finance/finance-forms";
 import { FinanceMonthOpening, FinanceStatus, FinanceTransactionTable } from "@/components/finance/finance-panels";
 import { useFinancePeriod } from "@/components/finance/finance-period-context";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useFinance, useFinanceDelete, useFinanceImport } from "@/lib/hooks/use-finance";
+import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 import styles from "@/components/finance/finance.module.css";
 
 export default function FinanceTransactionsPage() {
@@ -18,11 +20,13 @@ export default function FinanceTransactionsPage() {
   const { data, isLoading, isError } = useFinance(userId, period, month);
   const remove = useFinanceDelete();
   const importer = useFinanceImport();
+  const online = useOnlineStatus();
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<FinanceImportPreview | null>(null);
   const [filter, setFilter] = useState<FinanceTransactionType | "all">("all");
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState<"month" | "all">("month");
+  const readyCount = preview?.rows.filter(isFinanceImportRowReady).length ?? 0;
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -111,6 +115,7 @@ export default function FinanceTransactionsPage() {
                   accounts={data.accounts}
                   currency={data.accounts[0]?.currency ?? "UGX"}
                   onDelete={removeTransaction}
+                  deleteDisabled={!online || remove.isPending}
                 />
               </div>
             </section>
@@ -142,7 +147,9 @@ export default function FinanceTransactionsPage() {
             <h2 className={styles.panelTitle}>Workbook import</h2>
             <p className={styles.panelDescription}>Preview first. Rows with errors are skipped; warnings stay visible and importable.</p>
           </div>
-          <a className={styles.button} href="/api/workspace/finance/export" download>Export finance JSON</a>
+          {online ? (
+            <a className={styles.button} href="/api/workspace/finance/export" download>Export finance JSON</a>
+          ) : <button type="button" className={styles.button} disabled>Export finance JSON</button>}
         </div>
         <div className={styles.panelBody}>
           <div className={styles.actions}>
@@ -152,8 +159,9 @@ export default function FinanceTransactionsPage() {
               accept=".xlsx,.csv"
               onChange={(event) => handleFile(event.target.files?.[0])}
               aria-label="Choose workbook"
+              disabled={!online || importer.preview.isPending}
             />
-            <button type="button" className={styles.button} disabled={importer.preview.isPending} onClick={() => fileRef.current?.click()}>
+            <button type="button" className={styles.button} disabled={!online || importer.preview.isPending} onClick={() => fileRef.current?.click()}>
               {importer.preview.isPending ? "Reading…" : "Preview workbook"}
             </button>
           </div>
@@ -162,6 +170,7 @@ export default function FinanceTransactionsPage() {
               <p className={styles.meta}>
                 {preview.rows.length} rows · {preview.issues.length} issue(s) · {preview.fileName}
               </p>
+              <p className={styles.meta}>{readyCount} ready to import · {preview.rows.length - readyCount} will be skipped</p>
               {preview.issues.length > 0 ? (
                 <div className={styles.warning}>
                   {preview.issues.slice(0, 8).map((issue, index) => (
@@ -196,7 +205,7 @@ export default function FinanceTransactionsPage() {
                 <button
                   type="button"
                   className={styles.button}
-                  disabled={importer.commit.isPending || preview.rows.length === 0}
+                  disabled={!online || importer.commit.isPending || readyCount === 0}
                   onClick={() => importer.commit.mutate(
                     { userId, input: { fileName: preview.fileName, rows: preview.rows } },
                     { onSuccess: () => setPreview(null) }
@@ -204,7 +213,7 @@ export default function FinanceTransactionsPage() {
                 >
                   {importer.commit.isPending ? "Importing…" : "Commit import"}
                 </button>
-                <span className={styles.meta}>Showing the first 30 rows; commits include every previewed row.</span>
+                <span className={styles.meta}>Showing the first 30 rows. Import includes eligible rows beyond this preview.</span>
               </div>
             </div>
           ) : null}

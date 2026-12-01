@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluateReminder,
+  REMINDER_WINDOW_MINUTES,
+  reminderTimeIn,
   withinQuietHours,
   type ReminderSuppression,
 } from "../reminders";
@@ -49,16 +51,42 @@ describe("withinQuietHours", () => {
 });
 
 describe("evaluateReminder", () => {
-  it("nudges only inside a transparent window after the scheduled time", () => {
+  it("nudges only inside a transparent 30-minute window after the scheduled time", () => {
+    expect(REMINDER_WINDOW_MINUTES).toBe(30);
     expect(evaluate().state).toBe("due");
 
     const early = evaluate({ now: new Date("2026-03-02T08:30:00.000Z") });
     expect(early.state).toBe("waiting");
     expect(early.nextDueMinutes).toBe(30);
 
+    const edge = evaluate({ now: new Date("2026-03-02T09:30:00.000Z") });
+    expect(edge.state).toBe("due");
+
+    const expired = evaluate({ now: new Date("2026-03-02T09:31:00.000Z") });
+    expect(expired.state).toBe("waiting");
+
     const late = evaluate({ now: new Date("2026-03-02T12:30:00.000Z") });
     expect(late.state).toBe("waiting");
     expect(late.nextDueMinutes).toBe(20 * 60 + 30);
+  });
+
+  it("becomes due exactly two minutes after a near-future reminder is set", () => {
+    // Pure evaluation only: there is no OS delivery to assert on.
+    const start = new Date("2026-03-02T09:00:00.000Z");
+    const nearFuture = reminder({ time: reminderTimeIn(start, "Africa/Kampala", 2) });
+    const timezone = "Africa/Kampala";
+
+    const before = evaluate({ reminder: nearFuture, now: start, timezone });
+    expect(before.state).toBe("waiting");
+    expect(before.nextDueMinutes).toBe(2);
+
+    const exactlyThen = evaluate({
+      reminder: nearFuture,
+      now: new Date(start.getTime() + 2 * 60_000),
+      timezone,
+    });
+    expect(exactlyThen.state).toBe("due");
+    expect(exactlyThen.detail).toBe("Scheduled for 12:02.");
   });
 
   it("respects weekday selection and quiet hours", () => {

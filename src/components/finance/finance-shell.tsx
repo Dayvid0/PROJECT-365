@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { usePathname } from "next/navigation";
 import {
   ChevronLeft,
@@ -19,6 +19,7 @@ import {
   shiftFinanceMonth,
 } from "@/domain/finance/calculations";
 import { FINANCE_PERIODS } from "@/domain/finance/types";
+import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import { useFinancePeriod } from "./finance-period-context";
 import styles from "./finance.module.css";
@@ -36,6 +37,7 @@ const SECTIONS = [
 export function FinanceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { period, setPeriod, month, setMonth } = useFinancePeriod();
+  const online = useOnlineStatus();
 
   return (
     <div className={styles.page}>
@@ -102,7 +104,7 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
         {SECTIONS.map(({ href, label, icon: Icon }) => {
           const active = href === "/app/finance" ? pathname === href : pathname.startsWith(href);
           return (
-            <Link
+            <WorkspaceLink
               key={href}
               href={href}
               className={cn(styles.sectionLink, active && styles.sectionLinkActive)}
@@ -110,12 +112,13 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
             >
               <Icon aria-hidden="true" />
               <span>{label}</span>
-            </Link>
+            </WorkspaceLink>
           );
         })}
       </nav>
 
-      <main>{children}</main>
+      {!online ? <p className={styles.warning} role="status">Offline: saved finance records are read-only. Reconnect to make changes or load other periods.</p> : null}
+      <section aria-label="Finance records">{children}</section>
 
       <p className={styles.privacyNote}>
         <ShieldCheck aria-hidden="true" />

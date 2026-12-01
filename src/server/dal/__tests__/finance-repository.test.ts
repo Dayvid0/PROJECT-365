@@ -36,7 +36,8 @@ vi.mock("@/server/db", async () => {
   };
 });
 
-import { createFinanceTransactionSchema } from "@/domain/finance/validation";
+import { parseFinanceWorkbook } from "@/domain/finance/import";
+import { createFinanceTransactionSchema, financeImportCommitSchema } from "@/domain/finance/validation";
 import { users } from "@/server/db/schema";
 import { financeRepository } from "../finance-repository";
 
@@ -62,7 +63,13 @@ describe("finance repository derivation with workbook history", () => {
   });
 
   it("derives borrowing and principal repayment through the repository path", async () => {
-    const baseline = await financeRepository.getBootstrap(userId);
+    const empty = await financeRepository.getBootstrap(userId, "monthly", "2026-11");
+    expect(empty.accounts).toEqual([]);
+    expect(empty.transactions).toEqual([]);
+    expect(await financeRepository.exportData(userId)).toMatchObject({ accounts: [], transactions: [] });
+
+    expect(await financeRepository.seedWorkbook(userId)).toMatchObject({ seeded: true });
+    const baseline = await financeRepository.getBootstrap(userId, "monthly", "2026-11");
     const baselineDebt = baseline.debts.find((item) => item.id === debtId);
     expect(baselineDebt?.outstandingBalance).toBe(280_000);
     expect(metric(baseline, "Income")).toBe(893_500);
@@ -82,7 +89,7 @@ describe("finance repository derivation with workbook history", () => {
     }));
     expect(borrow.resource).toBe("transactions");
 
-    const afterBorrow = await financeRepository.getBootstrap(userId);
+    const afterBorrow = await financeRepository.getBootstrap(userId, "monthly", "2026-11");
     expect(afterBorrow.debts.find((item) => item.id === debtId)?.outstandingBalance).toBe(283_000);
     expect(metric(afterBorrow, "Net worth")).toBe(metric(baseline, "Net worth"));
     expect(metric(afterBorrow, "Income")).toBe(metric(baseline, "Income"));
@@ -100,12 +107,51 @@ describe("finance repository derivation with workbook history", () => {
       source: "manual",
     }));
 
-    const afterRepay = await financeRepository.getBootstrap(userId);
+    const afterRepay = await financeRepository.getBootstrap(userId, "monthly", "2026-11");
     const updatedDebt = afterRepay.debts.find((item) => item.id === debtId);
     expect(updatedDebt?.outstandingBalance).toBe(282_000);
     expect(updatedDebt?.totalPrincipalPaid).toBe(2_430_940);
     expect(metric(afterRepay, "Net worth")).toBe(metric(baseline, "Net worth"));
     expect(metric(afterRepay, "Income")).toBe(metric(baseline, "Income"));
     expect(metric(afterRepay, "Spending")).toBe(metric(baseline, "Spending"));
+  });
+});
+
+describe("finance workbook commit", () => {
+  const importUserId = "finance-import-test-user";
+
+  beforeAll(async () => {
+    await testState.connection!.db.insert(users).values({
+      id: importUserId,
+      name: "Finance import test",
+      email: "finance-import@example.test",
+      emailVerified: false,
+      timezone: "UTC",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  });
+
+  it("writes dated and undated rows without importing rows with errors", async () => {
+    const preview = parseFinanceWorkbook(Buffer.from([
+      "Date,Income,Food",
+      "2026-12-01,100,",
+      ",,300",
+      "2026-12-02,,-200",
+    ].join("\n")), "review.csv");
+    const invalid = { ...preview.rows[0], row: 5, datePrecision: "unknown" };
+    const commit = financeImportCommitSchema.parse({ fileName: preview.fileName, rows: [...preview.rows, invalid] });
+
+    await expect(financeRepository.importRows(importUserId, { ...commit, rows: commit.rows.slice(2) }))
+      .rejects.toThrow("No workbook rows are ready to import.");
+    expect(await financeRepository.exportData(importUserId)).toMatchObject({ accounts: [], transactions: [] });
+
+    await expect(financeRepository.importRows(importUserId, commit)).resolves.toMatchObject({ imported: 2 });
+    const { transactions } = await financeRepository.exportData(importUserId);
+    expect(transactions).toHaveLength(2);
+    expect(transactions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ amount: 100, occurredOn: "2026-12-01", datePrecision: "day" }),
+      expect.objectContaining({ amount: 300, occurredOn: null, datePrecision: "unknown" }),
+    ]));
   });
 });

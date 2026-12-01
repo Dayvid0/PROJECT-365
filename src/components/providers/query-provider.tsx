@@ -4,60 +4,78 @@ import { useEffect, useState } from "react";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { toast } from "sonner";
-import { apiFetch, errorMessage } from "@/lib/api";
+import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { errorMessage } from "@/lib/api";
+import { writeCheckIns } from "@/lib/hooks/use-workspace";
 import { getBrowserQueryClient } from "@/lib/query/query-client";
 import { workspaceKeys } from "@/lib/query/query-keys";
 import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 
 function ConnectivityBridge() {
   const queryClient = useQueryClient();
+  const userId = useWorkspaceUserId();
 
   useEffect(() => {
     const store = useWorkspaceUIStore;
     const syncOnline = () => store.getState().setIsOnline(navigator.onLine);
     let flushing = false;
+    let disposed = false;
 
     const flushPending = async () => {
-      const state = store.getState();
-      if (flushing || state.flushPaused || !state.pendingLogs.length || !navigator.onLine) return;
-      const pending = state.pendingLogs;
+      const canFlush = () => {
+        const state = store.getState();
+        return !disposed && state.userId === userId && !state.flushPaused && state.pendingLogs.length > 0 && navigator.onLine;
+      };
+      if (flushing || !canFlush()) return;
       flushing = true;
-
+      let saved = 0;
       try {
-        await apiFetch<{ saved: number }>("/api/workspace/logs", {
-          method: "PUT",
-          body: JSON.stringify(pending),
-        });
-        store.getState().removeLogs(pending);
-        void queryClient.invalidateQueries({ queryKey: ["workspace"] });
-        toast.success("Saved", {
-          description: `${pending.length} offline change${pending.length === 1 ? "" : "s"} synced.`,
-        });
+        while (canFlush()) {
+          const pending = store.getState().pendingLogs.slice(0, 50);
+          await writeCheckIns(userId, pending.map(({ log }) => log));
+          if (disposed || store.getState().userId !== userId) break;
+          store.getState().removeLogs(userId, pending);
+          saved += pending.length;
+          if (store.getState().pendingLogs[0]?.revision === pending[0]?.revision) break;
+        }
       } catch (error) {
-        toast.error("Could not sync offline changes", {
-          description: errorMessage(error),
-        });
+        if (!disposed && navigator.onLine && store.getState().userId === userId) {
+          toast.error("Check-ins are still waiting to sync", { description: errorMessage(error) });
+        }
       } finally {
+        if (saved && !disposed && store.getState().userId === userId) {
+          void queryClient.invalidateQueries({ queryKey: workspaceKeys.userRoot(userId) });
+          toast.success(`${saved} offline check-in${saved === 1 ? "" : "s"} synced`);
+        }
         flushing = false;
       }
     };
 
     const onOnline = () => {
       syncOnline();
+      void queryClient.invalidateQueries({ queryKey: workspaceKeys.userRoot(userId) });
       void flushPending();
     };
     const onOffline = () => syncOnline();
 
+    store.getState().setWorkspace(userId);
     syncOnline();
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (state.pendingLogs !== previous.pendingLogs || state.flushPaused !== previous.flushPaused) void flushPending();
+    });
     void flushPending();
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+    window.addEventListener("focus", flushPending);
 
     return () => {
+      disposed = true;
+      unsubscribe();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      window.removeEventListener("focus", flushPending);
     };
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   return null;
 }
@@ -69,10 +87,6 @@ export function WorkspaceQueryProvider({
   children: React.ReactNode;
 }) {
   const [queryClient] = useState(() => getBrowserQueryClient());
-
-  useEffect(() => {
-    void useWorkspaceUIStore.persist?.rehydrate();
-  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

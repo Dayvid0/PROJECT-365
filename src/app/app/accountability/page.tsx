@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, Copy, HeartHandshake, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
+import { PartnerReportsPanel } from "@/components/accountability/partner-reports-panel";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import styles from "@/components/trust/trust.module.css";
 import { Button } from "@/components/ui/button";
@@ -138,7 +139,7 @@ export default function AccountabilityPage() {
       );
       toast.success("Invite link copied");
     } catch {
-      toast.error("Could not copy link", { description: "Copy it from the invite list instead." });
+      toast.error("Could not copy link", { description: "Open the link and copy it from the address bar." });
     }
   };
 
@@ -219,7 +220,7 @@ export default function AccountabilityPage() {
             </span>
           </CardTitle>
           <CardDescription className={styles.panelDescription}>
-            Invite by exact email address. Your partner must sign in with that address to accept.
+             Enter their exact email, then copy and send the link yourself. Daymark doesn&apos;t send an email. Only an account with that address can accept.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -248,7 +249,7 @@ export default function AccountabilityPage() {
                 onChange={(event) => setInviteEmail(event.target.value)}
               />
             </div>
-            <Button type="submit" disabled={createInvite.isPending}>Send invite</Button>
+            <Button type="submit" disabled={createInvite.isPending}>Create invite link</Button>
           </form>
 
           <div className="space-y-2">
@@ -273,7 +274,7 @@ export default function AccountabilityPage() {
           </div>
 
           <div className="space-y-2">
-            <h3 className={styles.subsectionTitle}>Sent invites</h3>
+            <h3 className={styles.subsectionTitle}>Your invite links</h3>
             {invites.data?.sent.length ? (
               <ul className={styles.rowList}>
                 {invites.data.sent.map((invite) => (
@@ -285,29 +286,23 @@ export default function AccountabilityPage() {
                       </span>
                     </span>
                     <span className={styles.rowActions}>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void copyInviteLink(invite.token)}
-                      >
-                        <Copy className="size-3.5" /> Copy link
-                      </Button>
                       {invite.status === "pending" ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={cancelInvite.isPending}
-                          onClick={() => cancelInvite.mutate(invite.id)}
-                        >
-                          Cancel
-                        </Button>
+                        <>
+                          <Button variant="ghost" size="sm" onClick={() => void copyInviteLink(invite.token)}>
+                            <Copy className="size-3.5" /> Copy link
+                          </Button>
+                          <Button variant="ghost" size="sm" asChild>
+                            <Link href={`/app/accountability/invites/${invite.token}`} prefetch={false}>Open link</Link>
+                          </Button>
+                          <Button variant="ghost" size="sm" disabled={cancelInvite.isPending} onClick={() => cancelInvite.mutate(invite.id)}>Cancel</Button>
+                        </>
                       ) : null}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className={styles.empty}>No invites sent yet.</p>
+              <p className={styles.empty}>No invite links created yet.</p>
             )}
           </div>
 
@@ -468,6 +463,8 @@ export default function AccountabilityPage() {
           )}
         </CardContent>
       </Card>
+
+      <PartnerReportsPanel userId={userId} partners={partnerList} />
 
       <Card className={styles.panelSafety}>
         <CardHeader>
@@ -656,8 +653,7 @@ export default function AccountabilityPage() {
           <DialogHeader>
             <DialogTitle className={styles.panelTitle}>Revoke this share grant?</DialogTitle>
             <DialogDescription className={styles.panelDescription}>
-              Future access stops immediately. Anything already seen may remain in your
-              partner&apos;s history or notes, and cannot be pulled back from here.
+               These fields will no longer appear in partner reports. Daymark cannot take back anything your partner already saw or copied.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
