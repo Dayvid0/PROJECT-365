@@ -5,6 +5,7 @@ These are the public boundaries this repo tests. Tests observe behaviour at thes
 | Seam | Public interface | What it specifies |
 | --- | --- | --- |
 | Calculation seam | `src/domain/calculations.ts` exports | Status cycling, completion/daily/weekly/monthly rates, streaks, monthly snapshot construction, month grid, log de-duplication. |
+| Habit rollover seam | `planScheduleCarryover` and workspace repository reads | Only active habits whose latest schedule ended in the preceding account-local month continue. Continuations begin on the first eligible visit, preserve the cadence anchor, and refresh affected snapshots without changing past schedules. |
 | Finance calculation seam | `src/domain/finance/calculations.ts` exports | Month pages distinguish replayed liquid cash, savings, all-account assets, loans, and net worth from declared account opening balances; declared values are never derived from records. Verified by `corepack pnpm exec vitest run src/domain/__tests__/finance.test.ts`. |
 | Finance workbook seam | Workbook preview, import commit, and private export | Complete dates stay exact; missing or invalid dates stay unknown. Commit skips preview errors without dropping valid or undated rows. Verified through the parser and repository tests and a browser walkthrough. |
 | Input-validation seam | `src/domain/validation.ts` Zod schemas | Only well-formed months, dates, statuses, categories, colours, and profile patches cross the HTTP boundary. |

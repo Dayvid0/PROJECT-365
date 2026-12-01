@@ -48,7 +48,7 @@ function schedule(overrides: Partial<HabitSchedule> = {}): HabitSchedule {
 const TODAY = "2026-12-01";
 
 describe("planScheduleCarryover", () => {
-  it("appends a seed starting today for an expired active habit", () => {
+  it("appends a seed starting today for an active habit scheduled last month", () => {
     const seeds = planScheduleCarryover({
       habits: [habit()],
       schedules: [schedule()],
@@ -73,6 +73,20 @@ describe("planScheduleCarryover", () => {
         anchorDate: "2026-01-01",
       },
     ]);
+  });
+
+  it("starts January's continuation on the first visit without backfilling the gap", () => {
+    const december = schedule({ effectiveTo: "2026-12-15" });
+    const seeds = planScheduleCarryover({
+      habits: [habit(), habit({ id: "ended-in-november" })],
+      schedules: [december, schedule({ habitId: "ended-in-november" })],
+      today: "2027-01-04",
+    });
+    expect(seeds.map(({ habitId }) => habitId)).toEqual(["habit-a"]);
+    const continuation = { ...december, ...seeds[0], id: "version-2", version: 2, effectiveTo: null };
+
+    expect(scheduledOpportunitiesForRange([december, continuation], [], "2026-12-15", "2027-01-05")
+      .map(({ date }) => date)).toEqual(["2026-12-15", "2027-01-04", "2027-01-05"]);
   });
 
   it("copies every cadence and target field from the latest version", () => {

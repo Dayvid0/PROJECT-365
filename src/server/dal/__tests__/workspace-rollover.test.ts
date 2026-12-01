@@ -34,29 +34,39 @@ const account = "rollover-account";
 const active = "active-interval";
 const archived = "archived-interval";
 
+async function seedRolloverWorkspace(
+  userId: string,
+  routine: { id: string; isActive: boolean; effectiveTo: string }[]
+) {
+  await db.insert(users).values({
+    id: userId,
+    name: "Kampala tester",
+    email: `${userId}@example.test`,
+    timezone: "Africa/Kampala",
+  });
+  for (const { id, isActive, effectiveTo } of routine) {
+    await db.insert(habits).values({ id, userId, name: id, isActive, category: "learning", color: "#8bc34a" });
+    await db.insert(habitScheduleVersions).values({
+      id: `${id}-original`,
+      userId,
+      habitId: id,
+      version: 1,
+      cadence: "interval",
+      intervalDays: 3,
+      timezone: "Africa/Kampala",
+      effectiveFrom: "2026-01-01",
+      effectiveTo,
+      anchorDate: "2026-01-01",
+    });
+  }
+}
+
 describe("December schedule rollover", () => {
   beforeAll(async () => {
-    await db.insert(users).values({
-      id: account,
-      name: "Kampala tester",
-      email: "rollover@example.test",
-      timezone: "Africa/Kampala",
-    });
-    for (const [id, isActive] of [[active, true], [archived, false]] as const) {
-      await db.insert(habits).values({ id, userId: account, name: id, isActive, category: "learning", color: "#8bc34a" });
-      await db.insert(habitScheduleVersions).values({
-        id: `${id}-original`,
-        userId: account,
-        habitId: id,
-        version: 1,
-        cadence: "interval",
-        intervalDays: 3,
-        timezone: "Africa/Kampala",
-        effectiveFrom: "2026-01-01",
-        effectiveTo: "2026-11-30",
-        anchorDate: "2026-01-01",
-      });
-    }
+    await seedRolloverWorkspace(account, [
+      { id: active, isActive: true, effectiveTo: "2026-11-30" },
+      { id: archived, isActive: false, effectiveTo: "2026-11-30" },
+    ]);
   });
 
   afterAll(async () => {
@@ -93,5 +103,24 @@ describe("December schedule rollover", () => {
     expect(snapshot.scheduledOpportunities).toEqual({ [active]: 10 });
     expect(await workspaceRepository.getSnapshot(account, "2026-11")).toEqual(november);
     expect((await workspaceRepository.getBootstrap(account)).schedules).toEqual(bootstrap.schedules);
+  });
+
+  it("continues the November routine without reviving older or archived habits", async () => {
+    const userId = "december-routine";
+    await seedRolloverWorkspace(userId, [
+      { id: "november-habit", isActive: true, effectiveTo: "2026-11-30" },
+      { id: "october-habit", isActive: true, effectiveTo: "2026-10-28" },
+      { id: "archived-habit", isActive: false, effectiveTo: "2026-11-30" },
+    ]);
+
+    // The first visit is already December in the account timezone.
+    vi.setSystemTime(new Date("2026-11-30T21:00:00Z"));
+    const { schedules } = await workspaceRepository.getBootstrap(userId);
+
+    expect(scheduledOpportunitiesForRange(schedules, [], "2026-12-03", "2026-12-03")
+      .map(({ habitId }) => habitId)).toEqual(["november-habit"]);
+    expect(schedules.filter(({ habitId }) => habitId === "october-habit")).toMatchObject([
+      { version: 1, effectiveFrom: "2026-01-01", effectiveTo: "2026-10-28", anchorDate: "2026-01-01" },
+    ]);
   });
 });

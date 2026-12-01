@@ -1,3 +1,4 @@
+import { addDays } from "./schedule";
 import type { CadenceKind, Habit, HabitSchedule } from "./types";
 
 /**
@@ -22,10 +23,10 @@ export interface ScheduleCarryoverSeed {
 }
 
 /**
- * Plan open-ended continuations for active habits whose newest version has
- * expired. The continuation begins today without backfilling missed days, and
- * keeps the original anchor so weekly and interval rhythms do not shift. Habits that
- * already have an open-ended or future version are left untouched.
+ * Continue active habits whose newest version ended in the previous calendar
+ * month. The continuation begins today without backfilling missed days, and
+ * keeps the original anchor so weekly and interval rhythms do not shift.
+ * Habits with an open-ended or future version are left untouched.
  */
 export function planScheduleCarryover({
   habits,
@@ -37,6 +38,8 @@ export function planScheduleCarryover({
   today: string;
 }): ScheduleCarryoverSeed[] {
   const seeds: ScheduleCarryoverSeed[] = [];
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const previousMonth = addDays(monthStart, -1).slice(0, 7);
 
   for (const habit of habits) {
     if (!habit.isActive) continue;
@@ -53,7 +56,7 @@ export function planScheduleCarryover({
         : current
     );
     const latestEnd = latest.effectiveTo;
-    if (!latestEnd || latestEnd >= today) continue;
+    if (!latestEnd || latestEnd.slice(0, 7) !== previousMonth) continue;
     // A version already starts beyond this one; do not bridge over it.
     if (versions.some((schedule) => schedule.effectiveFrom > latestEnd)) continue;
 
