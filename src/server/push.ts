@@ -20,6 +20,7 @@ export interface ReminderPushOutcome {
   delivered: boolean;
   failure?: ReminderPushFailure;
   endpoint?: string;
+  detail?: string;
 }
 
 export interface ReminderPushPolicy {
@@ -76,12 +77,15 @@ export async function deliverReminderPush(
     return { delivered: true, endpoint: subscription.endpoint };
   } catch (error) {
     const statusCode = (error as { statusCode?: number } | null)?.statusCode;
+    const message = (error as { body?: string; message?: string } | null)?.body
+      ?? (error as { message?: string } | null)?.message
+      ?? "Unknown error.";
     if (statusCode === 404 || statusCode === 410) {
       await db
         .delete(pushSubscriptions)
         .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, subscription.endpoint)));
     }
-    return { delivered: false, failure: "error", endpoint: subscription.endpoint };
+    return { delivered: false, failure: "error", endpoint: subscription.endpoint, detail: `${statusCode ?? "?"}: ${message}` };
   }
 }
 
@@ -148,12 +152,15 @@ export async function deliverTestPush(userId: string): Promise<ReminderPushOutco
     return { delivered: true, endpoint: subscription.endpoint };
   } catch (error) {
     const statusCode = (error as { statusCode?: number } | null)?.statusCode;
+    const message = (error as { body?: string; message?: string } | null)?.body
+      ?? (error as { message?: string } | null)?.message
+      ?? "Unknown error.";
     if (statusCode === 404 || statusCode === 410) {
       await db
         .delete(pushSubscriptions)
         .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, subscription.endpoint)));
     }
-    return { delivered: false, failure: "error", endpoint: subscription.endpoint };
+    return { delivered: false, failure: "error", endpoint: subscription.endpoint, detail: `${statusCode ?? "?"}: ${message}` };
   }
 }
 

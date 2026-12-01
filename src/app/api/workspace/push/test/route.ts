@@ -8,7 +8,7 @@ export async function POST() {
   try {
     const { user } = await requireSession();
     const outcome = await deliverTestPush(user.id);
-    return Response.json({ sent: outcome.delivered, failure: outcome.failure ?? null, endpoint: outcome.endpoint ?? null });
+    return Response.json({ sent: outcome.delivered, failure: outcome.failure ?? null, endpoint: outcome.endpoint ?? null, detail: outcome.detail ?? null });
   } catch (error) {
     console.error("[push/test] failed:", error);
     const message = error instanceof Error ? error.message : "Unknown error.";
