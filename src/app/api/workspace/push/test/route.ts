@@ -11,6 +11,8 @@ export async function POST() {
     const outcome = await deliverTestPush(user.id);
     return Response.json({ sent: outcome.delivered, failure: outcome.failure ?? null, endpoint: outcome.endpoint ?? null });
   } catch (error) {
-    return routeErrorResponse(error);
+    console.error("[push/test] failed:", error);
+    const message = error instanceof Error ? error.message : "Unknown error.";
+    return Response.json({ error: { code: "INTERNAL_ERROR", message, detail: message } }, { status: 500 });
   }
 }

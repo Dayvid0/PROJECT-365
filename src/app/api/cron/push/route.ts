@@ -20,6 +20,8 @@ export async function GET(request: Request) {
     const result = await deliverDuePushesForAllUsers(new Date());
     return Response.json({ ok: true, ...result });
   } catch (error) {
-    return routeErrorResponse(error);
+    console.error("[cron/push] failed:", error);
+    const message = error instanceof Error ? error.message : "Unknown error.";
+    return Response.json({ error: { code: "INTERNAL_ERROR", message, detail: message } }, { status: 500 });
   }
 }
