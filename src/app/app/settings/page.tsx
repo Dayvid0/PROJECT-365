@@ -36,7 +36,7 @@ import { Switch } from "@/components/ui/switch";
 import { workspaceBackupSchema } from "@/domain/backup";
 import type { StreakPolicy } from "@/domain/types";
 import { APP_NAME, STREAK_POLICIES } from "@/lib/constants";
-import { errorMessage } from "@/lib/api";
+import { apiFetch, errorMessage } from "@/lib/api";
 import {
   useBootstrap,
   useRestoreBackup,
@@ -358,6 +358,22 @@ export default function SettingsPage() {
                 onClick={() => void push.disable.mutateAsync()}
               >
                 {push.disable.isPending ? "Disabling…" : "Disable phone notifications"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!push.supported}
+                onClick={async () => {
+                  try {
+                    const result = await apiFetch<{ sent: boolean; failure: string | null }>("/api/workspace/push/test", { method: "POST" });
+                    if (result.sent) toast.success("Test notification sent", { description: "Check your phone notification bar." });
+                    else toast.error("Test notification not sent", { description: result.failure ?? "Unknown reason." });
+                  } catch (error) {
+                    toast.error("Test notification failed", { description: errorMessage(error) });
+                  }
+                }}
+              >
+                Send test notification
               </Button>
             </div>
           </div>
