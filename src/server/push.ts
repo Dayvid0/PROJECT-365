@@ -68,11 +68,11 @@ export async function deliverReminderPush(
   try {
     await sendNotification(
       { endpoint: subscription.endpoint, keys: subscription.keys! },
-      {
+      JSON.stringify({
         title: `Daymark: ${message.habitName} is due now`,
         body: `Scheduled for ${message.time}. Open Daymark for the nudge.`,
         data: { url: "/app/today" },
-      }
+      })
     );
     return { delivered: true, endpoint: subscription.endpoint };
   } catch (error) {
@@ -147,7 +147,7 @@ export async function deliverTestPush(userId: string): Promise<ReminderPushOutco
   try {
     await sendNotification(
       { endpoint: subscription.endpoint, keys: subscription.keys! },
-      { title: "Daymark test notification", body: "If you see this, push delivery works.", data: { url: "/app/today" } }
+      JSON.stringify({ title: "Daymark test notification", body: "If you see this, push delivery works.", data: { url: "/app/today" } })
     );
     return { delivered: true, endpoint: subscription.endpoint };
   } catch (error) {

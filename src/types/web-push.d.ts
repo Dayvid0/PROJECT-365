@@ -9,9 +9,7 @@ declare module "web-push" {
     keys?: WebPushKeys;
   }
 
-  export interface WebPushPayload {
-    [key: string]: unknown;
-  }
+  export type WebPushPayload = string | { [key: string]: unknown };
 
   export interface WebPushSendOptions {
     TTL?: number;
