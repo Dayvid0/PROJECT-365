@@ -72,6 +72,6 @@ A budget has an overall or category scope and a weekly or monthly period. Actual
 
 ## Import rules
 
-Files are parsed locally on the server with SheetJS and returned as a preview before anything is written. Sheet and row numbers are retained. Rows with error-level issues are skipped at commit; warning-level rows (for example, a date taken from the workbook title) are imported with the warning preserved in notes. Undated rows remain visible as "Needs date".
+Files are parsed locally on the server with SheetJS and returned as a preview before anything is written. Sheet and row numbers are retained. Rows with error-level issues are skipped at commit. A row with a missing, incomplete, or invalid date can still be imported as "Needs date", with the warning preserved in its notes. The workbook title and sheet names never supply missing date parts.
 
 The supplied workbook's September sheet contains an undated `3,800` food value at row 34. The seed fixture preserves it as `occurredOn: null`, `datePrecision: "unknown"` rather than assigning an invented day.
