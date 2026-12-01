@@ -30,7 +30,7 @@ import {
   STREAK_POLICIES,
 } from "@/lib/constants";
 import type { PartnerReportPayload } from "@/domain/partner-reports";
-import type { ShareField } from "@/domain/types";
+import type { PushKeys, ShareField } from "@/domain/types";
 import { users } from "./auth";
 
 export const userPreferences = sqliteTable("user_preferences", {
@@ -260,6 +260,22 @@ export const habitReminders = sqliteTable(
   (table) => [
     uniqueIndex("habit_reminders_user_habit_uidx").on(table.userId, table.habitId),
     index("habit_reminders_user_enabled_idx").on(table.userId, table.enabled),
+  ]
+);
+
+/** Optional Web Push subscription for a user's own reminder delivery. */
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    keys: text("keys", { mode: "json" }).$type<PushKeys | null>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.endpoint] }),
+    index("push_subscriptions_user_idx").on(table.userId),
   ]
 );
 

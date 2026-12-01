@@ -46,6 +46,7 @@ import {
 import { useDeleteAccount } from "@/lib/hooks/use-delete-account";
 import { useSignOut } from "@/lib/hooks/use-sign-out";
 import { usePendingCheckIns, useWorkspaceUIStore } from "@/stores/workspace-ui-store";
+import { usePushNotifications } from "@/lib/hooks/use-push";
 
 interface ReminderPrefsDraft {
   enabled: boolean;
@@ -63,6 +64,7 @@ export default function SettingsPage() {
   const signOut = useSignOut();
   const deleteAccount = useDeleteAccount();
   const pendingCount = usePendingCheckIns(userId).length;
+  const push = usePushNotifications(userId);
   const [draft, setDraft] = useState<{ name: string; timezone: string } | null>(null);
   const [streakDraft, setStreakDraft] = useState<StreakPolicy | null>(null);
   const [reminderDraft, setReminderDraft] = useState<ReminderPrefsDraft | null>(null);
@@ -239,10 +241,9 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className={styles.panelTitle}>Reminders</CardTitle>
           <CardDescription className={styles.panelDescription}>
-            In-app reminders only work while this tab is open. No push notifications are sent and
-            no OS permission is needed. Quiet hours are enforced here; snooze and dismiss last for
-            the current visit. Frequency never increases after a miss, and there are no “at risk”
-            alerts.
+            In-app reminders appear while this tab is open. Quiet hours are enforced here; snooze and
+            dismiss last for the current visit. Frequency never increases after a miss, and there are no
+            “at risk” alerts.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -317,6 +318,49 @@ export default function SettingsPage() {
             Save reminders
           </Button>
           <p className={styles.rowMeta}>{reminderDraft ? "Unsaved changes. Select Save reminders to apply them." : "Showing your saved reminder settings."}</p>
+
+          <div className="space-y-3 border-t border-border pt-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <span className="block text-sm font-medium">Phone notifications</span>
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                  Optional. Sends a Daymark reminder to this device even while the app is closed. Quiet
+                  hours still apply, and nothing is delivered when reminders are off.
+                </span>
+              </div>
+              {push.supported ? (
+                <Switch
+                  checked={push.enabled}
+                  onCheckedChange={(checked) => {
+                    if (checked) void push.enable.mutateAsync().then((ok) => {
+                      if (!ok) toast.error("Phone notifications need permission", { description: "Allow notifications for this browser, then try again." });
+                    });
+                    else void push.disable.mutateAsync();
+                  }}
+                />
+              ) : (
+                <span className="text-xs text-muted-foreground">Not supported in this browser.</span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!push.supported || push.enable.isPending || push.disable.isPending}
+                onClick={() => void push.enable.mutateAsync()}
+              >
+                {push.enable.isPending ? "Enabling…" : "Enable phone notifications"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!push.supported || push.disable.isPending}
+                onClick={() => void push.disable.mutateAsync()}
+              >
+                {push.disable.isPending ? "Disabling…" : "Disable phone notifications"}
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

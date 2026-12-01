@@ -3,6 +3,7 @@ import {
   evaluateReminder,
   REMINDER_WINDOW_MINUTES,
   reminderTimeIn,
+  shouldSendPush,
   withinQuietHours,
   type ReminderSuppression,
 } from "../reminders";
@@ -148,5 +149,53 @@ describe("evaluateReminder", () => {
     const result = evaluate({ reminder: reminder({ enabled: false }) });
     expect(result.state).toBe("inactive");
     expect(result.nextDueMinutes).toBeNull();
+  });
+});
+
+describe("shouldSendPush", () => {
+  it("sends a push only for an enabled, due, non-quiet nudge", () => {
+    expect(
+      shouldSendPush({
+        enabled: true,
+        quietHoursStart: "22:00",
+        quietHoursEnd: "07:00",
+        completed: false,
+        now: new Date("2026-03-02T09:05:00.000Z"),
+        timezone: "Africa/Kampala",
+      })
+    ).toBe(true);
+
+    expect(
+      shouldSendPush({
+        enabled: true,
+        quietHoursStart: "09:00",
+        quietHoursEnd: "17:00",
+        completed: false,
+        now: new Date("2026-03-02T10:00:00.000Z"),
+        timezone: "Africa/Kampala",
+      })
+    ).toBe(false);
+
+    expect(
+      shouldSendPush({
+        enabled: false,
+        quietHoursStart: "22:00",
+        quietHoursEnd: "07:00",
+        completed: false,
+        now: new Date("2026-03-02T09:05:00.000Z"),
+        timezone: "Africa/Kampala",
+      })
+    ).toBe(false);
+
+    expect(
+      shouldSendPush({
+        enabled: true,
+        quietHoursStart: "22:00",
+        quietHoursEnd: "07:00",
+        completed: true,
+        now: new Date("2026-03-02T09:05:00.000Z"),
+        timezone: "Africa/Kampala",
+      })
+    ).toBe(false);
   });
 });

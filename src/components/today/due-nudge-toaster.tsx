@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { usePushNotifications } from "@/lib/hooks/use-push";
 import { useReminderCenter } from "@/lib/hooks/use-reminder-center";
 
 const STORAGE_KEY = "daymark:in-app-nudge-toasts";
@@ -34,13 +35,14 @@ function saveSeen(seen: Set<string>): void {
 
 /**
  * Turns the shared reminder-center status into one toast per due window,
- * including a new window after a snooze. Mounted by AppShell so it works on every
- * workspace page; there is no Notification API, push, or VAPID involvement.
+ * including a new window after a snooze, and asks the server to deliver the same
+ * nudge as an OS push. Mounted by AppShell so it works on every workspace page.
  */
 export function DueNudgeToaster() {
   const router = useRouter();
   const { statuses, profile, isLoading } = useReminderCenter();
   const userId = profile.user?.id;
+  const push = usePushNotifications(userId ?? "");
   const seenRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
@@ -55,13 +57,14 @@ export function DueNudgeToaster() {
       if (seen.has(key)) continue;
       seen.add(key);
       changed = true;
+      push.send.mutate(status.habitId);
       toast(`In-app nudge: ${status.habitName} is due now`, {
         description: `${status.resumedAt === undefined ? `Scheduled for ${status.time}.` : "Snooze ended."} This appeared because Daymark is open.`,
         action: { label: "Go to Today", onClick: () => router.push("/app/today") },
       });
     }
     if (changed) saveSeen(seen);
-  }, [isLoading, profile.date, profile.enabled, router, statuses, userId]);
+  }, [isLoading, profile.date, profile.enabled, push.send, router, statuses, userId]);
 
   return null;
 }

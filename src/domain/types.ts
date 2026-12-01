@@ -25,6 +25,12 @@ export type ScheduleExceptionKind = "skip" | "planned_break";
  */
 export type StreakPolicy = "strict" | "target" | "off";
 
+/** Web Push keys for one device subscription (public p256dh + auth secret). */
+export interface PushKeys {
+  p256dh: string;
+  auth: string;
+}
+
 export interface StreakSummary {
   current: number;
   best: number;

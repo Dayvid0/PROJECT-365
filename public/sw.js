@@ -226,6 +226,29 @@ self.addEventListener("message", (event) => {
   }
 });
 
+self.addEventListener("push", (event) => {
+  let data: { title?: string; body?: string; data?: { url?: string } } = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title ?? "Daymark reminder", {
+      body: data.body ?? "Your habit is due now. Open Daymark for the nudge.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: data.data?.url ?? "/app/today" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url ?? "/app/today", self.location.origin).pathname;
+  event.waitUntil(self.clients.openWindow({ url }));
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;

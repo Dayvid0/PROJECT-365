@@ -197,6 +197,20 @@ export const habitReminderSchema = z.object({
   stopAfterCompletion: z.boolean().default(true),
 });
 
+export const pushKeysSchema = z.object({
+  p256dh: z.string().min(1),
+  auth: z.string().min(1),
+});
+
+export const pushSubscriptionSchema = z.object({
+  endpoint: z.string().url("Endpoint must be a valid URL."),
+  keys: pushKeysSchema,
+});
+
+export const pushSendSchema = z.object({
+  habitId: z.string().min(1),
+});
+
 export const profilePatchSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),

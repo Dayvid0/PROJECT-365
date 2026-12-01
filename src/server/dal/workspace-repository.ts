@@ -53,6 +53,7 @@ import {
   publicChallengeHides,
   publicChallengeParticipants,
   publicChallenges,
+  pushSubscriptions,
   safetyControls,
   safetyReports,
   sessions,
@@ -208,6 +209,38 @@ async function listReminders(userId: string, executor: DbExecutor = db): Promise
     .where(eq(habitReminders.userId, userId))
     .orderBy(habitReminders.time);
   return rows.map(toReminder);
+}
+
+async function listPushSubscriptions(
+  userId: string,
+  executor: DbExecutor = db
+): Promise<Array<{ endpoint: string; keys: { p256dh: string; auth: string } }>> {
+  const rows = await executor
+    .select({ endpoint: pushSubscriptions.endpoint, keys: pushSubscriptions.keys })
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.userId, userId));
+  return rows.map((row) => ({ endpoint: row.endpoint, keys: row.keys as { p256dh: string; auth: string } }));
+}
+
+async function savePushSubscription(
+  userId: string,
+  endpoint: string,
+  keys: { p256dh: string; auth: string }
+): Promise<void> {
+  const now = new Date();
+  await db
+    .insert(pushSubscriptions)
+    .values({ userId, endpoint, keys, createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: [pushSubscriptions.userId, pushSubscriptions.endpoint],
+      set: { keys, updatedAt: now },
+    });
+}
+
+async function deletePushSubscription(userId: string, endpoint: string): Promise<void> {
+  await db
+    .delete(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, endpoint)));
 }
 
 async function listLogsForMonth(
@@ -463,6 +496,9 @@ export const workspaceRepository = {
   listSchedules,
   listExceptions,
   listReminders,
+  listPushSubscriptions,
+  savePushSubscription,
+  deletePushSubscription,
 
   async getBootstrap(userId: string): Promise<BootstrapData> {
     const [user, habitList, exceptionList, reminderList] = await Promise.all([

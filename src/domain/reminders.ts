@@ -83,6 +83,26 @@ export function endOfLocalDay(now: Date, timezone: string): number {
   return now.getTime() + (MINUTES_PER_DAY - minutes) * 60_000;
 }
 
+/**
+ * Whether a due in-app nudge should also become an OS push notification.
+ * Quiet hours, the enabled flag, and completion all gate delivery; the caller
+ * owns the due-window decision so this stays a pure policy seam.
+ */
+export function shouldSendPush(input: {
+  enabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  completed: boolean;
+  now: Date;
+  timezone: string;
+}): boolean {
+  if (!input.enabled) return false;
+  const clock = clockFor(input.now, input.timezone);
+  if (withinQuietHours(clock.minutes, input.quietHoursStart, input.quietHoursEnd)) return false;
+  if (input.completed) return false;
+  return true;
+}
+
 function status(
   reminder: HabitReminder,
   habitName: string,
