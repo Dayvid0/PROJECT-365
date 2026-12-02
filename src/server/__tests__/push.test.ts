@@ -27,7 +27,7 @@ vi.mock("@/server/dal/workspace-repository", () => ({
   },
 }));
 
-import { deliverDueHabitReminder, deliverReminderPush, isPushDeliveryConfigured, isPushKeysValid } from "../push";
+import { deliverDueHabitReminder, deliverReminderPush, deliverTestPush, isPushDeliveryConfigured, isPushKeysValid } from "../push";
 import type { ReminderPushPolicy } from "../push";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 
@@ -97,6 +97,31 @@ describe("push delivery", () => {
     ).resolves.toEqual({ delivered: true, endpoint: subscription.endpoint });
     expect(mocks.sendNotification).toHaveBeenCalledTimes(1);
     expect(mocks.setVapidDetails).toHaveBeenCalled();
+  });
+
+  it("delivers to every registered device, not just the first", async () => {
+    vi.stubEnv("VAPID_PUBLIC_KEY", "public-key");
+    vi.stubEnv("VAPID_PRIVATE_KEY", "private-key");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:daymark@example.test");
+    const second = { endpoint: "https://push.example.test/send/def", keys: { p256dh: "p2", auth: "a2" } };
+    vi.mocked(workspaceRepository.listPushSubscriptions).mockResolvedValue([subscription, second]);
+    await expect(
+      deliverReminderPush("user-1", { habitId: "habit-1", habitName: "Walk", time: "09:00", date: "2026-03-02" }, policy)
+    ).resolves.toEqual({ delivered: true, endpoint: subscription.endpoint });
+    expect(mocks.sendNotification).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports how many devices received the test push", async () => {
+    vi.stubEnv("VAPID_PUBLIC_KEY", "public-key");
+    vi.stubEnv("VAPID_PRIVATE_KEY", "private-key");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:daymark@example.test");
+    const second = { endpoint: "https://push.example.test/send/def", keys: { p256dh: "p2", auth: "a2" } };
+    vi.mocked(workspaceRepository.listPushSubscriptions).mockResolvedValue([subscription, second]);
+    const outcome = await deliverTestPush("user-1");
+    expect(outcome.delivered).toBe(true);
+    expect(outcome.attempted).toBe(2);
+    expect(outcome.succeeded).toBe(2);
+    expect(outcome.results?.map((result) => result.endpoint)).toEqual([subscription.endpoint, second.endpoint]);
   });
 
   it("validates push keys", () => {

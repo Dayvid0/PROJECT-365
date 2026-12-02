@@ -16,11 +16,20 @@ export interface ReminderPushMessage {
 
 export type ReminderPushFailure = "not_configured" | "suppressed" | "no_subscription" | "error";
 
+export interface ReminderPushSendResult {
+  endpoint: string;
+  ok: boolean;
+  detail?: string;
+}
+
 export interface ReminderPushOutcome {
   delivered: boolean;
   failure?: ReminderPushFailure;
   endpoint?: string;
   detail?: string;
+  attempted?: number;
+  succeeded?: number;
+  results?: ReminderPushSendResult[];
 }
 
 export interface ReminderPushPolicy {
@@ -40,10 +49,39 @@ export function isPushKeysValid(keys: PushKeys | null | undefined): keys is Push
   return Boolean(keys && keys.p256dh && keys.auth);
 }
 
+/** Sends one payload to a single device subscription and cleans up dead endpoints. */
+async function sendToSubscription(
+  userId: string,
+  subscription: { endpoint: string; keys: PushKeys | null },
+  payload: string
+): Promise<ReminderPushSendResult> {
+  setVapidDetails(
+    process.env.VAPID_SUBJECT ?? "mailto:daymark@daymark-habits.vercel.app",
+    process.env.VAPID_PUBLIC_KEY!,
+    process.env.VAPID_PRIVATE_KEY!
+  );
+  try {
+    await sendNotification({ endpoint: subscription.endpoint, keys: subscription.keys! }, payload);
+    return { endpoint: subscription.endpoint, ok: true };
+  } catch (error) {
+    const statusCode = (error as { statusCode?: number } | null)?.statusCode;
+    const detail = (error as { body?: string; message?: string } | null)?.body
+      ?? (error as { message?: string } | null)?.message
+      ?? "Unknown error.";
+    if (statusCode === 404 || statusCode === 410) {
+      await db
+        .delete(pushSubscriptions)
+        .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, subscription.endpoint)));
+    }
+    return { endpoint: subscription.endpoint, ok: false, detail: `${statusCode ?? "?"}: ${detail}` };
+  }
+}
+
 /**
  * Delivers one due habit nudge as an OS push. Delivery policy (enabled flag,
  * quiet hours, completion) is decided by the pure reminder seam; the push module
- * owns transport and stale-subscription cleanup.
+ * owns transport and stale-subscription cleanup. Every registered device is
+ * notified — a user can have a phone PWA and a browser tab at once.
  */
 export async function deliverReminderPush(
   userId: string,
@@ -58,35 +96,17 @@ export async function deliverReminderPush(
   const usable = subscriptions.filter((subscription) => isPushKeysValid(subscription.keys));
   if (usable.length === 0) return { delivered: false, failure: "no_subscription" };
 
-  const subscription = usable[0];
-  if (!subscription) return { delivered: false, failure: "no_subscription" };
-  setVapidDetails(
-    process.env.VAPID_SUBJECT ?? "mailto:daymark@daymark-habits.vercel.app",
-    process.env.VAPID_PUBLIC_KEY!,
-    process.env.VAPID_PRIVATE_KEY!
-  );
-  try {
-    await sendNotification(
-      { endpoint: subscription.endpoint, keys: subscription.keys! },
-      JSON.stringify({
-        title: `Daymark: ${message.habitName} is due now`,
-        body: `Scheduled for ${message.time}. Open Daymark for the nudge.`,
-        data: { url: "/app/today" },
-      })
-    );
-    return { delivered: true, endpoint: subscription.endpoint };
-  } catch (error) {
-    const statusCode = (error as { statusCode?: number } | null)?.statusCode;
-    const message = (error as { body?: string; message?: string } | null)?.body
-      ?? (error as { message?: string } | null)?.message
-      ?? "Unknown error.";
-    if (statusCode === 404 || statusCode === 410) {
-      await db
-        .delete(pushSubscriptions)
-        .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, subscription.endpoint)));
-    }
-    return { delivered: false, failure: "error", endpoint: subscription.endpoint, detail: `${statusCode ?? "?"}: ${message}` };
-  }
+  const payload = JSON.stringify({
+    title: `Daymark: ${message.habitName} is due now`,
+    body: `Scheduled for ${message.time}. Open Daymark for the nudge.`,
+    data: { url: "/app/today" },
+  });
+  const results = await Promise.all(usable.map((subscription) => sendToSubscription(userId, subscription, payload)));
+  const success = results.find((result) => result.ok);
+  if (success) return { delivered: true, endpoint: success.endpoint };
+
+  const detail = results.map((result) => `${result.endpoint}: ${result.detail ?? "failed"}`).join(" | ");
+  return { delivered: false, failure: "error", endpoint: results[0]?.endpoint, detail };
 }
 
 /**
@@ -137,31 +157,24 @@ export async function deliverTestPush(userId: string): Promise<ReminderPushOutco
   const subscriptions = await workspaceRepository.listPushSubscriptions(userId);
   const usable = subscriptions.filter((subscription) => isPushKeysValid(subscription.keys));
   if (usable.length === 0) return { delivered: false, failure: "no_subscription" };
-  const subscription = usable[0];
-  if (!subscription) return { delivered: false, failure: "no_subscription" };
-  setVapidDetails(
-    process.env.VAPID_SUBJECT ?? "mailto:daymark@daymark-habits.vercel.app",
-    process.env.VAPID_PUBLIC_KEY!,
-    process.env.VAPID_PRIVATE_KEY!
-  );
-  try {
-    await sendNotification(
-      { endpoint: subscription.endpoint, keys: subscription.keys! },
-      JSON.stringify({ title: "Daymark test notification", body: "If you see this, push delivery works.", data: { url: "/app/today" } })
-    );
-    return { delivered: true, endpoint: subscription.endpoint };
-  } catch (error) {
-    const statusCode = (error as { statusCode?: number } | null)?.statusCode;
-    const message = (error as { body?: string; message?: string } | null)?.body
-      ?? (error as { message?: string } | null)?.message
-      ?? "Unknown error.";
-    if (statusCode === 404 || statusCode === 410) {
-      await db
-        .delete(pushSubscriptions)
-        .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, subscription.endpoint)));
-    }
-    return { delivered: false, failure: "error", endpoint: subscription.endpoint, detail: `${statusCode ?? "?"}: ${message}` };
-  }
+
+  const payload = JSON.stringify({
+    title: "Daymark test notification",
+    body: "If you see this, push delivery works.",
+    data: { url: "/app/today" },
+  });
+  const results = await Promise.all(usable.map((subscription) => sendToSubscription(userId, subscription, payload)));
+  const succeeded = results.filter((result) => result.ok);
+  const detail = results.map((result) => `${result.endpoint}: ${result.ok ? "ok" : result.detail ?? "failed"}`).join(" | ");
+  return {
+    delivered: succeeded.length > 0,
+    failure: succeeded.length > 0 ? undefined : "error",
+    endpoint: succeeded[0]?.endpoint ?? results[0]?.endpoint,
+    detail,
+    attempted: results.length,
+    succeeded: succeeded.length,
+    results,
+  };
 }
 
 /**

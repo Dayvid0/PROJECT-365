@@ -32,6 +32,7 @@ export function usePushNotifications(userId: string) {
     typeof window === "undefined" || typeof Notification === "undefined" ? "unsupported" : Notification.permission
   );
   const [enabled, setEnabled] = useState(false);
+  const [deviceSubscribed, setDeviceSubscribed] = useState(false);
   const [publicKey, setPublicKey] = useState("");
 
   useEffect(() => {
@@ -52,7 +53,10 @@ export function usePushNotifications(userId: string) {
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.getSubscription();
       const isEnabled = Boolean(subscription);
-      if (!cancelled) setEnabled(isEnabled);
+      if (!cancelled) {
+        setEnabled(isEnabled);
+        setDeviceSubscribed(isEnabled);
+      }
       return isEnabled;
     }
     void readEnabled();
@@ -84,7 +88,10 @@ export function usePushNotifications(userId: string) {
       return true;
     },
     onSuccess: (ok) => {
-      if (ok) setEnabled(true);
+      if (ok) {
+        setEnabled(true);
+        setDeviceSubscribed(true);
+      }
     },
     onError: () => {
       setEnabled(false);
@@ -103,7 +110,10 @@ export function usePushNotifications(userId: string) {
       }
       return true;
     },
-    onSuccess: () => setEnabled(false),
+    onSuccess: () => {
+      setEnabled(false);
+      setDeviceSubscribed(false);
+    },
     onError: () => undefined,
   });
 
@@ -115,16 +125,42 @@ export function usePushNotifications(userId: string) {
       }),
   });
 
+  /** Shows a notification from this device's service worker, without the server
+   *  or push service. Isolates OS/permission problems from subscription problems. */
+  const testLocal = useMutation({
+    mutationFn: async () => {
+      if (typeof window === "undefined" || typeof Notification === "undefined") {
+        throw new Error("Notifications are not supported here.");
+      }
+      if (Notification.permission !== "granted") {
+        throw new Error(`Permission is ${Notification.permission}, not granted.`);
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const options = {
+        body: "If you see this, notifications work on this device.",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
+        vibrate: [200, 100, 200],
+        tag: "daymark-device-test",
+        data: { url: "/app/today" },
+      } as NotificationOptions & { vibrate: number[] };
+      await registration.showNotification("Daymark device test", options);
+      return true;
+    },
+  });
+
   const supported = typeof window !== "undefined" && typeof Notification !== "undefined" && "serviceWorker" in navigator && Boolean(publicKey);
-  const pushError = enable.error ?? disable.error ?? send.error;
+  const pushError = enable.error ?? disable.error ?? send.error ?? testLocal.error;
 
   return {
     supported,
     permission,
     enabled,
+    deviceSubscribed,
     enable,
     disable,
     send,
+    testLocal,
     error: pushError,
   };
 }

@@ -342,6 +342,10 @@ export default function SettingsPage() {
                 <span className="text-xs text-muted-foreground">Not supported in this browser.</span>
               )}
             </div>
+            <p className={styles.rowMeta}>
+              Permission: <strong>{push.permission}</strong> · This device:{" "}
+              <strong>{push.deviceSubscribed ? "subscribed" : "not subscribed"}</strong>
+            </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
@@ -365,15 +369,38 @@ export default function SettingsPage() {
                 disabled={!push.supported}
                 onClick={async () => {
                   try {
-                    const result = await apiFetch<{ sent: boolean; failure: string | null }>("/api/workspace/push/test", { method: "POST" });
-                    if (result.sent) toast.success("Test notification sent", { description: "Check your phone notification bar." });
-                    else toast.error("Test notification not sent", { description: result.failure ?? "Unknown reason." });
+                    const result = await apiFetch<{
+                      sent: boolean;
+                      failure: string | null;
+                      attempted: number;
+                      succeeded: number;
+                      detail: string | null;
+                    }>("/api/workspace/push/test", { method: "POST" });
+                    if (result.sent) {
+                      toast.success("Test notification sent", {
+                        description: `Delivered to ${result.succeeded} of ${result.attempted} registered device(s). Check the notification bar.`,
+                      });
+                    } else {
+                      toast.error("Test notification not sent", { description: result.detail ?? result.failure ?? "Unknown reason." });
+                    }
                   } catch (error) {
                     toast.error("Test notification failed", { description: errorMessage(error) });
                   }
                 }}
               >
                 Send test notification
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!push.supported || push.testLocal.isPending}
+                onClick={() => void push.testLocal.mutateAsync().then(() => {
+                  toast.success("Local notification shown", { description: "If it did not appear, the OS is blocking notifications." });
+                }).catch((error: unknown) => {
+                  toast.error("Local notification failed", { description: errorMessage(error) });
+                })}
+              >
+                {push.testLocal.isPending ? "Showing…" : "Show notification on this device"}
               </Button>
             </div>
           </div>
