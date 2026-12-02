@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Bell, Download, LogOut, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -75,6 +75,8 @@ export default function SettingsPage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const habitFileRef = useRef<HTMLInputElement | null>(null);
+  const [habitImportPending, setHabitImportPending] = useState(false);
 
   // Derived from the query result; no effect needed to sync server state into the form.
   const name = draft?.name ?? user?.name ?? "";
@@ -139,6 +141,31 @@ export default function SettingsPage() {
       await deleteAccount.mutateAsync(deleteConfirmation.trim());
     } catch {
       // Toast handled by the mutation hook.
+    }
+  };
+
+  const importHabits = async (file: File) => {
+    setHabitImportPending(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/workspace/habits/import", { method: "POST", body: form });
+      const result = (await response.json().catch(() => ({}))) as {
+        habits?: number;
+        checkIns?: number;
+        schedules?: number;
+        error?: { message?: string };
+      };
+      if (!response.ok) {
+        throw new Error(result.error?.message ?? `Import failed (${response.status}).`);
+      }
+      toast.success("Habits imported", {
+        description: `Created ${result.habits ?? 0} habits, ${result.checkIns ?? 0} check-ins, ${result.schedules ?? 0} schedules.`,
+      });
+    } catch (error) {
+      toast.error("Habit import failed", { description: errorMessage(error) });
+    } finally {
+      setHabitImportPending(false);
     }
   };
 
@@ -471,6 +498,34 @@ export default function SettingsPage() {
                 <Download className="size-4" /> Export JSON backup
               </a>
             </Button>
+          </div>
+          <div className="space-y-2 border-t border-border pt-4">
+            <Label htmlFor="habit-import-file">Import habits from a PROJECT 365 workbook (.xlsx)</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="habit-import-file"
+                ref={habitFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="min-h-11 max-w-xs"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void importHabits(file);
+                  event.target.value = "";
+                }}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={habitImportPending}
+                onClick={() => habitFileRef.current?.click()}
+              >
+                {habitImportPending ? "Importing…" : "Import habits"}
+              </Button>
+            </div>
+            <p className={styles.rowMeta}>
+              Imports habits, schedules and check-ins from the workbook. Existing habits are reused by name.
+            </p>
           </div>
           <div className="space-y-2 border-t border-border pt-4">
             <Label htmlFor="backup-file">Restore a JSON backup</Label>
