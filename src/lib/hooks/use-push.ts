@@ -174,8 +174,8 @@ export function usePushNotifications(userId: string) {
       const registration = await navigator.serviceWorker.ready;
       const options = {
         body: "If you see this, notifications work on this device.",
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
+        icon: "/icons/icon-notification.png",
+        badge: "/icons/icon-notification.png",
         vibrate: [200, 100, 200],
         tag: "daymark-device-test",
         data: { url: "/app/today" },

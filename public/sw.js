@@ -256,8 +256,8 @@ self.addEventListener("push", (event) => {
     const title = data.title ?? "Daymark reminder";
     const options = {
       body: data.body ?? "Your habit is due now. Open Daymark for the nudge.",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: "/icons/icon-notification.png",
+      badge: "/icons/icon-notification.png",
       vibrate: [200, 100, 200],
       tag: "daymark-reminder",
       renotify: true,
