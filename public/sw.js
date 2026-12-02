@@ -2,7 +2,10 @@
  * Keep the allowlists in sync with src/domain/offline.ts. Never cache auth,
  * owner, social, export, or RSC responses; never replay writes here.
  */
-const VERSION = "v4";
+const VERSION = "v5";
+const BUILD = "sw-2026-12-02-1";
+const DEBUG = "daymark-debug";
+const LAST_PUSH = "/__daymark__/last-push";
 const STATIC = `daymark-static-${VERSION}`;
 const META = `daymark-meta-${VERSION}`;
 const PRIVATE_PREFIX = `daymark-private-${VERSION}-`;
@@ -223,6 +226,10 @@ self.addEventListener("message", (event) => {
     event.waitUntil(withWorkspaceLock(clearWorkspace).then(() => event.ports[0]?.postMessage(true)));
   } else if (event.data?.type === "DAYMARK_PREPARE_WORKSPACE" && /^\/app(?:\/|$)/.test(new URL(source.url).pathname)) {
     event.waitUntil(prepareWorkspace(source, event.data).catch(() => undefined));
+  } else if (event.data?.type === "DAYMARK_SW_INFO") {
+    event.ports[0]?.postMessage({ build: BUILD, pushHandler: true });
+  } else if (event.data?.type === "SKIP_WAITING") {
+    event.waitUntil(self.skipWaiting());
   }
 });
 
@@ -233,8 +240,21 @@ self.addEventListener("push", (event) => {
   } catch {
     data = {};
   }
-  event.waitUntil(
-    self.registration.showNotification(data.title ?? "Daymark reminder", {
+  event.waitUntil((async () => {
+    // Receipt marker so the app can prove the push actually reached this device.
+    try {
+      const debug = await caches.open(DEBUG);
+      await debug.put(LAST_PUSH, Response.json({
+        at: Date.now(),
+        build: BUILD,
+        title: data.title ?? null,
+        body: data.body ?? null,
+      }));
+    } catch {
+      // Diagnostics must never block delivery.
+    }
+    const title = data.title ?? "Daymark reminder";
+    const options = {
       body: data.body ?? "Your habit is due now. Open Daymark for the nudge.",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
@@ -242,8 +262,20 @@ self.addEventListener("push", (event) => {
       tag: "daymark-reminder",
       renotify: true,
       data: { url: data.data?.url ?? "/app/today" },
-    })
-  );
+    };
+    try {
+      await self.registration.showNotification(title, options);
+    } catch {
+      // Safari/older engines may reject individual options; retry without them.
+      const safe = { ...options };
+      delete safe.renotify;
+      try {
+        await self.registration.showNotification(title, safe);
+      } catch {
+        // Nothing else we can do; the receipt marker still records the push.
+      }
+    }
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {

@@ -185,8 +185,53 @@ export function usePushNotifications(userId: string) {
     },
   });
 
+  /** Reads the service worker build and the last push receipt cached on this
+   *  device. Proves whether a push reached the worker at all. */
+  const checkDelivery = useMutation({
+    mutationFn: async () => {
+      if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+        throw new Error("Service workers are not available here.");
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const worker = registration.active;
+      const build = await new Promise<string>((resolve) => {
+        if (!worker) {
+          resolve("no active service worker");
+          return;
+        }
+        const channel = new MessageChannel();
+        const timer = window.setTimeout(() => resolve("no response (outdated service worker)"), 2000);
+        channel.port1.onmessage = (event) => {
+          window.clearTimeout(timer);
+          resolve(String(event.data?.build ?? "unknown"));
+        };
+        worker.postMessage({ type: "DAYMARK_SW_INFO" }, [channel.port2]);
+      });
+      let lastPush: { at?: number; title?: string | null } | null = null;
+      try {
+        const cache = await caches.open("daymark-debug");
+        const response = await cache.match("/__daymark__/last-push");
+        if (response) lastPush = await response.json();
+      } catch {
+        lastPush = null;
+      }
+      return { build, lastPush };
+    },
+  });
+
+  const refreshWorker = useMutation({
+    mutationFn: async () => {
+      if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.ready;
+        await registration.update();
+      }
+      if (typeof window !== "undefined") window.location.reload();
+      return true;
+    },
+  });
+
   const supported = typeof window !== "undefined" && typeof Notification !== "undefined" && "serviceWorker" in navigator && Boolean(publicKey);
-  const pushError = enable.error ?? disable.error ?? resubscribe.error ?? send.error ?? testLocal.error;
+  const pushError = enable.error ?? disable.error ?? resubscribe.error ?? send.error ?? testLocal.error ?? checkDelivery.error;
 
   return {
     supported,
@@ -199,6 +244,8 @@ export function usePushNotifications(userId: string) {
     resubscribe,
     send,
     testLocal,
+    checkDelivery,
+    refreshWorker,
     error: pushError,
   };
 }

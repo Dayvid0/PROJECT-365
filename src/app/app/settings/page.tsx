@@ -421,6 +421,31 @@ export default function SettingsPage() {
               >
                 {push.testLocal.isPending ? "Showing…" : "Show notification on this device"}
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={push.checkDelivery.isPending}
+                onClick={() => void push.checkDelivery.mutateAsync().then((result) => {
+                  const received = result.lastPush?.at
+                    ? new Date(result.lastPush.at).toLocaleString()
+                    : "none";
+                  toast.message("Push delivery check", {
+                    description: `Service worker: ${result.build}. Last push received on this device: ${received}.`,
+                  });
+                }).catch((error: unknown) => {
+                  toast.error("Push check failed", { description: errorMessage(error) });
+                })}
+              >
+                {push.checkDelivery.isPending ? "Checking…" : "Check push delivery"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={push.refreshWorker.isPending}
+                onClick={() => void push.refreshWorker.mutateAsync()}
+              >
+                {push.refreshWorker.isPending ? "Refreshing…" : "Refresh app"}
+              </Button>
             </div>
           </div>
         </CardContent>

@@ -61,7 +61,11 @@ async function sendToSubscription(
     process.env.VAPID_PRIVATE_KEY!
   );
   try {
-    await sendNotification({ endpoint: subscription.endpoint, keys: subscription.keys! }, payload);
+    await sendNotification(
+      { endpoint: subscription.endpoint, keys: subscription.keys! },
+      payload,
+      { urgency: "high", TTL: 900 }
+    );
     return { endpoint: subscription.endpoint, ok: true };
   } catch (error) {
     const statusCode = (error as { statusCode?: number } | null)?.statusCode;

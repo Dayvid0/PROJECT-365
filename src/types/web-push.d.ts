@@ -13,6 +13,7 @@ declare module "web-push" {
 
   export interface WebPushSendOptions {
     TTL?: number;
+    urgency?: "very-low" | "low" | "normal" | "high";
     topic?: string;
     headers?: Record<string, string>;
   }
