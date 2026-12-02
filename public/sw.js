@@ -234,7 +234,7 @@ self.addEventListener("message", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let data: { title?: string; body?: string; data?: { url?: string } } = {};
+  let data = {};
   try {
     data = event.data ? event.data.json() : {};
   } catch {
