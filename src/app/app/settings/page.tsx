@@ -345,6 +345,11 @@ export default function SettingsPage() {
             <p className={styles.rowMeta}>
               Permission: <strong>{push.permission}</strong> · This device:{" "}
               <strong>{push.deviceSubscribed ? "subscribed" : "not subscribed"}</strong>
+              {push.deviceEndpoint ? (
+                <span className="block break-all text-xs text-muted-foreground">
+                  Endpoint: {push.deviceEndpoint.slice(0, 56)}…
+                </span>
+              ) : null}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -366,6 +371,18 @@ export default function SettingsPage() {
               <Button
                 variant="outline"
                 size="sm"
+                disabled={!push.supported || push.resubscribe.isPending}
+                onClick={() => void push.resubscribe.mutateAsync().then(() => {
+                  toast.success("This device re-subscribed", { description: "Now send a test notification." });
+                }).catch((error: unknown) => {
+                  toast.error("Could not re-subscribe", { description: errorMessage(error) });
+                })}
+              >
+                {push.resubscribe.isPending ? "Re-subscribing…" : "Re-subscribe this device"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 disabled={!push.supported}
                 onClick={async () => {
                   try {
@@ -374,11 +391,13 @@ export default function SettingsPage() {
                       failure: string | null;
                       attempted: number;
                       succeeded: number;
+                      endpoint: string | null;
                       detail: string | null;
                     }>("/api/workspace/push/test", { method: "POST" });
                     if (result.sent) {
+                      const sameDevice = Boolean(push.deviceEndpoint && result.endpoint === push.deviceEndpoint);
                       toast.success("Test notification sent", {
-                        description: `Delivered to ${result.succeeded} of ${result.attempted} registered device(s). Check the notification bar.`,
+                        description: `Delivered to ${result.succeeded} of ${result.attempted} registered device(s). ${sameDevice ? "Sent to this device's subscription." : "Sent to a different registered device."}`,
                       });
                     } else {
                       toast.error("Test notification not sent", { description: result.detail ?? result.failure ?? "Unknown reason." });

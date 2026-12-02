@@ -33,6 +33,7 @@ export function usePushNotifications(userId: string) {
   );
   const [enabled, setEnabled] = useState(false);
   const [deviceSubscribed, setDeviceSubscribed] = useState(false);
+  const [deviceEndpoint, setDeviceEndpoint] = useState<string | null>(null);
   const [publicKey, setPublicKey] = useState("");
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export function usePushNotifications(userId: string) {
       if (!cancelled) {
         setEnabled(isEnabled);
         setDeviceSubscribed(isEnabled);
+        setDeviceEndpoint(subscription?.endpoint ?? null);
       }
       return isEnabled;
     }
@@ -84,6 +86,7 @@ export function usePushNotifications(userId: string) {
         method: "PUT",
         body: JSON.stringify({ endpoint: subscription.endpoint, keys: subscriptionKeys(subscription) }),
       });
+      setDeviceEndpoint(subscription.endpoint);
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(userId) });
       return true;
     },
@@ -113,8 +116,41 @@ export function usePushNotifications(userId: string) {
     onSuccess: () => {
       setEnabled(false);
       setDeviceSubscribed(false);
+      setDeviceEndpoint(null);
     },
     onError: () => undefined,
+  });
+
+  /** Forces a fresh subscription for this device. Use when the server says it
+   *  delivered but this device shows nothing (stale or orphaned endpoint). */
+  const resubscribe = useMutation({
+    mutationFn: async () => {
+      if (typeof window === "undefined" || typeof Notification === "undefined") {
+        throw new Error("Notifications are not supported here.");
+      }
+      if (!publicKey) throw new Error("Push is not configured on the server.");
+      const nextPermission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+      setPermission(nextPermission);
+      if (nextPermission !== "granted") throw new Error(`Permission is ${nextPermission}, not granted.`);
+      const registration = await navigator.serviceWorker.ready;
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) await existing.unsubscribe();
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+      await apiFetch("/api/workspace/push/subscribe", {
+        method: "PUT",
+        body: JSON.stringify({ endpoint: subscription.endpoint, keys: subscriptionKeys(subscription) }),
+      });
+      setEnabled(true);
+      setDeviceSubscribed(true);
+      setDeviceEndpoint(subscription.endpoint);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(userId) });
+      return subscription.endpoint;
+    },
   });
 
   const send = useMutation({
@@ -150,15 +186,17 @@ export function usePushNotifications(userId: string) {
   });
 
   const supported = typeof window !== "undefined" && typeof Notification !== "undefined" && "serviceWorker" in navigator && Boolean(publicKey);
-  const pushError = enable.error ?? disable.error ?? send.error ?? testLocal.error;
+  const pushError = enable.error ?? disable.error ?? resubscribe.error ?? send.error ?? testLocal.error;
 
   return {
     supported,
     permission,
     enabled,
     deviceSubscribed,
+    deviceEndpoint,
     enable,
     disable,
+    resubscribe,
     send,
     testLocal,
     error: pushError,
