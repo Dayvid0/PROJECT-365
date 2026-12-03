@@ -9,6 +9,13 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
+  if (process.env.NODE_ENV === "production" && !secret) {
+    console.error("[cron/push] CRON_SECRET is not configured.");
+    return Response.json(
+      { error: { code: "MISCONFIGURED", message: "CRON_SECRET is not configured." } },
+      { status: 503 }
+    );
+  }
   if (secret) {
     const auth = request.headers.get("authorization") ?? "";
     if (auth !== `Bearer ${secret}`) {

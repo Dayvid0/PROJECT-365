@@ -38,7 +38,7 @@ export async function importHabitsFromWorkbook(
   for (const imported of parsed.habits) {
     const key = imported.name.replace(/\s+/g, " ").trim().toLowerCase();
     const existing = habits.find(
-      (habit) => habit.name.trim().toLowerCase() === key
+      (habit) => habit.name.replace(/\s+/g, " ").trim().toLowerCase() === key
     );
     if (existing) {
       habitIds.set(key, existing.id);

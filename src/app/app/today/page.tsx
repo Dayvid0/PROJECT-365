@@ -132,6 +132,9 @@ function TodaySchedule({ now }: { now: number }) {
   const activeHabits = habits.filter((habit) => habit.isActive);
   const week = Array.from({ length: 7 }, (_, index) => {
     const day = addDays(weekStart, index);
+    const potential = activeHabits.flatMap((habit) =>
+      scheduledOpportunitiesForRange(schedules, [], day, day, habit.id)
+    );
     const opportunities = activeHabits.flatMap((habit) =>
       scheduledOpportunitiesForRange(schedules, exceptions, day, day, habit.id)
     );
@@ -152,9 +155,9 @@ function TodaySchedule({ now }: { now: number }) {
           (log.status ?? 0) > 0
       )
     ).length;
-    const resting = exceptions.some(
-      (item) => item.startDate <= day && day <= item.endDate
-    );
+    // A rest day is a day that would have had opportunities but every one of
+    // them is excused. A day with nothing scheduled at all is simply blank.
+    const resting = potential.length > 0 && opportunities.length === 0;
     const dayLabel = new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, {
       weekday: "long",
       month: "short",

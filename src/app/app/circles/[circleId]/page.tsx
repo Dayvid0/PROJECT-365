@@ -36,6 +36,7 @@ import { CircleChallengesPanel } from "@/components/circles/circle-challenges-pa
 import { CircleReceivedSupportPanel } from "@/components/circles/circle-received-support-panel";
 import { CircleSupportPanel } from "@/components/circles/circle-support-panel";
 import { errorMessage } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import {
   canDeleteCircle,
   canManageCircle,
@@ -150,12 +151,12 @@ export default function CircleDetailPage() {
   };
 
   const copyLink = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/app/circles/invites/${token}`
-      );
+    const copied = await copyText(
+      `${window.location.origin}/app/circles/invites/${token}`
+    );
+    if (copied) {
       toast.success("Circle invite link copied");
-    } catch {
+    } else {
       toast.error("Could not copy link");
     }
   };

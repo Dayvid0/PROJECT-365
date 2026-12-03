@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { copyText } from "@/lib/clipboard";
 import {
   useCircles,
   useCreateCircle,
@@ -55,12 +56,12 @@ export default function CirclesPage() {
   };
 
   const copyLink = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/app/circles/invites/${token}`
-      );
+    const copied = await copyText(
+      `${window.location.origin}/app/circles/invites/${token}`
+    );
+    if (copied) {
       toast.success("Circle invite link copied");
-    } catch {
+    } else {
       toast.error("Could not copy link", { description: "Open the invite to copy it instead." });
     }
   };

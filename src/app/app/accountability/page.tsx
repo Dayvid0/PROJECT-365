@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import {
   useBootstrap,
 } from "@/lib/hooks/use-workspace";
@@ -133,12 +134,12 @@ export default function AccountabilityPage() {
   };
 
   const copyInviteLink = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/app/accountability/invites/${token}`
-      );
+    const copied = await copyText(
+      `${window.location.origin}/app/accountability/invites/${token}`
+    );
+    if (copied) {
       toast.success("Invite link copied");
-    } catch {
+    } else {
       toast.error("Could not copy link", { description: "Open the link and copy it from the address bar." });
     }
   };

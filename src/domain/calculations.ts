@@ -116,26 +116,45 @@ export function currentStreak(
   scheduledDates?: string[]
 ): number {
   const statuses = statusByDate(logs);
+  const todayKey = format(today, "yyyy-MM-dd");
 
   if (scheduledDates?.length) {
-    const todayKey = format(today, "yyyy-MM-dd");
     const eligible = [...new Set(scheduledDates)]
       .filter((date) => date <= todayKey)
       .sort()
       .reverse();
     let streak = 0;
+    let graceUsed = false;
     for (const date of eligible) {
-      if (statuses.get(date) !== 1) break;
-      streak += 1;
+      const status = statuses.get(date);
+      if (status === 1) {
+        streak += 1;
+        continue;
+      }
+      // Today's opportunity may simply not be logged yet. Give it one grace
+      // pass so an incomplete today does not erase yesterday's streak. An
+      // explicit miss or partial still breaks the run.
+      if (!graceUsed && date === todayKey && status === undefined) {
+        graceUsed = true;
+        continue;
+      }
+      break;
     }
     return streak;
   }
 
   let streak = 0;
+  let graceUsed = false;
   let cursor = today;
   while (true) {
-    if (statuses.get(format(cursor, "yyyy-MM-dd")) !== 1) break;
-    streak += 1;
+    const status = statuses.get(format(cursor, "yyyy-MM-dd"));
+    if (status === 1) {
+      streak += 1;
+    } else if (!graceUsed && cursor.getTime() === today.getTime() && status === undefined) {
+      graceUsed = true;
+    } else {
+      break;
+    }
     cursor = subDays(cursor, 1);
   }
   return streak;

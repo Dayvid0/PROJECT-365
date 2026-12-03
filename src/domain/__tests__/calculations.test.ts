@@ -111,6 +111,24 @@ describe("rates and streaks", () => {
     ).toBe(3);
   });
 
+  it("does not break the streak when today is scheduled but not logged yet", () => {
+    const today = new Date("2026-03-03T12:00:00.000Z");
+    const logs = [log("2026-03-01"), log("2026-03-02")];
+    const scheduled = ["2026-03-01", "2026-03-02", "2026-03-03"];
+
+    expect(currentStreak(logs, today, scheduled)).toBe(2);
+    expect(currentStreak(logs, today)).toBe(2);
+  });
+
+  it("still breaks the streak when today is explicitly missed", () => {
+    const today = new Date("2026-03-03T12:00:00.000Z");
+    const logs = [log("2026-03-01"), log("2026-03-02"), log("2026-03-03", "a", 0)];
+
+    expect(
+      currentStreak(logs, today, ["2026-03-01", "2026-03-02", "2026-03-03"])
+    ).toBe(0);
+  });
+
   it("formats ratios with one decimal", () => {
     expect(formatPercent(0.727)).toBe("72.7%");
   });
