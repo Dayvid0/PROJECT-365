@@ -1,0 +1,32 @@
+"use client";
+
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
+import { DailyReflection } from "@/components/reflection/daily-reflection";
+import DashboardNewConcept from "@/components/dashboard/dashboard-new-concept";
+
+export default function DashboardPreviewPage() {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <span className="text-[var(--label-accent)] text-xs font-bold tracking-[0.16em] uppercase">
+          Preview
+        </span>
+        <h1 className="font-[var(--font-newsreader)] text-[clamp(2rem,4vw,2.75rem)] leading-[1.05] font-medium tracking-[-0.05em]">
+          Dashboard · new concept
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          First-open reflection and the redesigned dashboard. The current dashboard remains
+          available at <Link className="text-primary font-semibold hover:underline" href="/app">/app</Link>.
+        </p>
+      </div>
+      <DailyReflection />
+      <DashboardNewConcept />
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Sparkles className="size-3" aria-hidden="true" />
+        Preview build — figures are live workspace data where available, reflection and reading
+        hub use in-memory demo state.
+      </p>
+    </div>
+  );
+}
