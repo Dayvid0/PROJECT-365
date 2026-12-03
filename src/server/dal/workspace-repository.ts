@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte, max, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, max, or, sql } from "drizzle-orm";
 import { ulid } from "ulidx";
 import { resolveStatus, buildMonthlySnapshot, shiftMonth } from "@/domain/calculations";
 import {
@@ -13,11 +13,16 @@ import type { WorkspaceBackupInput } from "@/domain/backup";
 import type {
   AnalyticsRangeData,
   BootstrapData,
+  DailyReflectionState,
   Habit,
   HabitLog,
   HabitReminder,
   HabitSchedule,
   MonthlySnapshot,
+  ReadingBook,
+  ReadingBookDetail,
+  ReadingNote,
+  ReadingSession,
   ScheduleException,
   ScheduledOpportunity,
   UserProfile,
@@ -25,10 +30,15 @@ import type {
 import type {
   CreateHabitInput,
   CreateScheduleVersionInput,
+  DailyReflectionUpsertInput,
   DeleteLogInput,
   HabitReminderInput,
   PreferencesPatchSchemaType,
   ProfilePatchInput,
+  ReadingBookInput,
+  ReadingBookPatchInput,
+  ReadingNoteInput,
+  ReadingSessionUpsertInput,
   ScheduleExceptionInput,
   UpdateHabitInput,
   UpsertLogsInput,
@@ -43,6 +53,7 @@ import {
   circleMemberships,
   circleReactions,
   circles,
+  dailyReflections,
   habitLogs,
   habitReminders,
   habitScheduleExceptions,
@@ -54,6 +65,9 @@ import {
   publicChallengeParticipants,
   publicChallenges,
   pushSubscriptions,
+  readingBooks,
+  readingNotes,
+  readingSessions,
   safetyControls,
   safetyReports,
   sessions,
@@ -62,10 +76,14 @@ import {
   users,
   verifications,
   weeklyReviews,
+  type DailyReflectionRow,
   type HabitLogRow,
   type HabitReminderRow,
   type HabitRow,
   type HabitScheduleVersionRow,
+  type ReadingBookRow,
+  type ReadingNoteRow,
+  type ReadingSessionRow,
   type ScheduleExceptionRow,
 } from "@/server/db/schema";
 import { insertInBatches } from "./batch";
@@ -153,6 +171,68 @@ function toReminder(row: HabitReminderRow): HabitReminder {
     stopAfterCompletion: row.stopAfterCompletion,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+function toDailyReflection(row: DailyReflectionRow): DailyReflectionState {
+  return {
+    date: row.date,
+    itemId: row.itemId,
+    phase: row.phase,
+    note: row.note,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toReadingBook(row: ReadingBookRow): ReadingBook {
+  return {
+    id: row.id,
+    habitId: row.habitId,
+    title: row.title,
+    author: row.author,
+    totalPages: row.totalPages,
+    currentPage: row.currentPage,
+    completionRule: row.completionRule,
+    coverImageUrl: row.coverImageUrl,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toReadingSession(row: ReadingSessionRow): ReadingSession {
+  return {
+    id: row.id,
+    bookId: row.bookId,
+    date: row.date,
+    startPage: row.startPage,
+    endPage: row.endPage,
+    pagesRead: row.pagesRead,
+    minutes: row.minutes,
+    note: row.note,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toReadingNote(row: ReadingNoteRow): ReadingNote {
+  return {
+    id: row.id,
+    bookId: row.bookId,
+    date: row.date,
+    page: row.page,
+    body: row.body,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function readingRuleMet(
+  rule: ReadingBook["completionRule"],
+  pagesRead: number,
+  minutes: number
+): boolean {
+  if (rule === "page-1") return pagesRead >= 1;
+  if (rule === "page-10") return pagesRead >= 10;
+  return minutes >= 15;
 }
 
 function logId(userId: string, habitId: string, date: string, occurrence: number): string {
@@ -309,6 +389,7 @@ async function getProfile(userId: string): Promise<UserProfile> {
     remindersEnabled: preference?.remindersEnabled ?? false,
     quietHoursStart: preference?.quietHoursStart ?? "22:00",
     quietHoursEnd: preference?.quietHoursEnd ?? "07:00",
+    dailyReflectionEnabled: preference?.dailyReflectionEnabled ?? true,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -974,6 +1055,7 @@ export const workspaceRepository = {
       ...(patch.remindersEnabled !== undefined ? { remindersEnabled: patch.remindersEnabled } : {}),
       ...(patch.quietHoursStart !== undefined ? { quietHoursStart: patch.quietHoursStart } : {}),
       ...(patch.quietHoursEnd !== undefined ? { quietHoursEnd: patch.quietHoursEnd } : {}),
+      ...(patch.dailyReflectionEnabled !== undefined ? { dailyReflectionEnabled: patch.dailyReflectionEnabled } : {}),
       updatedAt: new Date(),
     }).where(eq(userPreferences.userId, userId));
     return getProfile(userId);
@@ -1165,6 +1247,7 @@ export const workspaceRepository = {
           remindersEnabled: backup.profile.remindersEnabled,
           quietHoursStart: backup.profile.quietHoursStart,
           quietHoursEnd: backup.profile.quietHoursEnd,
+          dailyReflectionEnabled: backup.profile.dailyReflectionEnabled,
           updatedAt: now,
         })
         .where(eq(userPreferences.userId, userId));
@@ -1290,6 +1373,257 @@ export const workspaceRepository = {
       );
       await tx.delete(users).where(eq(users.id, userId));
     });
+  },
+
+  async getDailyReflection(userId: string, date: string): Promise<DailyReflectionState | null> {
+    const [row] = await db
+      .select()
+      .from(dailyReflections)
+      .where(and(eq(dailyReflections.userId, userId), eq(dailyReflections.date, date)))
+      .limit(1);
+    return row ? toDailyReflection(row) : null;
+  },
+
+  async upsertDailyReflection(userId: string, input: DailyReflectionUpsertInput): Promise<DailyReflectionState> {
+    await ensurePreferences(userId);
+    const [row] = await db
+      .insert(dailyReflections)
+      .values({
+        userId,
+        date: input.date,
+        itemId: input.itemId,
+        phase: input.phase,
+        note: input.note ?? null,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [dailyReflections.userId, dailyReflections.date],
+        set: {
+          itemId: input.itemId,
+          phase: input.phase,
+          note: input.note ?? null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    if (!row) throw new Error("Failed to save daily reflection.");
+    return toDailyReflection(row);
+  },
+
+  async listReadingBooks(userId: string): Promise<ReadingBookDetail[]> {
+    const books = await db
+      .select()
+      .from(readingBooks)
+      .where(eq(readingBooks.userId, userId))
+      .orderBy(desc(readingBooks.updatedAt));
+    const details: ReadingBookDetail[] = [];
+    for (const book of books) {
+      details.push(await this.getReadingBookDetail(userId, book.id, book));
+    }
+    return details;
+  },
+
+  async getReadingBookDetail(userId: string, bookId: string, knownBook?: ReadingBookRow): Promise<ReadingBookDetail> {
+    const book = knownBook ?? (
+      await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).limit(1)
+    )[0];
+    if (!book) throw new NotFoundError("Reading book not found.");
+
+    const [sessionRows, noteRows, linkedLogRow] = await Promise.all([
+      db.select().from(readingSessions).where(and(eq(readingSessions.userId, userId), eq(readingSessions.bookId, bookId))).orderBy(desc(readingSessions.date), desc(readingSessions.updatedAt)),
+      db.select().from(readingNotes).where(and(eq(readingNotes.userId, userId), eq(readingNotes.bookId, bookId))).orderBy(desc(readingNotes.date), desc(readingNotes.createdAt)),
+      book.habitId
+        ? db.select().from(habitLogs).where(and(eq(habitLogs.userId, userId), eq(habitLogs.habitId, book.habitId), eq(habitLogs.date, new Date().toISOString().slice(0, 10)), eq(habitLogs.occurrence, 1))).limit(1)
+        : Promise.resolve([]),
+    ]);
+
+    return {
+      ...toReadingBook(book),
+      sessions: sessionRows.map(toReadingSession),
+      notes: noteRows.map(toReadingNote),
+      linkedCheckIn: linkedLogRow[0] ? toLog(linkedLogRow[0]) : null,
+    };
+  },
+
+  async createReadingBook(userId: string, input: ReadingBookInput): Promise<ReadingBookDetail> {
+    if (input.habitId) {
+      const [habit] = await db.select({ id: habits.id }).from(habits).where(and(eq(habits.id, input.habitId), eq(habits.userId, userId))).limit(1);
+      if (!habit) throw new ValidationError("Linked habit not found.");
+    }
+    const [row] = await db.insert(readingBooks).values({
+      id: ulid(),
+      userId,
+      habitId: input.habitId ?? null,
+      title: input.title,
+      author: input.author,
+      totalPages: input.totalPages,
+      currentPage: Math.max(0, Math.min(input.currentPage ?? 0, input.totalPages)),
+      completionRule: input.completionRule ?? "page-10",
+      coverImageUrl: input.coverImageUrl ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }).returning();
+    if (!row) throw new Error("Failed to create reading book.");
+    return this.getReadingBookDetail(userId, row.id, row);
+  },
+
+  async updateReadingBook(userId: string, bookId: string, patch: ReadingBookPatchInput): Promise<ReadingBookDetail> {
+    const [existing] = await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).limit(1);
+    if (!existing) throw new NotFoundError("Reading book not found.");
+    if (patch.habitId) {
+      const [habit] = await db.select({ id: habits.id }).from(habits).where(and(eq(habits.id, patch.habitId), eq(habits.userId, userId))).limit(1);
+      if (!habit) throw new ValidationError("Linked habit not found.");
+    }
+    const totalPages = patch.totalPages ?? existing.totalPages;
+    const [row] = await db.update(readingBooks).set({
+      ...(patch.habitId !== undefined ? { habitId: patch.habitId } : {}),
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.author !== undefined ? { author: patch.author } : {}),
+      ...(patch.totalPages !== undefined ? { totalPages: patch.totalPages } : {}),
+      ...(patch.currentPage !== undefined ? { currentPage: Math.max(0, Math.min(patch.currentPage, totalPages)) } : {}),
+      ...(patch.completionRule !== undefined ? { completionRule: patch.completionRule } : {}),
+      ...(patch.coverImageUrl !== undefined ? { coverImageUrl: patch.coverImageUrl } : {}),
+      updatedAt: new Date(),
+    }).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).returning();
+    if (!row) throw new NotFoundError("Reading book not found.");
+    return this.getReadingBookDetail(userId, bookId, row);
+  },
+
+  async deleteReadingBook(userId: string, bookId: string): Promise<void> {
+    const result = await db.delete(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).returning({ id: readingBooks.id });
+    if (!result[0]) throw new NotFoundError("Reading book not found.");
+  },
+
+  async upsertReadingSession(userId: string, input: ReadingSessionUpsertInput): Promise<ReadingBookDetail> {
+    const [book] = await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, input.bookId))).limit(1);
+    if (!book) throw new NotFoundError("Reading book not found.");
+    if (input.endPage < input.startPage) throw new ValidationError("End page cannot be before start page.");
+    if (input.endPage > book.totalPages) throw new ValidationError("End page cannot exceed total pages.");
+
+    const completionRule = input.completionRule ?? book.completionRule;
+    const qualifies = readingRuleMet(completionRule, input.pagesRead, input.minutes ?? 0);
+    const now = new Date();
+
+    await db.transaction(async (tx) => {
+      await tx.insert(readingSessions).values({
+        id: ulid(),
+        userId,
+        bookId: input.bookId,
+        date: input.date,
+        startPage: input.startPage,
+        endPage: input.endPage,
+        pagesRead: input.pagesRead,
+        minutes: input.minutes ?? 0,
+        note: input.note ?? null,
+        createdAt: now,
+        updatedAt: now,
+      }).onConflictDoUpdate({
+        target: [readingSessions.userId, readingSessions.bookId, readingSessions.date],
+        set: {
+          startPage: input.startPage,
+          endPage: input.endPage,
+          pagesRead: input.pagesRead,
+          minutes: input.minutes ?? 0,
+          note: input.note ?? null,
+          updatedAt: now,
+        },
+      });
+
+      await tx.update(readingBooks).set({
+        currentPage: Math.max(book.currentPage, input.endPage),
+        completionRule,
+        updatedAt: now,
+      }).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, input.bookId)));
+
+      if (book.habitId) {
+        if (qualifies) {
+          await tx.insert(habitLogs).values({
+            id: logId(userId, book.habitId, input.date, 1),
+            userId,
+            habitId: book.habitId,
+            date: input.date,
+            status: 1,
+            occurrence: 1,
+            value: input.pagesRead,
+            unit: "pages",
+            note: input.note ?? null,
+            source: "reading",
+            createdAt: now,
+            updatedAt: now,
+            editedAt: now,
+            isSkip: false,
+            plannedBreak: false,
+          }).onConflictDoUpdate({
+            target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
+            set: {
+              status: 1,
+              value: input.pagesRead,
+              unit: "pages",
+              note: input.note ?? null,
+              source: "reading",
+              updatedAt: now,
+              editedAt: now,
+              isSkip: false,
+              plannedBreak: false,
+            },
+          });
+        } else {
+          await tx.delete(habitLogs).where(and(
+            eq(habitLogs.userId, userId),
+            eq(habitLogs.habitId, book.habitId),
+            eq(habitLogs.date, input.date),
+            eq(habitLogs.occurrence, 1),
+            eq(habitLogs.source, "reading"),
+          ));
+        }
+      }
+    });
+
+    return this.getReadingBookDetail(userId, input.bookId);
+  },
+
+  async deleteReadingSession(userId: string, bookId: string, date: string): Promise<ReadingBookDetail> {
+    const [book] = await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).limit(1);
+    if (!book) throw new NotFoundError("Reading book not found.");
+    await db.transaction(async (tx) => {
+      await tx.delete(readingSessions).where(and(eq(readingSessions.userId, userId), eq(readingSessions.bookId, bookId), eq(readingSessions.date, date)));
+      if (book.habitId) {
+        await tx.delete(habitLogs).where(and(
+          eq(habitLogs.userId, userId),
+          eq(habitLogs.habitId, book.habitId),
+          eq(habitLogs.date, date),
+          eq(habitLogs.occurrence, 1),
+          eq(habitLogs.source, "reading"),
+        ));
+      }
+      // Recompute current page from remaining sessions; never inflate above existing.
+      const [remaining] = await tx.select({ maxEnd: max(readingSessions.endPage) }).from(readingSessions).where(and(eq(readingSessions.userId, userId), eq(readingSessions.bookId, bookId)));
+      const nextPage = Math.max(0, remaining?.maxEnd ?? 0);
+      await tx.update(readingBooks).set({ currentPage: nextPage, updatedAt: new Date() }).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId)));
+    });
+    return this.getReadingBookDetail(userId, bookId);
+  },
+
+  async createReadingNote(userId: string, input: ReadingNoteInput): Promise<ReadingNote> {
+    const [book] = await db.select({ id: readingBooks.id }).from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, input.bookId))).limit(1);
+    if (!book) throw new NotFoundError("Reading book not found.");
+    const [row] = await db.insert(readingNotes).values({
+      id: ulid(),
+      userId,
+      bookId: input.bookId,
+      date: input.date,
+      page: input.page ?? null,
+      body: input.body,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }).returning();
+    if (!row) throw new Error("Failed to create reading note.");
+    return toReadingNote(row);
+  },
+
+  async deleteReadingNote(userId: string, bookId: string, noteId: string): Promise<void> {
+    const result = await db.delete(readingNotes).where(and(eq(readingNotes.userId, userId), eq(readingNotes.bookId, bookId), eq(readingNotes.id, noteId))).returning({ id: readingNotes.id });
+    if (!result[0]) throw new NotFoundError("Reading note not found.");
   },
 
   async nextHabitPosition(userId: string): Promise<number> {

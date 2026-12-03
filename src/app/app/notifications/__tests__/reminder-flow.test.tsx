@@ -26,7 +26,7 @@ function openNotifications(userId: string) {
     user: {
       id: userId, name: "Test account", email: "reminders@example.test", timezone: "Africa/Kampala",
       theme: "light", notificationTime: "08:00", onboardingCompleted: true, streakPolicy: "strict",
-      remindersEnabled: true, quietHoursStart: "22:00", quietHoursEnd: "07:00", createdAt: `${date}T00:00:00Z`,
+      remindersEnabled: true, quietHoursStart: "22:00", quietHoursEnd: "07:00", dailyReflectionEnabled: true, createdAt: `${date}T00:00:00Z`,
     },
     habits: [{
       id: habitId, name: "Morning walk", description: null, category: "health", order: 0,

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Archive,
   ArchiveRestore,
+  BookOpen,
   ListChecks,
   Pencil,
   Plus,
@@ -204,6 +205,23 @@ export default function HabitsPage() {
           ))}
         </div>
       </div>
+
+      <Card className="border-border bg-card">
+        <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <BookOpen className="mt-0.5 size-4 text-muted-foreground" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium">Reading hub preview</p>
+              <p className="text-xs text-muted-foreground">
+                Explore the front-end reading concept: sessions, private notes, and a demo linked check-in rule.
+              </p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/app/preview/reading">Open reading hub</Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       {isError ? (
         <p className="text-sm text-destructive">Could not load habits. Refresh to retry.</p>

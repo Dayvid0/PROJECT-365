@@ -14,7 +14,7 @@ export type HabitKind = "check_in" | "count" | "timer";
 
 export type CadenceKind = "daily" | "weekly" | "interval" | "monthly";
 
-export type CheckInSource = "manual" | "import" | "timer" | "system";
+export type CheckInSource = "manual" | "import" | "timer" | "system" | "reading";
 
 export type ScheduleExceptionKind = "skip" | "planned_break";
 
@@ -50,6 +50,7 @@ export interface UserProfile {
   remindersEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
+  dailyReflectionEnabled: boolean;
   createdAt: string;
 }
 
@@ -502,4 +503,58 @@ export interface ModeratorSafetyReport extends SafetyReport {
   reporterEmail: string | null;
   reviewedByEmail: string | null;
   targetSummary: string | null;
+}
+
+export type DailyReflectionPhase = "open" | "saved" | "closed";
+
+export interface DailyReflectionState {
+  date: string; // YYYY-MM-DD local day
+  itemId: string;
+  phase: DailyReflectionPhase;
+  note: string | null;
+  updatedAt: string;
+}
+
+export type ReadingCompletionRule = "page-1" | "page-10" | "minutes-15";
+
+export interface ReadingBook {
+  id: string;
+  habitId: string | null;
+  title: string;
+  author: string;
+  totalPages: number;
+  currentPage: number;
+  completionRule: ReadingCompletionRule;
+  coverImageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReadingSession {
+  id: string;
+  bookId: string;
+  date: string;
+  startPage: number;
+  endPage: number;
+  pagesRead: number;
+  minutes: number;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReadingNote {
+  id: string;
+  bookId: string;
+  date: string;
+  page: number | null;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReadingBookDetail extends ReadingBook {
+  sessions: ReadingSession[];
+  notes: ReadingNote[];
+  linkedCheckIn: HabitLog | null;
 }

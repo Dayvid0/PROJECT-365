@@ -75,6 +75,9 @@ export default function DashboardPage() {
           <p className={styles.subtitle}>{monthLabel(month)} at a glance</p>
         </div>
         <div className={cn("flex items-center gap-2", styles.actions)}>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/app/preview">New concept</Link>
+          </Button>
           <MonthNav month={month} onChange={setMonth} />
           <Button
             variant="outline"

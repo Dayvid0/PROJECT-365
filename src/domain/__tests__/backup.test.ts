@@ -28,6 +28,7 @@ const profile: UserProfile = {
   remindersEnabled: true,
   quietHoursStart: "21:30",
   quietHoursEnd: "06:30",
+  dailyReflectionEnabled: true,
   createdAt,
 };
 

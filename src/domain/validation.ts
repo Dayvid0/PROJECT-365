@@ -227,6 +227,7 @@ export const preferencesPatchSchema = z
     remindersEnabled: z.boolean().optional(),
     quietHoursStart: timeSchema.optional(),
     quietHoursEnd: timeSchema.optional(),
+    dailyReflectionEnabled: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "No changes supplied.");
 
@@ -392,6 +393,46 @@ export const deleteAccountSchema = z.object({
   confirmation: z.string().trim().min(1, "Type your email to confirm.").max(320),
 });
 
+export const dailyReflectionUpsertSchema = z.object({
+  date: dateSchema,
+  itemId: z.string().trim().min(1).max(120),
+  phase: z.enum(["open", "saved", "closed"]),
+  note: z.string().trim().max(2000).nullable().optional(),
+});
+
+export const readingBookSchema = z.object({
+  habitId: z.string().trim().min(1).nullable().optional(),
+  title: z.string().trim().min(1).max(200),
+  author: z.string().trim().min(1).max(200),
+  totalPages: z.number().int().min(1).max(100000),
+  currentPage: z.number().int().min(0).max(100000).optional(),
+  completionRule: z.enum(["page-1", "page-10", "minutes-15"]).optional(),
+  coverImageUrl: z.string().trim().max(2048).nullable().optional(),
+});
+
+export const readingBookPatchSchema = readingBookSchema.partial().refine(
+  (value) => Object.keys(value).length > 0,
+  "No changes supplied."
+);
+
+export const readingSessionUpsertSchema = z.object({
+  bookId: z.string().trim().min(1),
+  date: dateSchema,
+  startPage: z.number().int().min(0).max(100000),
+  endPage: z.number().int().min(0).max(100000),
+  pagesRead: z.number().int().min(0).max(100000),
+  minutes: z.number().int().min(0).max(1440).optional().default(0),
+  note: z.string().trim().max(2000).nullable().optional(),
+  completionRule: z.enum(["page-1", "page-10", "minutes-15"]).optional(),
+});
+
+export const readingNoteSchema = z.object({
+  bookId: z.string().trim().min(1),
+  date: dateSchema,
+  page: z.number().int().min(0).max(100000).nullable().optional(),
+  body: z.string().trim().min(1).max(2000),
+});
+
 export type CreateHabitInput = z.infer<typeof createHabitSchema>;
 export type UpdateHabitInput = z.infer<typeof updateHabitSchema>;
 export type UpsertLogsInput = z.infer<typeof upsertLogsSchema>;
@@ -418,3 +459,8 @@ export type SafetyReportInput = z.infer<typeof safetyReportSchema>;
 export type SafetyReportReviewInput = z.infer<typeof safetyReportReviewSchema>;
 export type PublicChallengeProposalInput = z.infer<typeof publicChallengeProposalSchema>;
 export type PublicChallengeDecisionInput = z.infer<typeof publicChallengeDecisionSchema>;
+export type DailyReflectionUpsertInput = z.infer<typeof dailyReflectionUpsertSchema>;
+export type ReadingBookInput = z.infer<typeof readingBookSchema>;
+export type ReadingBookPatchInput = z.infer<typeof readingBookPatchSchema>;
+export type ReadingSessionUpsertInput = z.infer<typeof readingSessionUpsertSchema>;
+export type ReadingNoteInput = z.infer<typeof readingNoteSchema>;

@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import styles from "./daily-reflection.module.css";
 import { format } from "date-fns";
+import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { useDailyReflection, useUpsertDailyReflection } from "@/lib/hooks/use-daily-reflection";
+import { useUpdatePreferences } from "@/lib/hooks/use-workspace";
 
 export interface ReflectionItem {
   id: string;
@@ -184,6 +187,19 @@ export function DailyReflection() {
   const [reflectOpen, setReflectOpen] = useState(false);
   const [reflectNote, setReflectNote] = useState("");
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const userId = useWorkspaceUserId();
+  const reflectionQuery = useDailyReflection(userId, dayKey);
+  const upsertReflection = useUpsertDailyReflection(userId, dayKey);
+  const updatePreferences = useUpdatePreferences(userId);
+
+  useEffect(() => {
+    const reflection = reflectionQuery.data?.reflection;
+    if (!reflection) return;
+    setDayStates((current) => ({
+      ...current,
+      [dayKey]: { phase: reflection.phase, note: reflection.note },
+    }));
+  }, [dayKey, reflectionQuery.data?.reflection]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -200,6 +216,12 @@ export function DailyReflection() {
   const updateToday = (next: DayReflectionState) => {
     setDayStates((current) => ({ ...current, [dayKey]: next }));
     writeDayState(dayKey, next);
+    void upsertReflection.mutateAsync({
+      date: dayKey,
+      itemId: item.id,
+      phase: next.phase,
+      note: next.note ?? null,
+    }).catch(() => undefined);
   };
 
   const continueToday = () => {
@@ -227,6 +249,7 @@ export function DailyReflection() {
     } catch {
       // Storage may be unavailable (private mode); keep the in-memory default.
     }
+    void updatePreferences.mutateAsync({ dailyReflectionEnabled: next }).catch(() => undefined);
   };
 
   const displayText = phase === "saved" ? dayState.note ?? item.text : phase === "open" && reflectOpen ? reflectNote : item.text;

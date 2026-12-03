@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { DailyReflection } from "@/components/reflection/daily-reflection";
 import DashboardNewConcept from "@/components/dashboard/dashboard-new-concept";
+import { HabitModulePreview } from "@/components/preview/habit-module-preview";
 
 export default function DashboardPreviewPage() {
   return (
@@ -22,6 +23,7 @@ export default function DashboardPreviewPage() {
       </div>
       <DailyReflection />
       <DashboardNewConcept />
+      <HabitModulePreview />
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <Sparkles className="size-3" aria-hidden="true" />
         Preview build — dashboard figures are live workspace data; the reflection and reading hub

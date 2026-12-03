@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, Plus } from "lucide-react";
+import { ArrowLeft, BookOpen, ImagePlus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,8 @@ import styles from "@/components/dashboard/dashboard-new-concept.module.css";
 import { formatPercent } from "@/domain/calculations";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
+import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingSession, useReadingBooks, useUpsertReadingSession } from "@/lib/hooks/use-reading";
 
 interface ReadingSession {
   id: string;
@@ -187,9 +189,42 @@ function initialReadingState(book: DemoBook | null): ReadingState {
 const subscribeNoop = () => () => {};
 
 export default function ReadingHubPreviewPage() {
-  const book = DEMO_BOOKS[0] ?? null;
+  const demoBook = DEMO_BOOKS[0] ?? null;
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
-  const [reading, setReading] = useState<ReadingState>(() => initialReadingState(book));
+  const userId = useWorkspaceUserId();
+  const booksQuery = useReadingBooks(userId);
+  const createBook = useCreateReadingBook(userId);
+  const upsertSession = useUpsertReadingSession(userId);
+  const deleteSession = useDeleteReadingSession(userId);
+  const createNote = useCreateReadingNote(userId);
+  const accountBook = booksQuery.data?.books[0] ?? null;
+  const book = accountBook
+    ? {
+        id: accountBook.id,
+        habitId: accountBook.habitId ?? "reading-account",
+        title: accountBook.title,
+        author: accountBook.author,
+        totalPages: accountBook.totalPages,
+        startPage: 0,
+        sessions: accountBook.sessions.map((session) => ({
+          id: session.id,
+          date: session.date,
+          startPage: session.startPage,
+          endPage: session.endPage,
+          pagesRead: session.pagesRead,
+          minutes: session.minutes,
+          note: session.note,
+        })),
+        notes: accountBook.notes.map((note) => ({
+          id: note.id,
+          date: note.date,
+          page: note.page,
+          body: note.body,
+        })),
+      }
+    : demoBook;
+
+  const [reading, setReading] = useState<ReadingState>(() => initialReadingState(demoBook));
   const { sessions, notes, currentPage, linkedCheckIns, completionRule } = reading;
   const [pageInput, setPageInput] = useState(() => String(reading.currentPage));
   const [minutesInput, setMinutesInput] = useState("");
@@ -197,14 +232,49 @@ export default function ReadingHubPreviewPage() {
   const [noteBody, setNoteBody] = useState("");
   const [notePage, setNotePage] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
 
-  // Persist the preview state locally so a reload keeps the reading progress,
-  // dated log, private notes, and the linked check-in without touching account data.
   useEffect(() => {
-    if (!book) return;
+    return () => {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+    };
+  }, [coverPreview]);
+
+  const syncedBookId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!accountBook) return;
+    if (syncedBookId.current === accountBook.id && reading.currentPage === accountBook.currentPage) return;
+    syncedBookId.current = accountBook.id;
+    const nextState: ReadingState = {
+      sessions: accountBook.sessions.map((session) => ({
+        id: session.id,
+        date: session.date,
+        startPage: session.startPage,
+        endPage: session.endPage,
+        pagesRead: session.pagesRead,
+        minutes: session.minutes,
+        note: session.note,
+      })),
+      notes: accountBook.notes.map((note) => ({
+        id: note.id,
+        date: note.date,
+        page: note.page,
+        body: note.body,
+      })),
+      currentPage: accountBook.currentPage,
+      linkedCheckIns: {},
+      completionRule: accountBook.completionRule,
+    };
+    setReading(nextState);
+    setPageInput(String(accountBook.currentPage));
+  }, [accountBook, reading.currentPage]);
+
+  // Persist demo-only state locally when no account-backed book is active.
+  useEffect(() => {
+    if (!demoBook || accountBook) return;
     const payload: PersistedReadingState = {
       version: 1,
-      bookId: book.id,
+      bookId: demoBook.id,
       currentPage: reading.currentPage,
       sessions: reading.sessions,
       notes: reading.notes,
@@ -216,7 +286,7 @@ export default function ReadingHubPreviewPage() {
     } catch {
       // Storage may be unavailable (private mode); in-memory state still works.
     }
-  }, [book, reading]);
+  }, [demoBook, accountBook, reading]);
 
   const todayKey = localDayKey();
   const totalPages = book?.totalPages ?? 0;
@@ -224,7 +294,7 @@ export default function ReadingHubPreviewPage() {
   const percent = totalPages > 0 ? Math.min(1, currentPage / totalPages) : 0;
   const todayCheckIn = book ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null;
 
-  const saveProgress = () => {
+  const saveProgress = async () => {
     if (!book) return;
     const parsed = Number.parseInt(pageInput, 10);
     if (!Number.isFinite(parsed)) {
@@ -256,11 +326,9 @@ export default function ReadingHubPreviewPage() {
     setReading((current) => ({
       ...current,
       currentPage: nextSession.endPage,
-      // Update the same dated session instead of appending duplicates.
       sessions: previous
         ? current.sessions.map((session) => (session.date === date ? nextSession : session))
         : [...current.sessions, nextSession],
-      // One linked check-in per habit + date; repeated saves update the same row.
       linkedCheckIns: didQualify
         ? {
             ...current.linkedCheckIns,
@@ -276,17 +344,35 @@ export default function ReadingHubPreviewPage() {
         : current.linkedCheckIns,
     }));
 
+    if (accountBook) {
+      try {
+        await upsertSession.mutateAsync({
+          bookId: accountBook.id,
+          date,
+          startPage: nextSession.startPage,
+          endPage: nextSession.endPage,
+          pagesRead: nextSession.pagesRead,
+          minutes: nextSession.minutes,
+          note: nextSession.note,
+          completionRule,
+        });
+      } catch {
+        setFeedback("Saved locally in preview, but the account sync failed.");
+        return;
+      }
+    }
+
     setPageInput(String(nextSession.endPage));
     setMinutesInput("");
     setSessionNote("");
     setFeedback(
       didQualify
-        ? `Logged and linked to your reading habit — ${ruleLabel(completionRule)} rule met.`
+        ? `Logged and linked${accountBook ? " to your account reading habit" : " to your reading habit"} — ${ruleLabel(completionRule)} rule met.`
         : `Logged. ${ruleLabel(completionRule)} not met yet, so no completion was recorded.`
     );
   };
 
-  const undoTodaysSession = () => {
+  const undoTodaysSession = async () => {
     if (!book) return;
     const date = localDayKey();
     const existing = sessions.find((session) => session.date === date);
@@ -304,11 +390,19 @@ export default function ReadingHubPreviewPage() {
         linkedCheckIns: nextCheckIns,
       };
     });
+    if (accountBook) {
+      try {
+        await deleteSession.mutateAsync({ bookId: accountBook.id, date });
+      } catch {
+        setFeedback("Local preview was undone, but the account sync failed.");
+        return;
+      }
+    }
     setPageInput(String(existing.startPage));
     setFeedback("Today's session and linked check-in were undone.");
   };
 
-  const addNote = () => {
+  const addNote = async () => {
     const body = noteBody.trim();
     if (!body) return;
     const page = Number.parseInt(notePage, 10);
@@ -321,6 +415,35 @@ export default function ReadingHubPreviewPage() {
     setReading((current) => ({ ...current, notes: [...current.notes, note] }));
     setNoteBody("");
     setNotePage("");
+    if (accountBook) {
+      try {
+        await createNote.mutateAsync({
+          bookId: accountBook.id,
+          date: note.date,
+          page: note.page,
+          body: note.body,
+        });
+      } catch {
+        setFeedback("Note saved locally in preview, but the account sync failed.");
+      }
+    }
+  };
+
+  const saveToAccount = async () => {
+    if (accountBook || !demoBook) return;
+    try {
+      await createBook.mutateAsync({
+        title: demoBook.title,
+        author: demoBook.author,
+        totalPages: demoBook.totalPages,
+        currentPage: currentPage,
+        completionRule,
+        coverImageUrl: null,
+      });
+      setFeedback("Reading book saved to your account. Future progress will sync to backend.");
+    } catch {
+      setFeedback("Could not save this book to your account.");
+    }
   };
 
   if (!mounted) {
@@ -362,10 +485,10 @@ export default function ReadingHubPreviewPage() {
         <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle>Bookshelf</CardTitle>
-            <CardDescription>Demo shelf — front-end preview state.</CardDescription>
+            <CardDescription>{accountBook ? "Saved to your account." : "Demo shelf — local preview state."}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {DEMO_BOOKS.map((demo) => (
+            {(accountBook ? [accountBook] : DEMO_BOOKS).map((demo) => (
               <div
                 key={demo.id}
                 className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-left"
@@ -382,10 +505,18 @@ export default function ReadingHubPreviewPage() {
                 </span>
               </div>
             ))}
-            <p className="text-xs text-muted-foreground">
-              Preview only: progress, notes, and the linked check-in are saved in this browser and
-              are not written to your account.
-            </p>
+            {!accountBook ? (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Preview only until saved: progress, notes, and linked check-in are local unless you save to your account.
+                </p>
+                <Button size="sm" variant="outline" onClick={() => void saveToAccount()} disabled={createBook.isPending}>
+                  {createBook.isPending ? "Saving..." : "Save to account"}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Account-backed reading data. Qualifying sessions can sync to a linked reading habit log.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -396,19 +527,44 @@ export default function ReadingHubPreviewPage() {
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid gap-6 md:grid-cols-[9rem_1fr]">
-              <div
-                className="relative aspect-[9/12] w-full max-w-[9rem] overflow-hidden rounded-lg border border-border bg-[var(--cream)] shadow-sm"
-                aria-hidden="true"
-              >
-                <div className="absolute inset-0 flex flex-col justify-between p-3">
-                  <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    Daymark preview
-                  </span>
-                  <span className="font-[var(--font-newsreader)] text-base font-medium leading-tight">
-                    {book.title}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">{book.author}</span>
+              <div className="space-y-2">
+                <div
+                  className="relative aspect-[9/12] w-full max-w-[9rem] overflow-hidden rounded-lg border border-border bg-[var(--cream)] shadow-sm"
+                >
+                  {coverPreview ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- demo-only local object URL preview; not a persisted asset.
+                    <img src={coverPreview} alt={`Cover preview for ${book.title}`} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col justify-between p-3" aria-hidden="true">
+                      <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                        Daymark preview
+                      </span>
+                      <span className="font-[var(--font-newsreader)] text-base font-medium leading-tight">
+                        {book.title}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground">{book.author}</span>
+                    </div>
+                  )}
                 </div>
+                <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
+                  <ImagePlus className="size-3" aria-hidden="true" />
+                  <span>Preview cover</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      const url = URL.createObjectURL(file);
+                      setCoverPreview((current) => {
+                        if (current) URL.revokeObjectURL(current);
+                        return url;
+                      });
+                      setFeedback("Cover preview updated locally. This demo does not upload or store images.");
+                    }}
+                  />
+                </label>
               </div>
               <div className="space-y-3">
                 <div>

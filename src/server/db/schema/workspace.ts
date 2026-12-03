@@ -42,6 +42,7 @@ export const userPreferences = sqliteTable("user_preferences", {
   remindersEnabled: integer("reminders_enabled", { mode: "boolean" }).notNull().default(false),
   quietHoursStart: text("quiet_hours_start").notNull().default("22:00"),
   quietHoursEnd: text("quiet_hours_end").notNull().default("07:00"),
+  dailyReflectionEnabled: integer("daily_reflection_enabled", { mode: "boolean" }).notNull().default(true),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });
 
@@ -605,8 +606,89 @@ export const monthlySnapshots = sqliteTable(
   (table) => [primaryKey({ columns: [table.userId, table.month] })]
 );
 
+/** First-open daily reflection state, private to the user. */
+export const dailyReflections = sqliteTable(
+  "daily_reflections",
+  {
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    date: text("date").notNull(), // local calendar day YYYY-MM-DD
+    itemId: text("item_id").notNull(),
+    phase: text("phase", { enum: ["open", "saved", "closed"] }).notNull().default("open"),
+    note: text("note"),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.date] }),
+    index("daily_reflections_user_updated_idx").on(table.userId, table.updatedAt),
+  ]
+);
+
+/** Reading hub books. Front-end preview can be backed by these records. */
+export const readingBooks = sqliteTable(
+  "reading_books",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    habitId: text("habit_id").references(() => habits.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    author: text("author").notNull(),
+    totalPages: integer("total_pages").notNull(),
+    currentPage: integer("current_page").notNull().default(0),
+    completionRule: text("completion_rule", { enum: ["page-1", "page-10", "minutes-15"] })
+      .notNull()
+      .default("page-10"),
+    coverImageUrl: text("cover_image_url"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    index("reading_books_user_idx").on(table.userId),
+    index("reading_books_user_habit_idx").on(table.userId, table.habitId),
+  ]
+);
+
+export const readingSessions = sqliteTable(
+  "reading_sessions",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    bookId: text("book_id").notNull().references(() => readingBooks.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    startPage: integer("start_page").notNull(),
+    endPage: integer("end_page").notNull(),
+    pagesRead: integer("pages_read").notNull(),
+    minutes: integer("minutes").notNull().default(0),
+    note: text("note"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    index("reading_sessions_user_book_date_idx").on(table.userId, table.bookId, table.date),
+    uniqueIndex("reading_sessions_user_book_date_uidx").on(table.userId, table.bookId, table.date),
+  ]
+);
+
+export const readingNotes = sqliteTable(
+  "reading_notes",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    bookId: text("book_id").notNull().references(() => readingBooks.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    page: integer("page"),
+    body: text("body").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [index("reading_notes_user_book_idx").on(table.userId, table.bookId)]
+);
+
 export type HabitRow = typeof habits.$inferSelect;
 export type HabitLogRow = typeof habitLogs.$inferSelect;
 export type HabitScheduleVersionRow = typeof habitScheduleVersions.$inferSelect;
 export type ScheduleExceptionRow = typeof habitScheduleExceptions.$inferSelect;
 export type HabitReminderRow = typeof habitReminders.$inferSelect;
+export type DailyReflectionRow = typeof dailyReflections.$inferSelect;
+export type ReadingBookRow = typeof readingBooks.$inferSelect;
+export type ReadingSessionRow = typeof readingSessions.$inferSelect;
+export type ReadingNoteRow = typeof readingNotes.$inferSelect;
