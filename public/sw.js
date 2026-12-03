@@ -2,8 +2,8 @@
  * Keep the allowlists in sync with src/domain/offline.ts. Never cache auth,
  * owner, social, export, or RSC responses; never replay writes here.
  */
-const VERSION = "v5";
-const BUILD = "sw-2026-12-02-1";
+const VERSION = "v6";
+const BUILD = "sw-2026-12-03-1";
 const DEBUG = "daymark-debug";
 const LAST_PUSH = "/__daymark__/last-push";
 const STATIC = `daymark-static-${VERSION}`;
@@ -26,7 +26,11 @@ const API_READS = new Set([
 const USER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const isPage = (path) => PAGES.has(path) || /^\/app\/habits\/[A-Za-z0-9_-]{1,128}$/.test(path);
 const isRead = (path) => API_READS.has(path) || /^\/api\/workspace\/snapshots\/\d{4}-(0[1-9]|1[0-2])$/.test(path);
-const isStatic = (path) => PUBLIC.includes(path) || /^\/icons\/[A-Za-z0-9._-]+\.(png|svg|ico|webp)$/.test(path) || path.startsWith("/_next/static/");
+const isPublicAsset = (path) => PUBLIC.includes(path) || /^\/icons\/[A-Za-z0-9._-]+\.(png|svg|ico|webp)$/.test(path);
+// Dev servers reuse chunk URLs across edits while the contents change, so
+// Next chunks must never be served cache-first. Cache them only as an offline
+// fallback; the network is always authoritative.
+const isNextAsset = (path) => path.startsWith("/_next/static/");
 const cacheName = (userId) => PRIVATE_PREFIX + encodeURIComponent(userId);
 
 let generation = 0;
@@ -291,10 +295,25 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || /%2f|%5c/i.test(url.pathname)) return;
   const path = url.pathname;
 
-  if (isStatic(path)) {
+  if (isNextAsset(path)) {
+    // Network-first for compiled chunks. A cached chunk from an earlier build
+    // can import modules that no longer exist (e.g. a removed dependency),
+    // which fails at module evaluation with "module factory is not available".
     event.respondWith((async () => {
       const cache = await caches.open(STATIC);
-      // Next chunks are immutable; the public offline page is replaced on worker updates.
+      try {
+        const response = await fetch(request);
+        if (canStore(response)) await cache.put(request, response.clone()).catch(() => undefined);
+        return response;
+      } catch {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        throw new Error("No cached Next asset available while offline.");
+      }
+    })());
+  } else if (isPublicAsset(path)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC);
       const cached = await cache.match(request);
       if (cached) return cached;
       const response = await fetch(request);
