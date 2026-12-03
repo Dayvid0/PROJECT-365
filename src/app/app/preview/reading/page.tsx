@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft, BookOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,15 @@ import { Badge } from "@/components/ui/badge";
 import styles from "@/components/dashboard/dashboard-new-concept.module.css";
 import { formatPercent } from "@/domain/calculations";
 import { cn } from "@/lib/utils";
+import { format } from "date-fns";
 
 interface ReadingSession {
   id: string;
   date: string;
   startPage: number;
   endPage: number;
+  pagesRead: number;
+  minutes: number;
   note: string | null;
 }
 
@@ -32,9 +35,37 @@ interface DemoBook {
   title: string;
   author: string;
   totalPages: number;
+  startPage: number;
+  sessions: ReadingSession[];
+  notes: ReadingNote[];
+}
+
+interface LinkedCheckIn {
+  habitId: string;
+  date: string;
+  status: number;
+  pagesRead: number;
+  minutes: number;
+  rule: CompletionRule;
+}
+
+type CompletionRule = "page-1" | "page-10" | "minutes-15";
+
+interface PersistedReadingState {
+  version: 1;
+  bookId: string;
   currentPage: number;
   sessions: ReadingSession[];
   notes: ReadingNote[];
+  linkedCheckIns: Record<string, LinkedCheckIn>;
+  completionRule: CompletionRule;
+}
+
+const STORAGE_KEY = "daymark:reading-preview:v1";
+
+/** One linked check-in per habit and date, matching the shared completion contract. */
+function linkKey(habitId: string, date: string): string {
+  return `${habitId}:${date}`;
 }
 
 const DEMO_BOOKS: DemoBook[] = [
@@ -44,54 +75,265 @@ const DEMO_BOOKS: DemoBook[] = [
     title: "The Design of Everyday Things",
     author: "Don Norman",
     totalPages: 256,
-    currentPage: 61,
+    startPage: 61,
     sessions: [
-      { id: "s1", date: "2026-11-18", startPage: 41, endPage: 60, note: "Chapter 3 — affordances." },
-      { id: "s2", date: "2026-11-25", startPage: 60, endPage: 61, note: null },
+      {
+        id: "s-2026-11-18",
+        date: "2026-11-18",
+        startPage: 41,
+        endPage: 60,
+        pagesRead: 19,
+        minutes: 25,
+        note: "Chapter 3 — affordances.",
+      },
+      {
+        id: "s-2026-11-25",
+        date: "2026-11-25",
+        startPage: 60,
+        endPage: 61,
+        pagesRead: 1,
+        minutes: 5,
+        note: null,
+      },
     ],
-    notes: [
-      { id: "n1", date: "2026-11-20", page: 47, body: "Good shelves beat good bins." },
-    ],
+    notes: [{ id: "n1", date: "2026-11-20", page: 47, body: "Good shelves beat good bins." }],
   },
 ];
 
-type CompletionRule = "page-1" | "page-10" | "minutes-15";
+function localDayKey(): string {
+  return format(new Date(), "yyyy-MM-dd");
+}
+
+function ruleLabel(rule: CompletionRule): string {
+  if (rule === "page-1") return "1 page";
+  if (rule === "page-10") return "10 pages";
+  return "15 min";
+}
+
+function ruleMet(rule: CompletionRule, pagesRead: number, minutes: number): boolean {
+  if (rule === "page-1") return pagesRead >= 1;
+  if (rule === "page-10") return pagesRead >= 10;
+  return minutes >= 15;
+}
+
+function readPersistedState(book: DemoBook | null): PersistedReadingState | null {
+  if (!book || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedReadingState> | null;
+    if (!parsed || parsed.version !== 1 || parsed.bookId !== book.id) return null;
+
+    const sessions = Array.isArray(parsed.sessions) ? parsed.sessions : book.sessions;
+    const notes = Array.isArray(parsed.notes) ? parsed.notes : book.notes;
+    const linkedCheckIns =
+      parsed.linkedCheckIns && typeof parsed.linkedCheckIns === "object"
+        ? parsed.linkedCheckIns
+        : {};
+    const currentPage =
+      typeof parsed.currentPage === "number"
+        ? Math.min(book.totalPages, Math.max(book.startPage, parsed.currentPage))
+        : book.startPage;
+    const completionRule: CompletionRule =
+      parsed.completionRule === "page-1" || parsed.completionRule === "minutes-15"
+        ? parsed.completionRule
+        : "page-10";
+
+    return {
+      version: 1,
+      bookId: book.id,
+      currentPage,
+      sessions,
+      notes,
+      linkedCheckIns,
+      completionRule,
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface ReadingState {
+  sessions: ReadingSession[];
+  notes: ReadingNote[];
+  currentPage: number;
+  linkedCheckIns: Record<string, LinkedCheckIn>;
+  completionRule: CompletionRule;
+}
+
+function initialReadingState(book: DemoBook | null): ReadingState {
+  const stored = readPersistedState(book);
+  if (stored) {
+    return {
+      sessions: stored.sessions,
+      notes: stored.notes,
+      currentPage: stored.currentPage,
+      linkedCheckIns: stored.linkedCheckIns,
+      completionRule: stored.completionRule,
+    };
+  }
+  return {
+    sessions: book?.sessions ?? [],
+    notes: book?.notes ?? [],
+    currentPage: book?.startPage ?? 0,
+    linkedCheckIns: {},
+    completionRule: "page-10",
+  };
+}
+
+// Stable no-op subscription for mount detection: server and hydration render
+// false, then the client renders true, so locally saved state never causes a
+// hydration mismatch.
+const subscribeNoop = () => () => {};
 
 export default function ReadingHubPreviewPage() {
-  const [book, setBook] = useState<DemoBook | null>(DEMO_BOOKS[0] ?? null);
-  const [sessions, setSessions] = useState<ReadingSession[]>(DEMO_BOOKS[0]?.sessions ?? []);
-  const [notes, setNotes] = useState<ReadingNote[]>(DEMO_BOOKS[0]?.notes ?? []);
-  const [completionRule, setCompletionRule] = useState<CompletionRule>("page-10");
-  const [linkedCheckIn, setLinkedCheckIn] = useState<{ habitId: string; date: string; status: number } | null>(null);
+  const book = DEMO_BOOKS[0] ?? null;
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const [reading, setReading] = useState<ReadingState>(() => initialReadingState(book));
+  const { sessions, notes, currentPage, linkedCheckIns, completionRule } = reading;
+  const [pageInput, setPageInput] = useState(() => String(reading.currentPage));
+  const [minutesInput, setMinutesInput] = useState("");
+  const [sessionNote, setSessionNote] = useState("");
+  const [noteBody, setNoteBody] = useState("");
+  const [notePage, setNotePage] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
 
-  const bookState = useMemo(
-    () => book ?? DEMO_BOOKS[0] ?? null,
-    [book]
-  );
-  const currentPage = bookState?.currentPage ?? 0;
-  const totalPages = bookState?.totalPages ?? 0;
+  // Persist the preview state locally so a reload keeps the reading progress,
+  // dated log, private notes, and the linked check-in without touching account data.
+  useEffect(() => {
+    if (!book) return;
+    const payload: PersistedReadingState = {
+      version: 1,
+      bookId: book.id,
+      currentPage: reading.currentPage,
+      sessions: reading.sessions,
+      notes: reading.notes,
+      linkedCheckIns: reading.linkedCheckIns,
+      completionRule: reading.completionRule,
+    };
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Storage may be unavailable (private mode); in-memory state still works.
+    }
+  }, [book, reading]);
+
+  const todayKey = localDayKey();
+  const totalPages = book?.totalPages ?? 0;
   const pagesRemaining = Math.max(0, totalPages - currentPage);
   const percent = totalPages > 0 ? Math.min(1, currentPage / totalPages) : 0;
+  const todayCheckIn = book ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null;
 
   const saveProgress = () => {
-    // Demo-only: updating the same session/page key keeps the linked check-in idempotent.
+    if (!book) return;
+    const parsed = Number.parseInt(pageInput, 10);
+    if (!Number.isFinite(parsed)) {
+      setFeedback("Enter the page you stopped on.");
+      return;
+    }
+    const nextPage = Math.min(totalPages, Math.max(currentPage, parsed));
+    const minutes = Math.max(0, Number.parseInt(minutesInput, 10) || 0);
+    const pagesRead = Math.max(0, nextPage - currentPage);
+    if (pagesRead === 0 && minutes === 0) {
+      setFeedback("Move the page forward or add minutes to log this session.");
+      return;
+    }
+
+    const date = localDayKey();
+    const previous = sessions.find((session) => session.date === date) ?? null;
     const nextSession: ReadingSession = {
-      id: `s-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
-      startPage: currentPage,
-      endPage: currentPage,
-      note: null,
+      id: previous?.id ?? `s-${date}`,
+      date,
+      startPage: previous?.startPage ?? currentPage,
+      endPage: Math.max(previous?.endPage ?? currentPage, nextPage),
+      pagesRead: (previous?.pagesRead ?? 0) + pagesRead,
+      minutes: (previous?.minutes ?? 0) + minutes,
+      note: sessionNote.trim() || previous?.note || null,
     };
-    const qualifies = completionRule === "page-1" ? currentPage >= 1 : completionRule === "page-10" ? currentPage >= 10 : true;
-    setSessions((current) => [...current, nextSession]);
-    setLinkedCheckIn({
-      habitId: bookState?.habitId ?? "reading-1",
-      date: nextSession.date,
-      status: qualifies ? 1 : 0.5,
-    });
+
+    const didQualify = ruleMet(completionRule, nextSession.pagesRead, nextSession.minutes);
+
+    setReading((current) => ({
+      ...current,
+      currentPage: nextSession.endPage,
+      // Update the same dated session instead of appending duplicates.
+      sessions: previous
+        ? current.sessions.map((session) => (session.date === date ? nextSession : session))
+        : [...current.sessions, nextSession],
+      // One linked check-in per habit + date; repeated saves update the same row.
+      linkedCheckIns: didQualify
+        ? {
+            ...current.linkedCheckIns,
+            [linkKey(book.habitId, date)]: {
+              habitId: book.habitId,
+              date,
+              status: 1,
+              pagesRead: nextSession.pagesRead,
+              minutes: nextSession.minutes,
+              rule: completionRule,
+            },
+          }
+        : current.linkedCheckIns,
+    }));
+
+    setPageInput(String(nextSession.endPage));
+    setMinutesInput("");
+    setSessionNote("");
+    setFeedback(
+      didQualify
+        ? `Logged and linked to your reading habit — ${ruleLabel(completionRule)} rule met.`
+        : `Logged. ${ruleLabel(completionRule)} not met yet, so no completion was recorded.`
+    );
   };
 
-  if (!bookState) {
+  const undoTodaysSession = () => {
+    if (!book) return;
+    const date = localDayKey();
+    const existing = sessions.find((session) => session.date === date);
+    if (!existing) {
+      setFeedback("Nothing logged today to undo.");
+      return;
+    }
+    setReading((current) => {
+      const nextCheckIns = { ...current.linkedCheckIns };
+      delete nextCheckIns[linkKey(book.habitId, date)];
+      return {
+        ...current,
+        currentPage: existing.startPage,
+        sessions: current.sessions.filter((session) => session.date !== date),
+        linkedCheckIns: nextCheckIns,
+      };
+    });
+    setPageInput(String(existing.startPage));
+    setFeedback("Today's session and linked check-in were undone.");
+  };
+
+  const addNote = () => {
+    const body = noteBody.trim();
+    if (!body) return;
+    const page = Number.parseInt(notePage, 10);
+    const note: ReadingNote = {
+      id: `n-${Date.now()}`,
+      date: localDayKey(),
+      page: Number.isFinite(page) ? page : null,
+      body,
+    };
+    setReading((current) => ({ ...current, notes: [...current.notes, note] }));
+    setNoteBody("");
+    setNotePage("");
+  };
+
+  if (!mounted) {
+    return (
+      <div className={styles.page}>
+        <Card>
+          <CardContent className="h-64 animate-pulse motion-reduce:animate-none" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (!book) {
     return (
       <div className={styles.page}>
         <Button variant="outline" size="sm" asChild>
@@ -124,15 +366,9 @@ export default function ReadingHubPreviewPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {DEMO_BOOKS.map((demo) => (
-              <button
+              <div
                 key={demo.id}
-                type="button"
                 className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-left"
-                onClick={() => {
-                  setBook(demo);
-                  setSessions(demo.sessions);
-                  setNotes(demo.notes);
-                }}
               >
                 <span className="flex items-center gap-3">
                   <BookOpen className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -142,28 +378,36 @@ export default function ReadingHubPreviewPage() {
                   </span>
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {demo.currentPage}/{demo.totalPages} pages
+                  {currentPage}/{demo.totalPages} pages
                 </span>
-              </button>
+              </div>
             ))}
+            <p className="text-xs text-muted-foreground">
+              Preview only: progress, notes, and the linked check-in are saved in this browser and
+              are not written to your account.
+            </p>
           </CardContent>
         </Card>
 
         <Card className="border-border bg-card">
           <CardHeader>
-            <CardTitle>{bookState.title}</CardTitle>
-            <CardDescription>{bookState.author}</CardDescription>
+            <CardTitle>{book.title}</CardTitle>
+            <CardDescription>{book.author}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid gap-6 md:grid-cols-[9rem_1fr]">
               <div
-                className="relative aspect-[9/12] w-full max-w-[9rem] overflow-hidden rounded-lg border border-border bg-muted"
+                className="relative aspect-[9/12] w-full max-w-[9rem] overflow-hidden rounded-lg border border-border bg-[var(--cream)] shadow-sm"
                 aria-hidden="true"
               >
-                <div className="absolute inset-0 grid place-items-center bg-[var(--cream)] p-4 text-center">
-                  <span className="font-[var(--font-newsreader)] text-lg font-medium leading-tight">
-                    {bookState.title}
+                <div className="absolute inset-0 flex flex-col justify-between p-3">
+                  <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Daymark preview
                   </span>
+                  <span className="font-[var(--font-newsreader)] text-base font-medium leading-tight">
+                    {book.title}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">{book.author}</span>
                 </div>
               </div>
               <div className="space-y-3">
@@ -175,18 +419,24 @@ export default function ReadingHubPreviewPage() {
                     of {totalPages} pages · {formatPercent(percent)} complete
                   </p>
                 </div>
-                <div className={styles.barTrack}>
-                  <div className={styles.barFill} style={{ width: `${Math.round(percent * 100)}%` }} />
+                <div className={styles.barTrack} aria-hidden="true">
+                  <div
+                    className={styles.barFill}
+                    style={{ width: `${Math.round(percent * 100)}%` }}
+                  />
                 </div>
                 <p className="text-sm text-muted-foreground">{pagesRemaining} pages remaining</p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" onClick={saveProgress}>
-                    Save progress
+                    Continue reading
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => setLinkedCheckIn(null)}>
-                    Undo
+                  <Button size="sm" variant="outline" onClick={undoTodaysSession}>
+                    Undo today
                   </Button>
                 </div>
+                <p className="text-xs text-muted-foreground">
+                  Logs today&apos;s session and moves your bookmark forward.
+                </p>
               </div>
             </div>
 
@@ -196,7 +446,7 @@ export default function ReadingHubPreviewPage() {
                   <p className={styles.statusLabel}>Completion rule</p>
                   <p className={styles.statusHint}>What counts as a qualifying reading day.</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {(
                     [
                       ["page-1", "1 page"],
@@ -208,7 +458,9 @@ export default function ReadingHubPreviewPage() {
                       key={value}
                       size="sm"
                       variant={completionRule === value ? "default" : "outline"}
-                      onClick={() => setCompletionRule(value)}
+                      onClick={() =>
+                        setReading((current) => ({ ...current, completionRule: value }))
+                      }
                     >
                       {label}
                     </Button>
@@ -218,13 +470,61 @@ export default function ReadingHubPreviewPage() {
               <div className={styles.statusRow}>
                 <div>
                   <p className={styles.statusLabel}>Linked check-in</p>
-                  <p className={styles.statusHint}>Saved automatically when a rule qualifies.</p>
+                  <p className={styles.statusHint}>
+                    One check-in per habit and date; saved when a rule qualifies.
+                  </p>
                 </div>
                 <Badge variant="outline" className="text-[10px]">
-                  {linkedCheckIn ? `Linked · ${linkedCheckIn.status}` : "Not linked yet"}
+                  {todayCheckIn
+                    ? `Linked · ${ruleLabel(todayCheckIn.rule)} met`
+                    : "Not linked yet"}
                 </Badge>
               </div>
             </div>
+
+            <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-3">
+              <label className="text-xs font-medium text-muted-foreground">
+                Stopped on page
+                <Input
+                  className="mt-1"
+                  inputMode="numeric"
+                  min={currentPage}
+                  max={totalPages}
+                  type="number"
+                  value={pageInput}
+                  onChange={(event) => setPageInput(event.target.value)}
+                  aria-label="Page you stopped on"
+                />
+              </label>
+              <label className="text-xs font-medium text-muted-foreground">
+                Minutes read (optional)
+                <Input
+                  className="mt-1"
+                  inputMode="numeric"
+                  min={0}
+                  type="number"
+                  value={minutesInput}
+                  onChange={(event) => setMinutesInput(event.target.value)}
+                  aria-label="Minutes read"
+                />
+              </label>
+              <label className="text-xs font-medium text-muted-foreground">
+                Session note (optional)
+                <Input
+                  className="mt-1"
+                  value={sessionNote}
+                  onChange={(event) => setSessionNote(event.target.value)}
+                  placeholder="What stood out?"
+                  aria-label="Session note"
+                />
+              </label>
+            </div>
+
+            {feedback ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {feedback}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
       </div>
@@ -239,16 +539,22 @@ export default function ReadingHubPreviewPage() {
             {sessions.length === 0 ? (
               <div className={styles.empty}>No reading sessions yet.</div>
             ) : (
-              sessions.map((session) => (
-                <div className={styles.statusRow} key={session.id}>
-                  <div>
-                    <p className={styles.statusLabel}>
-                      {session.startPage} → {session.endPage} pages · {session.date}
-                    </p>
-                    <p className={styles.statusHint}>{session.note ?? "No note."}</p>
+              [...sessions]
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .map((session) => (
+                  <div className={styles.statusRow} key={session.id}>
+                    <div>
+                      <p className={styles.statusLabel}>
+                        {session.startPage} → {session.endPage} pages · {session.date}
+                      </p>
+                      <p className={styles.statusHint}>
+                        {session.pagesRead} pages
+                        {session.minutes ? ` · ${session.minutes} min` : ""}
+                        {session.note ? ` · ${session.note}` : ""}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ))
+                ))
             )}
           </CardContent>
         </Card>
@@ -274,9 +580,29 @@ export default function ReadingHubPreviewPage() {
                 </div>
               ))
             )}
-            <div className="flex items-center gap-2">
-              <Input placeholder="Add a private note (optional page number)" aria-label="Private reading note" />
-              <Button variant="outline" size="icon" aria-label="Add note">
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                className="min-w-0 flex-1"
+                value={noteBody}
+                onChange={(event) => setNoteBody(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") addNote();
+                }}
+                placeholder="Add a private note"
+                aria-label="Private reading note"
+              />
+              <Input
+                className="w-24"
+                inputMode="numeric"
+                min={1}
+                max={totalPages}
+                type="number"
+                value={notePage}
+                onChange={(event) => setNotePage(event.target.value)}
+                placeholder="Page"
+                aria-label="Page for this note (optional)"
+              />
+              <Button variant="outline" size="icon" aria-label="Add note" onClick={addNote}>
                 <Plus className="size-4" />
               </Button>
             </div>

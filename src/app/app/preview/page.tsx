@@ -24,8 +24,8 @@ export default function DashboardPreviewPage() {
       <DashboardNewConcept />
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <Sparkles className="size-3" aria-hidden="true" />
-        Preview build — figures are live workspace data where available, reflection and reading
-        hub use in-memory demo state.
+        Preview build — dashboard figures are live workspace data; the reflection and reading hub
+        are local previews saved in this browser, not your account.
       </p>
     </div>
   );

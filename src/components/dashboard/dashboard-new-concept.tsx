@@ -49,6 +49,7 @@ interface HabitHighlight {
   habit: Habit;
   scheduled: number;
   completed: number;
+  dueNotComplete: number;
   upcoming: number;
   rate: number;
 }
@@ -106,16 +107,21 @@ export default function DashboardNewConcept() {
         if (!existing || (log.status ?? 0) > (existing.status ?? 0)) byDate.set(log.date, log);
       }
       let completed = 0;
+      let dueNotComplete = 0;
       let upcoming = 0;
       for (const date of scheduledDates) {
         const status = byDate.get(date)?.status ?? 0;
+        // Each scheduled occurrence lands in exactly one bucket, so the three
+        // summary numbers always add up to the scheduled total.
         if (status >= 1) completed += 1;
-        if (date > todayKey) upcoming += 1;
+        else if (date > todayKey) upcoming += 1;
+        else dueNotComplete += 1;
       }
       result.push({
         habit,
         scheduled: scheduledDates.length,
         completed,
+        dueNotComplete,
         upcoming,
         rate: scheduledDates.length ? completed / scheduledDates.length : 0,
       });
@@ -126,8 +132,9 @@ export default function DashboardNewConcept() {
   const totals = useMemo(() => {
     const scheduled = highlights.reduce((sum, item) => sum + item.scheduled, 0);
     const completed = highlights.reduce((sum, item) => sum + item.completed, 0);
+    const dueNotComplete = highlights.reduce((sum, item) => sum + item.dueNotComplete, 0);
     const upcoming = highlights.reduce((sum, item) => sum + item.upcoming, 0);
-    return { scheduled, completed, dueNotComplete: scheduled - completed, upcoming };
+    return { scheduled, completed, dueNotComplete, upcoming };
   }, [highlights]);
 
   const weekly = snapshot
@@ -163,7 +170,7 @@ export default function DashboardNewConcept() {
             onClick={() => void refreshSnapshot()}
             disabled={refreshing}
           >
-            <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
+            <RefreshCw className={cn("size-4", refreshing && "animate-spin motion-reduce:animate-none")} />
           </Button>
           <Button variant="outline" size="sm" asChild>
             <Link href="/app/preview/reading">Reading hub</Link>
@@ -190,7 +197,7 @@ export default function DashboardNewConcept() {
           </CardContent>
         </Card>
       ) : isLoading || loadState ? (
-        <Card className="animate-pulse">
+        <Card className="animate-pulse motion-reduce:animate-none">
           <CardContent className="h-64" />
         </Card>
       ) : (
@@ -274,7 +281,7 @@ export default function DashboardNewConcept() {
                         <XAxis dataKey="label" tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
                         <Tooltip formatter={(value) => `${value}%`} />
-                        <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>

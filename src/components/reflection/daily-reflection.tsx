@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -65,11 +65,11 @@ const REFLECTION_COLLECTION: ReflectionItem[] = [
     id: "quote-1",
     kind: "quote",
     title: "On steady effort",
-    text: "The best way out is always through.",
+    text: "He says the best way out is always through.",
     author: "Robert Frost",
-    work: "Mountain Interval",
-    citation: "New York: Henry Holt, 1912",
-    sourceUrl: "https://www.gutenberg.org/ebooks/37543",
+    work: "A Servant to Servants",
+    citation: "North of Boston (London: David Nutt, 1914)",
+    sourceUrl: "https://en.wikisource.org/wiki/North_of_Boston/A_Servant_to_Servants",
     license: "Public domain",
     status: "verified",
     updatedAt: "2026-12-04",
@@ -77,12 +77,12 @@ const REFLECTION_COLLECTION: ReflectionItem[] = [
   {
     id: "quote-2",
     kind: "quote",
-    title: "On attention",
-    text: "The greatest weapon against stress is our ability to choose one thought over another.",
-    author: "William James",
-    work: "The Principles of Psychology",
-    citation: "New York: Henry Holt, 1890",
-    sourceUrl: "https://www.gutenberg.org/ebooks/25580",
+    title: "On choosing a path",
+    text: "I took the one less travelled by, and that has made all the difference.",
+    author: "Robert Frost",
+    work: "The Road Not Taken",
+    citation: "Mountain Interval (New York: Henry Holt, 1916)",
+    sourceUrl: "https://en.wikisource.org/wiki/Mountain_Interval/The_Road_Not_Taken",
     license: "Public domain",
     status: "verified",
     updatedAt: "2026-12-05",
@@ -91,6 +91,11 @@ const REFLECTION_COLLECTION: ReflectionItem[] = [
 
 const STORAGE_PREFIX = "daymark:daily-reflection";
 const ENABLED_KEY = "daymark:daily-reflection:enabled";
+
+// Stable no-op subscription for mount detection: server and hydration render
+// false, then the client renders true, so locally saved state never causes a
+// hydration mismatch.
+const subscribeNoop = () => () => {};
 
 type Phase = "open" | "saved" | "closed";
 
@@ -143,6 +148,20 @@ function readDayState(dayKey: string): DayReflectionState {
   }
 }
 
+/**
+ * Persists the day's phase so a refresh, route change, or second visit on the
+ * same local calendar day does not re-open the reflection. This is the piece
+ * that makes "first open per day" real rather than per-mount.
+ */
+function writeDayState(dayKey: string, state: DayReflectionState): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${STORAGE_PREFIX}:${dayKey}`, JSON.stringify(state));
+  } catch {
+    // Storage may be unavailable (private mode); the in-memory state still works.
+  }
+}
+
 export function DailyReflection() {
   const [dayKey, setDayKey] = useState(() => localDayKey());
   const [enabled, setEnabled] = useState<boolean>(() => {
@@ -155,9 +174,8 @@ export function DailyReflection() {
   });
   const [dayStates, setDayStates] = useState<Record<string, DayReflectionState>>(() => {
     const key = localDayKey();
-    const state = readDayState(key);
-    // A fresh day starts open (first open of the day); Continue persists "closed".
-    return { [key]: state.phase === "closed" ? { phase: "closed" as Phase, note: null } : state };
+    // A fresh day starts open; a day already seen resumes its saved/closed phase.
+    return { [key]: readDayState(key) };
   });
 
   const dayState = dayStates[dayKey] ?? { phase: "open", note: null };
@@ -165,17 +183,23 @@ export function DailyReflection() {
   const item = useMemo(() => pickReflection(dayKey), [dayKey]);
   const [reflectOpen, setReflectOpen] = useState(false);
   const [reflectNote, setReflectNote] = useState("");
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       const nextKey = localDayKey();
       setDayKey((current) => (current === nextKey ? current : nextKey));
+      // Crossing midnight starts a fresh reflection for the new local day.
+      setDayStates((current) =>
+        current[nextKey] ? current : { ...current, [nextKey]: readDayState(nextKey) }
+      );
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
   const updateToday = (next: DayReflectionState) => {
     setDayStates((current) => ({ ...current, [dayKey]: next }));
+    writeDayState(dayKey, next);
   };
 
   const continueToday = () => {
@@ -206,6 +230,22 @@ export function DailyReflection() {
   };
 
   const displayText = phase === "saved" ? dayState.note ?? item.text : phase === "open" && reflectOpen ? reflectNote : item.text;
+
+  if (!mounted) {
+    return (
+      <Card className={styles.card}>
+        <CardContent className={styles.content}>
+          <div className={styles.head}>
+            <div className={styles.kicker}>
+              <Sparkles className="size-3" aria-hidden="true" />
+              Daily reflection
+            </div>
+            <p className={styles.meta}>Preparing today&apos;s reflection…</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (!enabled) {
     return (
@@ -247,6 +287,9 @@ export function DailyReflection() {
             </Button>
             <Button size="sm" variant="outline" onClick={continueToday}>
               Continue
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => handleEnabledChange(false)}>
+              Turn off
             </Button>
           </div>
         </CardContent>
@@ -302,6 +345,9 @@ export function DailyReflection() {
               </Button>
             </>
           )}
+          <Button size="sm" variant="ghost" onClick={() => handleEnabledChange(false)}>
+            Turn off
+          </Button>
         </div>
 
         {phase === "open" && reflectOpen ? (
