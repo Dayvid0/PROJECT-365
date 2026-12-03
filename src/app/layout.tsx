@@ -47,6 +47,18 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${dmSans.variable} ${newsreader.variable} antialiased`}>
+        {/*
+          FOUC-safe theme init. Runs synchronously while the HTML parses, before
+          first paint, so the stored (or system) theme is applied without a flash.
+          This replaces the inline script previously rendered by next-themes, which
+          React 19 flagged during render ("Encountered a script tag while rendering
+          React component").
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=window.localStorage.getItem("theme");var d=t==="dark"||t==="system"?t:"light";var v=d==="system"?((window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"):d;var r=document.documentElement;r.classList.remove("light","dark");r.classList.add(v);r.style.colorScheme=v;}catch(e){}})();`,
+          }}
+        />
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <ServiceWorkerRegistrar />
           {platformUsageEnabled() && <PlatformAnalyticsRegistrar />}
