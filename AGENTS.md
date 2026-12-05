@@ -7,3 +7,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Feature docs
+
+- `feature.md` is the living feature inventory. When you add, remove, or materially change a user-facing feature, update `feature.md` in the same change.
+- Use conservative status labels: **Live**, **Preview**, **Backend-ready (partial)**, **Local/demo only**.
+- Before finishing feature work, run `corepack pnpm feature:check` (or `node scripts/check-feature-doc.mjs`) and make sure the feature entry/status is accurate.

@@ -257,7 +257,7 @@ export function FinanceTransactionTable({
   const accountName = (id: string) => accounts.find((account) => account.id === id)?.name ?? "Account";
   return (
     <div className={styles.tableWrap}>
-      <table className={styles.table}>
+      <table className={cn(styles.table, styles.transactionTable)}>
         <thead>
           <tr>
             <th scope="col">Date</th>
@@ -271,15 +271,19 @@ export function FinanceTransactionTable({
         </thead>
         <tbody>
           {transactions.map((transaction) => (
-            <tr key={transaction.id}>
-              <td>{formatFinanceDate(transaction.occurredOn, transaction.occurredAt)}</td>
-              <td>{transaction.description}</td>
-              <td><span className={styles.kindBadge} data-kind={transaction.type}>{FINANCE_TRANSACTION_LABELS[transaction.type]}</span></td>
-              <td>{categoryName(transaction.categoryId)}</td>
-              <td className={styles.muted}>{accountName(transaction.accountId)}</td>
-              <td className={styles.money}>{formatFinanceMoney(transaction.amount, currency)}</td>
+            <tr key={transaction.id} className={styles.transactionRow}>
+              <td data-label="Date" className={styles.transactionDate}>{formatFinanceDate(transaction.occurredOn, transaction.occurredAt)}</td>
+              <td data-label="Description" className={styles.transactionDescription}>
+                <span className={styles.transactionTitle}>{transaction.description}</span>
+              </td>
+              <td data-label="Kind" className={styles.transactionKind}>
+                <span className={styles.kindBadge} data-kind={transaction.type}>{FINANCE_TRANSACTION_LABELS[transaction.type]}</span>
+              </td>
+              <td data-label="Category" className={styles.transactionCategory}><span className={styles.transactionMetaPill}>{categoryName(transaction.categoryId)}</span></td>
+              <td data-label="Account" className={styles.transactionAccount}>{accountName(transaction.accountId)}</td>
+              <td data-label="Amount" className={cn(styles.money, styles.transactionAmount)}>{formatFinanceMoney(transaction.amount, currency)}</td>
               {onDelete ? (
-                <td>
+                <td data-label="Action" className={styles.transactionAction}>
                   <button type="button" className={cn(styles.button, styles.ghostButton)} disabled={deleteDisabled} onClick={() => onDelete(transaction.id)}>
                     Delete
                   </button>

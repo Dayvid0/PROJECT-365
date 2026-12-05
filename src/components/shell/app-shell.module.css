@@ -1,7 +1,13 @@
 .shell {
   --sidebar-width: 15rem;
   min-height: 100vh;
-  background: var(--background);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--background) 84%, transparent),
+      color-mix(in oklab, var(--background) 90%, transparent)
+    ),
+    url("/images/backgrounds/app-bg-dawn-hills.jpg") center 35% / cover no-repeat fixed;
   color: var(--foreground);
 }
 
@@ -374,7 +380,7 @@
   width: 100%;
   max-width: 72rem;
   margin-inline: auto;
-  padding: 2.5rem 1.25rem 7rem;
+  padding: 2.5rem 1.25rem calc(7rem + env(safe-area-inset-bottom));
 }
 
 .mobileNav {
@@ -471,5 +477,10 @@
 
   .column {
     margin-left: 0;
+  }
+
+  .shell {
+    background-attachment: scroll;
+    background-position: center 30%;
   }
 }

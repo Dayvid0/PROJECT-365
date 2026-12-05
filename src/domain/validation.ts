@@ -166,7 +166,7 @@ export const habitLogSchema = z.object({
   occurrence: z.number().int().min(1).max(100).default(1),
   value: z.number().min(0).nullable().optional(),
   unit: z.string().trim().min(1).max(32).nullable().optional(),
-  note: z.string().trim().max(2000).nullable().optional(),
+  note: z.string().trim().max(12000).nullable().optional(),
   source: checkInSourceSchema.default("manual"),
   startedAt: z.string().datetime({ offset: true }).nullable().optional(),
   endedAt: z.string().datetime({ offset: true }).nullable().optional(),

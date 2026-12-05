@@ -1384,6 +1384,16 @@ export const workspaceRepository = {
     return row ? toDailyReflection(row) : null;
   },
 
+  async listDailyReflections(userId: string, limit = 30): Promise<DailyReflectionState[]> {
+    const rows = await db
+      .select()
+      .from(dailyReflections)
+      .where(eq(dailyReflections.userId, userId))
+      .orderBy(desc(dailyReflections.date), desc(dailyReflections.updatedAt))
+      .limit(limit);
+    return rows.map(toDailyReflection);
+  },
+
   async upsertDailyReflection(userId: string, input: DailyReflectionUpsertInput): Promise<DailyReflectionState> {
     await ensurePreferences(userId);
     const [row] = await db

@@ -20,30 +20,16 @@ import { daysInMonth, formatDateKey, scheduledOpportunitiesForRange } from "@/do
 import { formatPercent, toMonthString } from "@/domain/calculations";
 import { apiFetch } from "@/lib/api";
 import { useHabits, useLogs, useSnapshot } from "@/lib/hooks/use-workspace";
+import { pickImageForCategory, type ImageCategory } from "@/lib/image-library";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import type { Habit, HabitLog } from "@/domain/types";
 
-const FOCUS_IMAGES = [
-  {
-    src: "/images/landing/strength.jpg",
-    alt: "Person lifting weights in a calm outdoor training space",
-    title: "Strength",
-    caption: "Build capacity gently.",
-  },
-  {
-    src: "/images/landing/runner.jpg",
-    alt: "Runner moving through a quiet trail",
-    title: "Movement",
-    caption: "Show up for your body.",
-  },
-  {
-    src: "/images/landing/nourish.jpg",
-    alt: "Fresh nourishing food arranged on a calm table",
-    title: "Nourish",
-    caption: "Eat like care matters.",
-  },
-] as const;
+const FOCUS_CARDS: Array<{ category: ImageCategory; title: string; caption: string; slot: string }> = [
+  { category: "strength", title: "Strength", caption: "Build capacity gently.", slot: "focus-strength" },
+  { category: "movement", title: "Movement", caption: "Show up for your body.", slot: "focus-movement" },
+  { category: "nutrition", title: "Nourish", caption: "Eat like care matters.", slot: "focus-nutrition" },
+];
 
 interface HabitHighlight {
   habit: Habit;
@@ -151,6 +137,11 @@ export default function DashboardNewConcept() {
   const topHighlights = [...highlights].sort((a, b) => b.completed - a.completed).slice(0, 4);
 
   const loadState = habitsLoading || logsLoading || (!habits.length && !snapshot);
+  const localDayKey = format(new Date(), "yyyy-MM-dd");
+  const focusImages = FOCUS_CARDS.map((card) => ({
+    ...card,
+    image: pickImageForCategory(card.category, { dateKey: localDayKey, slot: card.slot }),
+  }));
 
   return (
     <div className={cn(styles.page, "space-y-6")}>
@@ -338,20 +329,21 @@ export default function DashboardNewConcept() {
               </CardHeader>
               <CardContent>
                 <div className={styles.focusGrid}>
-                  {FOCUS_IMAGES.map((image) => (
-                    <figure className={styles.focusCard} key={image.src} style={{ margin: 0 }}>
+                  {focusImages.map((item) => (
+                    <figure className={styles.focusCard} key={item.slot} style={{ margin: 0 }}>
                       <div className={styles.focusMedia}>
                         <Image
-                          src={image.src}
-                          alt={image.alt}
+                          src={item.image.src}
+                          alt={item.image.alt}
                           fill
                           sizes="(max-width: 768px) 100vw, 33vw"
                           className="object-cover"
+                          style={{ objectPosition: item.image.focalPoint === "top" ? "center top" : item.image.focalPoint === "bottom" ? "center bottom" : "center center" }}
                         />
                       </div>
                       <figcaption className={styles.focusFigcaption}>
-                        <p className={styles.focusTitle}>{image.title}</p>
-                        <p className={styles.focusCaption}>{image.caption}</p>
+                        <p className={styles.focusTitle}>{item.title}</p>
+                        <p className={styles.focusCaption}>{item.caption}</p>
                       </figcaption>
                     </figure>
                   ))}

@@ -195,10 +195,13 @@ export function DailyReflection() {
   useEffect(() => {
     const reflection = reflectionQuery.data?.reflection;
     if (!reflection) return;
-    setDayStates((current) => ({
-      ...current,
-      [dayKey]: { phase: reflection.phase, note: reflection.note },
-    }));
+    // Hydrate local day state from the server record when available.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional one-way sync from fetched server state
+    setDayStates((current) => {
+      const existing = current[dayKey];
+      if (existing?.phase === reflection.phase && (existing?.note ?? null) === (reflection.note ?? null)) return current;
+      return { ...current, [dayKey]: { phase: reflection.phase, note: reflection.note } };
+    });
   }, [dayKey, reflectionQuery.data?.reflection]);
 
   useEffect(() => {

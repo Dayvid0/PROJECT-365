@@ -18,6 +18,18 @@ export function useDailyReflection(userId: string, date: string) {
   });
 }
 
+export function useDailyReflections(userId: string, limit = 30) {
+  return useQuery({
+    queryKey: workspaceKeys.dailyReflections(userId, limit),
+    queryFn: () =>
+      apiFetch<{ reflections: DailyReflectionState[] }>(
+        `/api/workspace/daily-reflection?list=1&limit=${encodeURIComponent(String(limit))}`
+      ),
+    enabled: Boolean(userId),
+    staleTime: 30_000,
+  });
+}
+
 export function useUpsertDailyReflection(userId: string, date: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -28,6 +40,7 @@ export function useUpsertDailyReflection(userId: string, date: string) {
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(workspaceKeys.dailyReflection(userId, date), data);
+      void queryClient.invalidateQueries({ queryKey: ["workspace", userId, "daily-reflections"] });
     },
   });
 }

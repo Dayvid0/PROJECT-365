@@ -69,6 +69,14 @@ export function HabitGridTable({
     schedules.filter(({ habitId }) => shownHabits.has(habitId)), exceptions, monthStart, monthEnd
   );
 
+  const weeklyRates = weeks.map((week) => {
+    const weekDates = new Set(week.map((day) => format(day, "yyyy-MM-dd")));
+    const weekOpportunities = opportunities.filter((opportunity) => weekDates.has(opportunity.date));
+    if (weekOpportunities.length === 0) return null;
+    return summarizeOpportunities(logs, weekOpportunities).completionRate;
+  });
+  const overallRate = opportunities.length ? summarizeOpportunities(logs, opportunities).completionRate : null;
+
   return (
     <div className={cn("overflow-x-auto rounded-lg border border-border bg-card", styles.gridFrame)}>
       <div className="min-w-max">
@@ -77,7 +85,10 @@ export function HabitGridTable({
             Habit
           </div>
           {weeks.map((week, index) => (
-            <div key={index} className="flex flex-col items-center px-1">
+            <div
+              key={index}
+              className={cn("flex flex-col items-center px-1", index < weeks.length - 1 && "border-r border-border")}
+            >
               <span className="py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Week {index + 1}
               </span>
@@ -110,7 +121,10 @@ export function HabitGridTable({
                 <span className="truncate">{habit.name}</span>
               </Link>
               {weeks.map((week, weekIndex) => (
-                <div key={weekIndex} className="flex items-center px-1">
+                <div
+                  key={weekIndex}
+                  className={cn("flex items-center px-1", weekIndex < weeks.length - 1 && "border-r border-border")}
+                >
                   {week.map((day) => {
                     const date = format(day, "yyyy-MM-dd");
                     const log = getLog(habit.id, date);
@@ -159,6 +173,29 @@ export function HabitGridTable({
             </div>
           );
         })}
+
+        <div className={cn("flex border-t border-border", styles.gridFoot)}>
+          <div className={cn("sticky left-0 z-10 flex w-40 shrink-0 items-center border-r border-border px-3 py-2 text-xs font-semibold", styles.gridLabel)}>
+            Weekly performance
+          </div>
+          {weeklyRates.map((rate, index) => (
+            <div
+              key={index}
+              className={cn(
+                "flex items-center justify-center px-1 py-2 text-xs font-bold tabular",
+                index < weeklyRates.length - 1 && "border-r border-border"
+              )}
+              style={{ width: `${weeks[index]!.length * 2.75}rem` }}
+            >
+              <span className={cn("inline-flex min-w-10 items-center justify-center rounded px-1.5 py-0.5", rateTone(rate))}>
+                {rate === null ? "–" : `${Math.round(rate * 100)}%`}
+              </span>
+            </div>
+          ))}
+          <div className={cn("flex w-14 shrink-0 items-center justify-center px-2 py-2 text-xs font-bold tabular", rateTone(overallRate))}>
+            {overallRate === null ? "–" : `${Math.round(overallRate * 100)}%`}
+          </div>
+        </div>
 
       </div>
     </div>

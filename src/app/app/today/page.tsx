@@ -18,6 +18,9 @@ import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { dedupeLogs, formatPercent } from "@/domain/calculations";
+import { getDailyConquestScore } from "@/domain/conquest";
+import { DailyConquestPanel } from "@/components/conquest/daily-conquest";
+import { DailyReflectionJournal } from "@/components/reflection/daily-reflection-journal";
 import {
   addDays,
   localDateForInstant,
@@ -184,6 +187,15 @@ function TodaySchedule({ now }: { now: number }) {
       rest: !weekLoading && resting && opportunities.length === 0,
       today: day === date,
     };
+  });
+
+  const conquestLogs = adjacentMonth ? dedupeLogs([...logs, ...adjacentLogs]) : logs;
+  const conquest = getDailyConquestScore({
+    habits,
+    logs: conquestLogs,
+    schedules,
+    exceptions,
+    date,
   });
 
   const save = async (logsToSave: HabitLog[]): Promise<void> => {
@@ -353,6 +365,8 @@ function TodaySchedule({ now }: { now: number }) {
         </div>
       )}
 
+      <DailyConquestPanel score={conquest} />
+
       {date === accountToday ? <div className={styles.reminders}><InAppReminders /></div> : null}
 
       {bootstrapError || monthError ? (
@@ -369,6 +383,12 @@ function TodaySchedule({ now }: { now: number }) {
           {renderGroup("Complete", "Already done. Nothing left to prove today.", complete)}
         </>
       )}
+
+      <DailyReflectionJournal
+        key={date}
+        date={date}
+        context={{ completed: earned, scheduled: total, conquestWon: conquest.won, conquestTotal: conquest.total }}
+      />
 
       <div className={styles.bottomGrid}>
         <section className={styles.miniCard} aria-label="This week">

@@ -25,9 +25,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { format } from "date-fns";
 import { formatPercent, toMonthString } from "@/domain/calculations";
+import { getDailyConquestScore } from "@/domain/conquest";
+import { DailyConquestPanel } from "@/components/conquest/daily-conquest";
 import { apiFetch, errorMessage } from "@/lib/api";
-import { useHabits, useSnapshot } from "@/lib/hooks/use-workspace";
+import { useHabits, useLogs, useSnapshot } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 
 export default function DashboardPage() {
@@ -36,7 +39,18 @@ export default function DashboardPage() {
   const [month, setMonth] = useState(() => toMonthString(new Date()));
   const [refreshing, setRefreshing] = useState(false);
   const { data: snapshot, isLoading, isError, refetch } = useSnapshot(userId, month);
-  const { habits } = useHabits(userId);
+  const { habits, schedules, exceptions } = useHabits(userId);
+  const localToday = format(new Date(), "yyyy-MM-dd");
+  const isCurrentMonth = toMonthString(new Date()) === month;
+  const conquestDate = isCurrentMonth ? localToday : `${month}-01`;
+  const { logs } = useLogs(userId, month);
+  const conquest = getDailyConquestScore({
+    habits,
+    logs,
+    schedules,
+    exceptions,
+    date: conquestDate,
+  });
 
   const refreshSnapshot = async () => {
     setRefreshing(true);
@@ -108,6 +122,7 @@ export default function DashboardPage() {
         </Card>
       ) : (
         <>
+          {isCurrentMonth ? <DailyConquestPanel score={conquest} /> : null}
           <Card className="border-border bg-card">
             <CardContent className="flex flex-col items-center gap-3 py-8">
               <svg viewBox="0 0 160 160" className="size-40" role="img" aria-label={`${formatPercent(rate)} monthly completion`}>

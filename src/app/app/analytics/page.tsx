@@ -16,6 +16,7 @@ import {
 import { BarChart3, ShieldCheck } from "lucide-react";
 import { MonthlyRhythmWheel } from "@/components/analytics/monthly-rhythm-wheel";
 import { WeeklyReviewPanel } from "@/components/analytics/weekly-review-panel";
+import { ConquestHistory } from "@/components/conquest/conquest-history";
 import styles from "@/components/tracking/tracking.module.css";
 import {
   Card,
@@ -118,6 +119,15 @@ export default function AnalyticsPage() {
       </div>
 
       <WeeklyReviewPanel userId={userId} />
+
+      <ConquestHistory
+        habits={data?.habits ?? habits}
+        logs={allLogs}
+        schedules={schedules}
+        exceptions={exceptions}
+        endDate={format(new Date(), "yyyy-MM-dd")}
+        days={28}
+      />
 
       {isError ? (
         <Card className="border-destructive/40">

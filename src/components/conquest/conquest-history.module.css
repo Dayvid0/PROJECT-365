@@ -1,0 +1,113 @@
+.panel {
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.eyebrow {
+  display: block;
+  color: var(--label-accent);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.title {
+  margin: 0.35rem 0 0.2rem;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  color: var(--foreground);
+}
+.subtitle { margin: 0; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.5; }
+.streakBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in oklab, #d97706 25%, var(--border));
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, #f59e0b 8%, var(--background));
+}
+.flame { width: 1.25rem; height: 1.25rem; color: #d97706; }
+.streakValue { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--foreground); line-height: 1; }
+.streakUnit { font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); }
+.streakMeta { margin: 0.2rem 0 0; font-size: 0.72rem; color: var(--muted-foreground); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.1rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+}
+.day:hover { background: var(--muted); }
+.day:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.daySelected { border-color: var(--sage); background: var(--selected-wash); }
+.dayDot {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 0.25rem;
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+.day[data-state="conquered"] .dayDot { background: #6a9a64; border-color: #6a9a64; }
+.day[data-state="partial"] .dayDot { background: #d6b06a; border-color: #d6b06a; }
+.day[data-state="missed"] .dayDot { background: #d7c9c2; border-color: #c9b8af; }
+.day[data-state="empty"] .dayDot { background: var(--background); border-style: dashed; }
+.day[data-state="future"] .dayDot { background: transparent; border-style: dashed; opacity: 0.45; }
+.dayNum { font-size: 0.625rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.75rem; color: var(--muted-foreground); font-size: 0.72rem; }
+.legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.legendDot { width: 0.7rem; height: 0.7rem; border-radius: 0.2rem; background: var(--muted); border: 1px solid var(--border); display: inline-block; }
+.legendDot[data-state="conquered"] { background: #6a9a64; border-color: #6a9a64; }
+.legendDot[data-state="partial"] { background: #d6b06a; border-color: #d6b06a; }
+.legendDot[data-state="missed"] { background: #d7c9c2; border-color: #c9b8af; }
+.legendDot[data-state="empty"] { background: var(--background); border-style: dashed; }
+
+.detail {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.detailHead { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; margin-bottom: 0.75rem; }
+.detailDate { margin: 0; font-weight: 700; color: var(--foreground); font-size: 0.9375rem; }
+.detailScore { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); font-weight: 600; }
+.detailPillars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.detailPillar {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+}
+.detailPillar[data-won="true"] { border-color: color-mix(in oklab, var(--sage) 45%, var(--border)); background: color-mix(in oklab, var(--selected-wash) 45%, var(--background)); }
+.detailPillarName { display: block; font-size: 0.8125rem; font-weight: 700; color: var(--foreground); }
+.detailPillarStatus { display: block; margin-top: 0.2rem; font-size: 0.72rem; color: var(--muted-foreground); line-height: 1.35; }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .detailPillars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .detailPillars { grid-template-columns: 1fr; }
+}

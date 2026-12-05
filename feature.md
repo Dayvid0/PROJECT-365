@@ -1,0 +1,86 @@
+# Daymark Features
+
+Living reference for what the product currently includes. Update this file when features are added, changed, or removed.
+
+**Status labels**
+- **Live**: available in the normal app flow.
+- **Preview**: reversible front-end concept/demo; not the default production flow.
+- **Backend-ready (partial)**: API/schema exists, but UI/product wiring is incomplete.
+- **Local/demo only**: stored in browser/local state; not synced across devices.
+
+## Core product
+
+- **Authentication & account** — Email/password auth, session handling, account settings, delete-account flow. (Live)
+- **Onboarding** — Guided setup for starting habits/workspace. (Live)
+- **PWA/offline support** — Installable web app, service worker, offline page/workspace caching behavior, workspace sync bridge. (Live)
+- **Private-by-default workspace** — Habits, logs, reminders, notes, and sharing records are scoped to the signed-in user. (Live)
+
+## Habits & tracking
+
+- **Habit management** — Create/edit/archive habits with category/color/schedule-related settings. (Live)
+- **Today view** — Daily due/complete view, check-ins, in-app reminders, week context. (Live)
+- **Grid view** — Monthly habit grid with status cycling, excused-day handling, and month navigation. (Live)
+- **Habit detail** — Per-habit history/progress view. (Live)
+- **Schedule-aware tracking** — Scheduled opportunities, exceptions (including excused/skip), completion rules, and streak calculations. (Live)
+- **Workbook import** — Import habits/check-ins from PROJECT 365 `.xlsx` workbook. (Live)
+
+## Analytics & reflection
+
+- **Dashboard (`/app`)** — Monthly completion summary, weekly averages, habit highlights, privacy note. (Live)
+- **Analytics** — Analytics view for habit progress. (Live)
+- **Weekly review** — Private weekly review flow. (Live)
+- **Daily reflection (preview UI)** — First-open-per-local-day reflection card with deterministic item selection, save/continue/turn off, local persistence. (Preview)
+- **Daily reflection backend** — `daily_reflections` table + GET/PUT API + preference flag (`dailyReflectionEnabled`); preview UI syncs when available. (Backend-ready/partial wiring)
+
+## Reading & richer habit previews
+
+- **Reading hub preview (`/app/preview/reading`)** — Bookshelf/detail view, progress/page tracking, completion rule (1 page / 10 pages / 15 min), dated sessions, private notes, demo cover preview, undo/edit same-day session. (Preview)
+- **Reading backend** — Tables/APIs/hooks for books, sessions, notes; idempotent session upsert can sync to a linked reading habit log (`source="reading"`) when a book is linked to a habit. (Backend-ready/partial wiring)
+- **Reusable habit-module preview** — Front-end demo patterns for Movement, Learning, Meditation, Hydration with shared `habitId + date` completion contract. (Preview, demo only)
+
+## Reminders & notifications
+
+- **In-app reminders** — Reminder center/snooze flow while using the app. (Live)
+- **Push notifications** — Web Push subscription management, test delivery, cron delivery endpoint (`/api/cron/push`) secured by `CRON_SECRET`. (Live; operational setup required)
+- **Notification settings** — Reminder/push controls in settings. (Live)
+
+## Social/accountability (consent-based)
+
+- **Circles** — Private circles, invites, membership, support/challenges panels. (Live)
+- **Accountability partners** — Partner invites, sharing/reporting flows. (Live)
+- **Discover/moderation** — Discovery and moderation surfaces (as implemented in app routes). (Live)
+- **Safety/privacy controls** — Sharing/privacy/reporting-related controls and policies. (Live)
+
+## Finance
+
+- **Finance workspace** — Accounts, transactions, budgets, debts, goals, reports. (Live)
+- **Manual opening balances** — Account opening balances editable; balances rederived from ledger. (Live)
+- **Finance import/export** — Workbook import/preview/commit flows; finance data included in workspace backup/export. (Live)
+
+## Data & settings
+
+- **Settings** — Profile/preferences/theme/notification settings, data/export/import controls. (Live)
+- **Workspace backup/restore** — JSON export/import for workspace data (includes finance; daily reflection/reading backup coverage may need expansion). (Live)
+- **Privacy page** — Privacy information. (Live)
+
+## Developer/ops notes
+
+- **DB migrations** — Drizzle migrations in `drizzle/`; run with `corepack pnpm db:migrate` against the target DB.
+- **Cron** — Vercel cron configured for push sweep (`vercel.json`).
+- **Preview routes** — `/app/preview` and `/app/preview/reading` are intentional, reversible concept surfaces.
+
+## Recently added (update this section as work lands)
+
+- 2026-12-03: Dashboard/reflection/reading front-end preview added (`/app/preview`).
+- 2026-12-05: Backend plumbing added for daily reflections and reading hub (migration `0015`, APIs/hooks, preview sync). Reading habit-log sync requires linking a book to a real habit.
+- 2026-12-03: Grid excused-cell UX fixed; finance opening balances editable; clipboard fallback; streak grace for unlogged-today; week-dot rest detection; workbook import duplicate-name normalization; cron secret production hardening.
+
+## Daily Conquest (foundation, 2026-12-05)
+- Derived domain model: `src/domain/conquest.ts` computes 4 daily pillars (Physical/Mental/Financial/Spiritual) from existing habits/logs/schedules/exceptions (no schema change).
+- Default pillar mapping (customizable later): Physical=`health`, Mental=`learning`, Financial=`work`, Spiritual=`mindset`.
+- `DailyConquestPanel` (`src/components/conquest/daily-conquest.tsx`) shows daily score (wins/4), per-pillar progress/status/ring, and calm visual states.
+- Integrated into `/app/today` and `/app` dashboard (current month/day).
+- Conquest streak helper (`getConquestStreak`) added with tests; UI streak display is deferred until full-history log loading is wired to avoid misleading numbers.
+- Tests: `src/domain/conquest.test.ts` (pillar mapping, 2/4 win, conquered day, unscheduled day, streak grace).
+- Analytics history: `src/components/conquest/conquest-history.tsx` adds 28-day conquest calendar (conquered/partial/missed/no-schedule/future), day drilldown, and 365-day streak summary computed from analytics range data (`/app/analytics`).
+- Daily Reflection (main Today journal): `src/components/reflection/daily-reflection-journal.tsx` adds a private 6-prompt journal on `/app/today` (optional answers, save/edit per selected date, history list, read-only day context). Reuses existing `daily_reflections` table/API/hooks; no schema migration. `note` stores structured JSON (legacy plain notes still display). Preview route/component preserved.
