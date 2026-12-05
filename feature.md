@@ -88,5 +88,14 @@ Living reference for what the product currently includes. Update this file when 
 ## Visual system (2026-12-05)
 - Curated image library: 50 Unsplash-licensed images across `movement`/`strength`/`nutrition`/`reading`/`reflection`/`recovery`, registered in `src/lib/image-library/manifest.ts` with per-image license/attribution metadata; local assets live under `public/images/library/`.
 - App shell background: quiet dawn-hills photo (`public/images/backgrounds/app-bg-dawn-hills.jpg`) behind the workspace with a light theme-aware wash for readability (`src/components/shell/app-shell.module.css`).
-- Today quote card ("A thought to begin") uses a rotating landscape movement image from the library, with a dark gradient for quote contrast.
-- The "New concept" dashboard (`/app/preview`) uses library images for its category cards via `pickImageForCategory`.
+- Today quote card ("A thought to begin") uses a rotating landscape movement image from the library, with a dark gradient for quote contrast; the quote itself comes from the daily QuoteSlate selector below.
+- The "New concept" dashboard (`/app/preview`) uses library images for its category cards via `pickImageForCategory`; cards now cover all six categories.
+- Visual library page (`/app/library`, `src/app/app/library/page.tsx`) shows the complete 50-image set grouped by category with creator, source, and license attribution; linked from the app sidebar.
+- Public landing page (`/`) adds a six-theme photographic band sourced from the library and an atmospheric closing call-to-action; existing hero/training photos and credits are unchanged.
+
+## Daily quotes (2026-12-05)
+- Vendored QuoteSlate snapshot (MIT): `src/lib/quotes/quotes.json` holds 2,254 curated quotes with author and tags; regenerate with `node scripts/import-quotes.mjs <QuoteSlate>/data/quotes.json` (30–160 chars, safety blocklist, unknown/fictional authors excluded, de-duplicated).
+- Deterministic selector (`src/lib/quotes/index.ts`) varies by date, surface, and an opaque per-person seed; Today rotates pillar themes while landing stays universal. No runtime third-party API calls.
+- Public `GET /api/quotes/today` (`src/app/api/quotes/today/route.ts`) serves `{ quote }` with edge cache headers; the Today screen fetches it through `useDailyQuote`, while landing selects server-side.
+- Both surfaces credit the QuoteSlate API and author; a bundled fallback (`src/lib/quotes/fallback.ts`) keeps the card populated while loading, offline, or if the request fails.
+- Tests: `src/lib/quotes/quotes.test.ts` (dataset hygiene, determinism, day/person variance, theme match, API route).

@@ -11,6 +11,7 @@ import {
   Compass,
   Grid3X3,
   HeartHandshake,
+  Images,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -44,6 +45,7 @@ const NAV = [
   { href: "/app/accountability", label: "Accountability", icon: HeartHandshake },
   { href: "/app/circles", label: "Circles", icon: Users },
   { href: "/app/discover", label: "Discover", icon: Compass },
+  { href: "/app/library", label: "Library", icon: Images },
   { href: "/app/settings", label: "Settings", icon: Settings },
 ] as const;
 

@@ -132,6 +132,18 @@
   font-size: 0.75rem;
 }
 
+.quoteCredit a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgb(173 181 165 / 0.5);
+  text-underline-offset: 0.16em;
+}
+
+.quoteCredit a:hover {
+  color: var(--cream);
+  text-decoration-color: currentColor;
+}
+
 .sunmark {
   position: relative;
   z-index: 1;

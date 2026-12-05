@@ -21,14 +21,14 @@ import { DemoCheckin } from "@/components/marketing/demo-checkin";
 import { LandingNav } from "@/components/marketing/landing-nav";
 import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/constants";
+import {
+  getCategoryFallback,
+  getImagesByCategory,
+  type ImageCategory,
+} from "@/lib/image-library";
+import { selectDailyQuote } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
 import styles from "./landing.module.css";
-
-const OPENING_THOUGHTS = [
-  "The quiet work is still work. Begin with the next small act.",
-  "Keep one promise to yourself, then make room for the next.",
-  "A missed step is not the end of the path. Return to it.",
-];
 
 const DISCIPLINE_MARQUEE =
   "MOVE WITH INTENT ✳ KEEP YOUR WORD ✳ FUEL THE LONG GAME ✳ RETURN TOMORROW ✳";
@@ -90,11 +90,38 @@ const PHOTO_CREDITS = [
   },
 ];
 
-function getDailyThought() {
+const PILLARS: Array<{ category: ImageCategory; label: string; note: string }> = [
+  { category: "movement", label: "Move", note: "Walk, run, get outside." },
+  { category: "strength", label: "Strengthen", note: "Build capacity quietly." },
+  { category: "nutrition", label: "Nourish", note: "Eat like it matters." },
+  { category: "reading", label: "Read", note: "Keep a little attention." },
+  { category: "reflection", label: "Reflect", note: "Make room to look inward." },
+  { category: "recovery", label: "Recover", note: "Rest without guilt." },
+];
+
+function imagePosition(focalPoint: "center" | "top" | "bottom") {
+  if (focalPoint === "top") return "center top";
+  if (focalPoint === "bottom") return "center bottom";
+  return "center center";
+}
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/** Pick a landscape image so the wide cards crop well; rotates with the day. */
+function getPillarImage(category: ImageCategory) {
+  const images = getImagesByCategory(category);
+  const landscape = images.filter((image) => image.width >= image.height);
+  const pool = landscape.length > 0 ? landscape : images;
+  if (pool.length === 0) return getCategoryFallback(category);
   const now = new Date();
-  const dayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-  const sum = [...dayKey].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return OPENING_THOUGHTS[sum % OPENING_THOUGHTS.length];
+  const daySeed =
+    now.getFullYear() * 372 + (now.getMonth() + 1) * 31 + now.getDate();
+  return pool[daySeed % pool.length] ?? getCategoryFallback(category);
 }
 
 function calendarClassName(status: string) {
@@ -107,11 +134,21 @@ function calendarClassName(status: string) {
 }
 
 export function LandingPage() {
+  const today = new Date();
   const todayLabel = new Intl.DateTimeFormat("en", {
     weekday: "long",
     month: "long",
     day: "numeric",
-  }).format(new Date());
+  }).format(today);
+  const dailyQuote = selectDailyQuote({
+    date: localDateKey(today),
+    surface: "landing",
+  });
+
+  const pillarImages = PILLARS.map((pillar) => ({
+    ...pillar,
+    image: getPillarImage(pillar.category),
+  }));
 
   return (
     <div className={styles.shell}>
@@ -271,6 +308,51 @@ export function LandingPage() {
                 <Heart className="size-4" aria-hidden="true" />
               </span>
               Accountability without shame
+            </div>
+          </div>
+        </section>
+
+        <section className={styles.pillars} aria-labelledby="pillars-title">
+          <div className={styles.sectionWrap}>
+            <div className={styles.pillarHead}>
+              <div>
+                <p className={styles.eyebrow}>
+                  <span className={styles.eyebrowDot} aria-hidden="true" />
+                  A wider practice
+                </p>
+                <h2 id="pillars-title" className={styles.sectionTitle}>
+                  One life.
+                  <br />
+                  <em>Six ways to return.</em>
+                </h2>
+              </div>
+              <p className={styles.sectionLead}>
+                Movement, strength, nourishment, reading, reflection, and
+                recovery. Daymark holds the whole practice—not just the streak.
+              </p>
+            </div>
+
+            <div className={styles.pillarGrid}>
+              {pillarImages.map((pillar, index) => (
+                <article key={pillar.category} className={styles.pillarCard}>
+                  <Image
+                    src={pillar.image.src}
+                    alt={pillar.image.alt}
+                    fill
+                    sizes="(max-width: 560px) 100vw, (max-width: 900px) 50vw, 33vw"
+                    className="object-cover"
+                    style={{ objectPosition: imagePosition(pillar.image.focalPoint) }}
+                  />
+                  <span className={styles.pillarShade} aria-hidden="true" />
+                  <div className={styles.pillarLabel}>
+                    <span className={styles.pillarNumber}>0{index + 1}</span>
+                    <div>
+                      <h3>{pillar.label}</h3>
+                      <p>{pillar.note}</p>
+                    </div>
+                  </div>
+                </article>
+              ))}
             </div>
           </div>
         </section>
@@ -511,13 +593,20 @@ export function LandingPage() {
               </span>
               <span>{todayLabel}</span>
             </div>
-            <blockquote>“{getDailyThought()}”</blockquote>
+            <blockquote>“{dailyQuote.text}”</blockquote>
             <div className={styles.openingAttribution}>
-              <span>{APP_NAME}</span>
-              <span>Original daily reflection</span>
+              <span>{dailyQuote.author}</span>
+              <a
+                href={dailyQuote.attributionUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {dailyQuote.attribution}
+              </a>
             </div>
             <p className={styles.openingNote}>
-              Rotates with the calendar day. Not a historical quotation.
+              Rotates with the calendar day. Cached with the app, so it still
+              works offline.
             </p>
           </article>
         </section>

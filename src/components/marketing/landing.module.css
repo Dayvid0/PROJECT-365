@@ -478,6 +478,113 @@
   background: var(--border);
 }
 
+.pillars {
+  padding-block: clamp(4rem, 9vw, 7rem);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+
+.pillarHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  align-items: end;
+  gap: clamp(1.5rem, 4vw, 3rem);
+  margin-bottom: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.pillarHead .sectionTitle {
+  margin-bottom: 0;
+}
+
+.pillarHead .sectionLead {
+  margin: 0;
+}
+
+.pillarGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.pillarCard {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--muted);
+}
+
+.pillarCard img {
+  object-fit: cover;
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pillarCard:hover img {
+  transform: scale(1.045);
+}
+
+.pillarShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(24 28 23 / 0.04) 30%,
+    rgb(24 28 23 / 0.82) 100%
+  );
+}
+
+.pillarLabel {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: var(--cream);
+}
+
+.pillarNumber {
+  color: var(--lime);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.pillarLabel h3 {
+  margin: 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: clamp(1.25rem, 2vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.pillarLabel p {
+  margin: 0.15rem 0 0;
+  color: color-mix(in oklab, var(--cream) 80%, transparent);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+@media (max-width: 900px) {
+  .pillarHead {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .pillarGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .pillarGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .training {
   padding-block: clamp(4rem, 9vw, 7rem);
   background: var(--ink);
@@ -975,9 +1082,17 @@
   font-weight: 700;
 }
 
-.openingAttribution span:last-child {
+.openingAttribution a {
   color: var(--muted-foreground);
   font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  text-underline-offset: 0.18em;
+}
+
+.openingAttribution a:hover {
+  color: var(--foreground);
+  text-decoration-color: currentColor;
 }
 
 .openingNote {
@@ -1471,7 +1586,13 @@
   margin-block: clamp(4rem, 9vw, 7rem);
   padding: clamp(2rem, 6vw, 4rem);
   border-radius: 1.5rem;
-  background: var(--ink);
+  background-color: var(--ink);
+  background-image:
+    linear-gradient(180deg, rgb(24 28 23 / 0.76), rgb(24 28 23 / 0.9)),
+    url("/images/backgrounds/app-bg-misty-forest.jpg");
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
   color: var(--cream);
   text-align: center;
 }

@@ -1,0 +1,140 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import {
+  getImagesByCategory,
+  IMAGE_LIBRARY,
+  type ImageCategory,
+} from "@/lib/image-library";
+import { cn } from "@/lib/utils";
+import styles from "./library.module.css";
+
+export const metadata: Metadata = {
+  title: "Visual library · Daymark",
+  robots: { index: false, follow: false },
+};
+
+const CATEGORY_ORDER: Array<{
+  id: ImageCategory;
+  label: string;
+  blurb: string;
+}> = [
+  {
+    id: "movement",
+    label: "Movement",
+    blurb: "Walking, running, and showing up for your body.",
+  },
+  {
+    id: "strength",
+    label: "Strength",
+    blurb: "Building capacity, gently and consistently.",
+  },
+  {
+    id: "nutrition",
+    label: "Nourish",
+    blurb: "Food as care, not punishment.",
+  },
+  {
+    id: "reading",
+    label: "Reading",
+    blurb: "Quiet attention and a little learning.",
+  },
+  {
+    id: "reflection",
+    label: "Reflection",
+    blurb: "Stillness, journaling, and looking inward.",
+  },
+  {
+    id: "recovery",
+    label: "Recovery",
+    blurb: "Rest, play, and coming back to yourself.",
+  },
+];
+
+function objectPosition(focalPoint: "center" | "top" | "bottom") {
+  if (focalPoint === "top") return "center top";
+  if (focalPoint === "bottom") return "center bottom";
+  return "center center";
+}
+
+export default function LibraryPage() {
+  return (
+    <div className={styles.page}>
+      <header className={styles.pageHead}>
+        <span className={styles.eyebrow}>YOUR SPACE · VISUALS</span>
+        <h1 className={styles.title}>Image library</h1>
+        <p className={styles.subtitle}>
+          The calm imagery used across Daymark, grouped by theme. A curated set of{" "}
+          {IMAGE_LIBRARY.length} photographs, each with its source and license recorded.
+        </p>
+      </header>
+
+      <p className={styles.note}>
+        Curated from Unsplash under the{" "}
+        <a href="https://unsplash.com/license" target="_blank" rel="noreferrer">
+          Unsplash License
+        </a>
+        . The photographer and source are listed beneath every image.
+      </p>
+
+      <div className={styles.categories}>
+        {CATEGORY_ORDER.map((category) => {
+          const images = getImagesByCategory(category.id);
+          return (
+            <section
+              key={category.id}
+              className={styles.category}
+              aria-labelledby={`library-${category.id}`}
+            >
+              <div className={styles.categoryHead}>
+                <div>
+                  <h2 id={`library-${category.id}`} className={styles.categoryTitle}>
+                    {category.label}
+                  </h2>
+                  <p className={styles.categoryBlurb}>{category.blurb}</p>
+                </div>
+                <span className={styles.categoryCount}>
+                  {images.length} image{images.length === 1 ? "" : "s"}
+                </span>
+              </div>
+
+              <ul className={styles.grid}>
+                {images.map((image) => (
+                  <li key={image.id} className={styles.card}>
+                    <div className={styles.media}>
+                      <Image
+                        src={image.src}
+                        alt={image.alt}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 33vw, 20vw"
+                        className={styles.image}
+                        style={{ objectPosition: objectPosition(image.focalPoint) }}
+                      />
+                    </div>
+                    <div className={styles.body}>
+                      <p className={styles.caption}>{image.alt}</p>
+                      <p className={styles.credit}>
+                        Photo by{" "}
+                        <a href={image.sourceUrl} target="_blank" rel="noreferrer">
+                          {image.creator}
+                        </a>
+                        {" · "}
+                        <a href={image.licenseUrl} target="_blank" rel="noreferrer">
+                          {image.licenseName}
+                        </a>
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+
+      <p className={cn(styles.note, styles.footNote)}>
+        These images are decorative editorial assets only. Personal uploads, such as book
+        covers, stay private and are never added here.
+      </p>
+    </div>
+  );
+}

@@ -30,7 +30,10 @@ import {
 } from "@/domain/schedule";
 import type { HabitLog } from "@/domain/types";
 import { getCategoryFallback, getImagesByCategory } from "@/lib/image-library";
+import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
+import { pickFallbackQuote } from "@/lib/quotes/fallback";
+import { quoteSeed } from "@/lib/quotes/seed";
 import {
   useCreateException,
   useDeleteException,
@@ -199,6 +202,16 @@ function TodaySchedule({ now }: { now: number }) {
     date,
   });
 
+  const seed = quoteSeed(userId);
+  const dailyQuoteQuery = useDailyQuote({
+    date,
+    surface: "today",
+    seed,
+  });
+  const dailyQuote =
+    dailyQuoteQuery.data ??
+    pickFallbackQuote({ date, surface: "today", seed });
+
   // The quote card is wide, so only rotate through landscape movement images.
   const thoughtImages = getImagesByCategory("movement").filter(
     (image) => image.width >= image.height
@@ -324,9 +337,20 @@ function TodaySchedule({ now }: { now: number }) {
         <div className={styles.thoughtCopy}>
           <span className={styles.eyebrow}>A THOUGHT TO BEGIN</span>
           <blockquote className={styles.quote}>
-            “Small steps, kept with care, become a rhythm.”
+            “{dailyQuote.text}”
           </blockquote>
-          <span className={styles.quoteCredit}>Daymark · original daily reflection</span>
+          <span className={styles.quoteCredit}>
+            {dailyQuote.author} ·{" "}
+            <a
+              href={dailyQuote.attributionUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={dailyQuote.attribution}
+              aria-label={dailyQuote.attribution}
+            >
+              QuoteSlate
+            </a>
+          </span>
         </div>
         <span className={styles.sunmark} aria-hidden="true">
           <Sun className="size-6" />

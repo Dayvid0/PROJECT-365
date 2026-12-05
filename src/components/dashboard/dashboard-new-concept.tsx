@@ -29,6 +29,9 @@ const FOCUS_CARDS: Array<{ category: ImageCategory; title: string; caption: stri
   { category: "strength", title: "Strength", caption: "Build capacity gently.", slot: "focus-strength" },
   { category: "movement", title: "Movement", caption: "Show up for your body.", slot: "focus-movement" },
   { category: "nutrition", title: "Nourish", caption: "Eat like care matters.", slot: "focus-nutrition" },
+  { category: "reading", title: "Reading", caption: "Keep a little attention.", slot: "focus-reading" },
+  { category: "reflection", title: "Reflection", caption: "Make room to look inward.", slot: "focus-reflection" },
+  { category: "recovery", title: "Recovery", caption: "Rest is part of the work.", slot: "focus-recovery" },
 ];
 
 interface HabitHighlight {
