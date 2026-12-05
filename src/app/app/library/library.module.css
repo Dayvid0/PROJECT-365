@@ -48,6 +48,10 @@
   margin-top: 2rem;
 }
 
+.savedQuotes {
+  margin-top: 1.75rem;
+}
+
 .categories {
   margin-top: 2.25rem;
   display: flex;

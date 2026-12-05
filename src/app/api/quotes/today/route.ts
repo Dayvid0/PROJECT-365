@@ -1,6 +1,9 @@
+import { requireSession } from "@/server/dal/auth-guard";
+import { getDailyQuote } from "@/server/dal/quote-repository";
+import { routeErrorResponse } from "@/server/http/responses";
 import { selectDailyQuote } from "@/lib/quotes";
-import { pickFallbackQuote } from "@/lib/quotes/fallback";
-import type { QuoteSurface } from "@/lib/quotes/types";
+
+export const dynamic = "force-dynamic";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -9,13 +12,12 @@ function utcToday(): string {
 }
 
 /**
- * Public daily quote. Deterministic per date + surface + optional opaque seed,
- * so it can be cached at the edge and never calls a third-party service.
+ * The signed-in person's daily quote. Always private: the resolved quote is
+ * cached in Daymark's database, never in a shared edge cache.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const rawDate = url.searchParams.get("date");
-  const rawSurface = url.searchParams.get("surface");
   const rawSeed = url.searchParams.get("seed") ?? "";
 
   if (rawDate && !DATE_PATTERN.test(rawDate)) {
@@ -31,25 +33,33 @@ export async function GET(request: Request) {
   }
 
   const date = rawDate ?? utcToday();
-  const surface: QuoteSurface = rawSurface === "today" ? "today" : "landing";
   const seed = rawSeed.slice(0, 64);
 
-  const headers = {
-    "Cache-Control":
-      "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
-  };
-
   try {
+    const { user } = await requireSession();
+    const quote = await getDailyQuote({
+      subject: user.id,
+      surface: "today",
+      date,
+    });
+    return Response.json({ quote }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    // Preserve auth failures instead of silently serving an anonymous quote.
+    if (isAuthError(error)) return routeErrorResponse(error);
+
+    console.error("[api/quotes/today] falling back to the vendored selector:", error);
     return Response.json(
-      { quote: selectDailyQuote({ date, surface, seed }) },
-      { headers }
-    );
-  } catch {
-    // The vendored dataset is compiled in, but never leave the card empty if a
-    // future refactor breaks selection.
-    return Response.json(
-      { quote: pickFallbackQuote({ date, surface, seed }) },
-      { headers }
+      { quote: selectDailyQuote({ date, surface: "today", seed }) },
+      { headers: { "Cache-Control": "private, no-store" } }
     );
   }
+}
+
+function isAuthError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "statusCode" in error &&
+    (error as { statusCode?: unknown }).statusCode === 401
+  );
 }

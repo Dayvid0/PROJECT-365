@@ -1,5 +1,4 @@
-import { describe, expect, it } from "vitest";
-import { GET } from "@/app/api/quotes/today/route";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getAllQuotes,
   getQuoteThemeForDate,
@@ -10,6 +9,34 @@ import { FALLBACK_QUOTES, pickFallbackQuote } from "./fallback";
 import { quoteSeed } from "./seed";
 
 const DATE = "2026-12-05";
+
+const quoteRepository = vi.hoisted(() => ({
+  getDailyQuote: vi.fn(),
+  landingSubject: vi.fn(() => "landing"),
+}));
+const authGuard = vi.hoisted(() => ({
+  requireSession: vi.fn(),
+}));
+
+vi.mock("@/server/dal/quote-repository", () => quoteRepository);
+vi.mock("@/server/dal/auth-guard", () => authGuard);
+
+import { GET as getTodayQuote } from "@/app/api/quotes/today/route";
+import { GET as getLandingQuote } from "@/app/api/quotes/landing/route";
+import { UnauthorizedError } from "@/server/dal/errors";
+
+const QUOTE = {
+  id: 961,
+  text: "Waste no more time arguing about what a good man should be. Be one.",
+  author: "Marcus Aurelius",
+  tags: ["wisdom"],
+  date: DATE,
+  surface: "today",
+  attribution: "Quotes powered by the QuoteSlate API",
+  attributionUrl: "https://github.com/Musheer360/QuoteSlate",
+  license: "MIT",
+  source: "QuoteSlate",
+};
 
 describe("vendored quote dataset", () => {
   it("keeps a large, attributed QuoteSlate snapshot", () => {
@@ -81,6 +108,7 @@ describe("daily quote selection", () => {
     expect(quote.tags).toContain(getQuoteThemeForDate(DATE));
     expect(quote.attribution).toContain("QuoteSlate");
     expect(quote.attributionUrl).toBe("https://github.com/Musheer360/QuoteSlate");
+    expect(quote.id).toBeTypeOf("number");
   });
 
   it("returns the same landing quote for the same day", () => {
@@ -101,32 +129,90 @@ describe("fallback quote", () => {
     expect(FALLBACK_QUOTES.some((item) => item.text === quote.text)).toBe(true);
     expect(quote.author.length).toBeGreaterThan(0);
     expect(quote.attribution).toContain("QuoteSlate");
+    expect(quote.id).toBeTypeOf("number");
   });
 });
 
-describe("GET /api/quotes/today", () => {
-  it("serves a cacheable daily quote", async () => {
-    const response = await GET(
-      new Request(
-        `https://daymark.test/api/quotes/today?date=${DATE}&surface=today&seed=abc`
-      )
+describe("quote API routes", () => {
+  beforeEach(() => {
+    quoteRepository.getDailyQuote.mockReset();
+    quoteRepository.landingSubject.mockClear();
+    authGuard.requireSession.mockReset();
+    authGuard.requireSession.mockResolvedValue({
+      user: { id: "user-1" },
+      session: { id: "session-1" },
+    });
+  });
+
+  it("serves the account's Today quote without public caching", async () => {
+    quoteRepository.getDailyQuote.mockResolvedValue(QUOTE);
+
+    const response = await getTodayQuote(
+      new Request(`https://daymark.test/api/quotes/today?date=${DATE}&seed=abc`)
     );
     const payload = (await response.json()) as {
       quote: { text: string; author: string; date: string };
     };
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toContain("s-maxage=3600");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(payload.quote.date).toBe(DATE);
     expect(payload.quote.text.length).toBeGreaterThan(0);
     expect(payload.quote.author.length).toBeGreaterThan(0);
+    expect(quoteRepository.getDailyQuote).toHaveBeenCalledWith({
+      subject: "user-1",
+      surface: "today",
+      date: DATE,
+    });
+  });
+
+  it("serves a public, shared landing quote without a session", async () => {
+    quoteRepository.getDailyQuote.mockResolvedValue({ ...QUOTE, surface: "landing" });
+
+    const response = await getLandingQuote(
+      new Request(`https://daymark.test/api/quotes/landing?date=${DATE}`)
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("s-maxage=3600");
+    expect(authGuard.requireSession).not.toHaveBeenCalled();
+    expect(quoteRepository.getDailyQuote).toHaveBeenCalledWith({
+      subject: "landing",
+      surface: "landing",
+      date: DATE,
+    });
   });
 
   it("rejects a malformed date", async () => {
-    const response = await GET(
+    const response = await getTodayQuote(
       new Request("https://daymark.test/api/quotes/today?date=12-05-2026")
     );
 
     expect(response.status).toBe(400);
+    expect(quoteRepository.getDailyQuote).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 instead of a quote when Today is unauthenticated", async () => {
+    authGuard.requireSession.mockRejectedValue(new UnauthorizedError());
+
+    const response = await getTodayQuote(
+      new Request(`https://daymark.test/api/quotes/today?date=${DATE}`)
+    );
+
+    expect(response.status).toBe(401);
+    expect(quoteRepository.getDailyQuote).not.toHaveBeenCalled();
+  });
+
+  it("keeps the landing card populated if the database is unavailable", async () => {
+    quoteRepository.getDailyQuote.mockRejectedValue(new Error("database offline"));
+
+    const response = await getLandingQuote(
+      new Request(`https://daymark.test/api/quotes/landing?date=${DATE}`)
+    );
+    const payload = (await response.json()) as { quote: { text: string; author: string } };
+
+    expect(response.status).toBe(200);
+    expect(payload.quote.text.length).toBeGreaterThan(0);
+    expect(payload.quote.author.length).toBeGreaterThan(0);
   });
 });

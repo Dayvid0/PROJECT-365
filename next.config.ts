@@ -46,9 +46,9 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "private, no-store" }],
       },
       {
-        // Public, deterministic quote: safe to cache at the edge. This rule is
-        // intentionally after the generic /api rule so it wins.
-        source: "/api/quotes/today",
+        // Anonymous landing quote: identical for every visitor, so safe to
+        // cache at the edge. Must come after the generic /api rule to win.
+        source: "/api/quotes/landing",
         headers: [
           {
             key: "Cache-Control",

@@ -94,9 +94,13 @@ procedure, run migrations, then build and start:
 
 ```bash
 corepack pnpm db:migrate
+corepack pnpm db:quotes
 corepack pnpm build
 corepack pnpm start
 ```
+
+`db:quotes` seeds the curated QuoteSlate snapshot; the daily `/api/cron/quotes`
+job refreshes it automatically once `CRON_SECRET` is configured.
 
 The included `db:backup` and `db:restore` scripts support local `file:` databases only.
 Hosted databases need their provider's snapshot/backup tooling.
@@ -131,6 +135,7 @@ Measurement starts when a browser opts in at `/usage-privacy`, even before sign-
 | `corepack pnpm test:watch` | Vitest watch mode |
 | `corepack pnpm db:generate` | Generate Drizzle migrations after schema changes |
 | `corepack pnpm db:migrate` | Apply Drizzle migrations |
+| `corepack pnpm db:quotes` | Seed/refresh the vendored QuoteSlate quotes in the database |
 | `corepack pnpm db:studio` | Drizzle Studio |
 | `corepack pnpm db:backup` | Copy the local SQLite database into `.backups/` |
 | `corepack pnpm db:restore <file>` | Restore a local SQLite database backup |

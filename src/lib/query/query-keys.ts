@@ -27,6 +27,8 @@ export const workspaceKeys = {
   readingBooks: (userId: string) => ["workspace", userId, "reading-books"] as const,
   readingBook: (userId: string, bookId: string) =>
     ["workspace", userId, "reading-book", bookId] as const,
+  quoteFavorites: (userId: string) =>
+    ["workspace", userId, "quote-favorites"] as const,
 };
 
 export function clearWorkspaceCache(queryClient: QueryClient, userId?: string): void {

@@ -144,6 +144,56 @@
   text-decoration-color: currentColor;
 }
 
+.saveQuote {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.55rem;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid rgb(173 181 165 / 0.32);
+  border-radius: 999px;
+  background: transparent;
+  color: #adb5a5;
+  font: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.saveQuote svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.saveQuote:hover:not(:disabled) {
+  border-color: rgb(173 181 165 / 0.6);
+  color: var(--cream);
+}
+
+.saveQuote:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.saveQuote:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.saveQuoteActive {
+  border-color: color-mix(in oklab, var(--lime) 45%, transparent);
+  color: var(--lime);
+}
+
+.saveQuoteActive svg {
+  fill: currentColor;
+}
+
 .sunmark {
   position: relative;
   z-index: 1;

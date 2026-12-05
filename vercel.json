@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/cron/push", "schedule": "0 0 * * *" }
+    { "path": "/api/cron/push", "schedule": "0 0 * * *" },
+    { "path": "/api/cron/quotes", "schedule": "0 3 * * *" }
   ]
 }

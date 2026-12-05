@@ -89,6 +89,7 @@ export function pickFallbackQuote(options: {
   const quote = FALLBACK_QUOTES[index] ?? FALLBACK_QUOTES[0]!;
 
   return {
+    id: quote.id,
     text: quote.text,
     author: quote.author,
     tags: quote.tags,
@@ -97,5 +98,6 @@ export function pickFallbackQuote(options: {
     attribution: QUOTE_ATTRIBUTION,
     attributionUrl: QUOTE_ATTRIBUTION_URL,
     license: QUOTE_LICENSE,
+    source: "QuoteSlate",
   };
 }

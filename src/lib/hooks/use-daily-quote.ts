@@ -19,7 +19,9 @@ export function useDailyQuote(options: {
   const fallback = pickFallbackQuote({ date, surface, seed });
 
   return useQuery({
-    queryKey: ["quotes", "daily", surface, date, seed],
+    // Versioned key so a deploy that adds fields (quote id, source) cannot keep
+    // serving an older cached payload from a previous session.
+    queryKey: ["quotes", "daily", "v2", surface, date, seed],
     queryFn: async () => {
       const params = new URLSearchParams({ date, surface });
       if (seed) params.set("seed", seed);

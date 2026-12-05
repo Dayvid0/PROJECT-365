@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:quotes": "node --env-file-if-exists=.env.local --import tsx scripts/sync-quotes.ts",
     "db:studio": "drizzle-kit studio",
     "db:backup": "node scripts/db-backup.mjs",
     "db:restore": "node scripts/db-restore.mjs",

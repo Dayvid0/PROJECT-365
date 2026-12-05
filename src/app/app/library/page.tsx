@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { SavedQuotes } from "@/components/quotes/saved-quotes";
 import {
   getImagesByCategory,
   IMAGE_LIBRARY,
@@ -75,6 +76,10 @@ export default function LibraryPage() {
         </a>
         . The photographer and source are listed beneath every image.
       </p>
+
+      <div className={styles.savedQuotes}>
+        <SavedQuotes />
+      </div>
 
       <div className={styles.categories}>
         {CATEGORY_ORDER.map((category) => {

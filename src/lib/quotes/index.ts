@@ -104,6 +104,7 @@ export function selectDailyQuote(options: {
 
   if (!quote) {
     return {
+      id: null,
       text: "Begin again, gently. The next small step is enough.",
       author: "Daymark",
       tags: [],
@@ -112,10 +113,12 @@ export function selectDailyQuote(options: {
       attribution: QUOTE_ATTRIBUTION,
       attributionUrl: QUOTE_ATTRIBUTION_URL,
       license: QUOTE_LICENSE,
+      source: DATA.source || "QuoteSlate",
     };
   }
 
   return {
+    id: quote.id,
     text: quote.text,
     author: quote.author,
     tags: quote.tags,
@@ -124,5 +127,6 @@ export function selectDailyQuote(options: {
     attribution: DATA.attribution || QUOTE_ATTRIBUTION,
     attributionUrl: DATA.sourceUrl || QUOTE_ATTRIBUTION_URL,
     license: DATA.license || QUOTE_LICENSE,
+    source: DATA.source || "QuoteSlate",
   };
 }

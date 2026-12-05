@@ -433,6 +433,10 @@ export const readingNoteSchema = z.object({
   body: z.string().trim().min(1).max(2000),
 });
 
+export const quoteFavoriteSchema = z.object({
+  quoteId: z.number().int().positive(),
+});
+
 export type CreateHabitInput = z.infer<typeof createHabitSchema>;
 export type UpdateHabitInput = z.infer<typeof updateHabitSchema>;
 export type UpsertLogsInput = z.infer<typeof upsertLogsSchema>;
@@ -464,3 +468,4 @@ export type ReadingBookInput = z.infer<typeof readingBookSchema>;
 export type ReadingBookPatchInput = z.infer<typeof readingBookPatchSchema>;
 export type ReadingSessionUpsertInput = z.infer<typeof readingSessionUpsertSchema>;
 export type ReadingNoteInput = z.infer<typeof readingNoteSchema>;
+export type QuoteFavoriteInput = z.infer<typeof quoteFavoriteSchema>;

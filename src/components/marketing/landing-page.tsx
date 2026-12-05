@@ -27,6 +27,7 @@ import {
   type ImageCategory,
 } from "@/lib/image-library";
 import { selectDailyQuote } from "@/lib/quotes";
+import type { DailyQuote } from "@/lib/quotes/types";
 import { cn } from "@/lib/utils";
 import styles from "./landing.module.css";
 
@@ -133,17 +134,19 @@ function calendarClassName(status: string) {
   );
 }
 
-export function LandingPage() {
+export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
   const today = new Date();
   const todayLabel = new Intl.DateTimeFormat("en", {
     weekday: "long",
     month: "long",
     day: "numeric",
   }).format(today);
-  const dailyQuote = selectDailyQuote({
-    date: localDateKey(today),
-    surface: "landing",
-  });
+  const dailyQuote =
+    quote ??
+    selectDailyQuote({
+      date: localDateKey(today),
+      surface: "landing",
+    });
 
   const pillarImages = PILLARS.map((pillar) => ({
     ...pillar,

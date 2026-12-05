@@ -32,6 +32,10 @@ import type { HabitLog } from "@/domain/types";
 import { getCategoryFallback, getImagesByCategory } from "@/lib/image-library";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
+import {
+  useQuoteFavorites,
+  useToggleQuoteFavorite,
+} from "@/lib/hooks/use-quote-favorites";
 import { pickFallbackQuote } from "@/lib/quotes/fallback";
 import { quoteSeed } from "@/lib/quotes/seed";
 import {
@@ -212,6 +216,21 @@ function TodaySchedule({ now }: { now: number }) {
     dailyQuoteQuery.data ??
     pickFallbackQuote({ date, surface: "today", seed });
 
+  const quoteFavorites = useQuoteFavorites(userId, typeof dailyQuote.id === "number");
+  const toggleQuoteFavorite = useToggleQuoteFavorite(userId);
+  const quoteId = typeof dailyQuote.id === "number" ? dailyQuote.id : null;
+  const isQuoteSaved =
+    quoteId !== null &&
+    Boolean(quoteFavorites.data?.quotes.some((quote) => quote.id === quoteId));
+
+  const toggleSavedQuote = () => {
+    if (quoteId === null) return;
+    toggleQuoteFavorite.mutate({
+      quoteId,
+      saved: isQuoteSaved,
+    });
+  };
+
   // The quote card is wide, so only rotate through landscape movement images.
   const thoughtImages = getImagesByCategory("movement").filter(
     (image) => image.width >= image.height
@@ -351,6 +370,17 @@ function TodaySchedule({ now }: { now: number }) {
               QuoteSlate
             </a>
           </span>
+          <button
+            type="button"
+            className={cn(styles.saveQuote, isQuoteSaved && styles.saveQuoteActive)}
+            onClick={toggleSavedQuote}
+            disabled={quoteId === null || toggleQuoteFavorite.isPending}
+            aria-pressed={isQuoteSaved}
+            title={isQuoteSaved ? "Remove from saved quotes" : "Save this quote"}
+          >
+            <Heart aria-hidden="true" />
+            {isQuoteSaved ? "Saved" : "Save"}
+          </button>
         </div>
         <span className={styles.sunmark} aria-hidden="true">
           <Sun className="size-6" />
