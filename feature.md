@@ -84,3 +84,9 @@ Living reference for what the product currently includes. Update this file when 
 - Tests: `src/domain/conquest.test.ts` (pillar mapping, 2/4 win, conquered day, unscheduled day, streak grace).
 - Analytics history: `src/components/conquest/conquest-history.tsx` adds 28-day conquest calendar (conquered/partial/missed/no-schedule/future), day drilldown, and 365-day streak summary computed from analytics range data (`/app/analytics`).
 - Daily Reflection (main Today journal): `src/components/reflection/daily-reflection-journal.tsx` adds a private 6-prompt journal on `/app/today` (optional answers, save/edit per selected date, history list, read-only day context). Reuses existing `daily_reflections` table/API/hooks; no schema migration. `note` stores structured JSON (legacy plain notes still display). Preview route/component preserved.
+
+## Visual system (2026-12-05)
+- Curated image library: 50 Unsplash-licensed images across `movement`/`strength`/`nutrition`/`reading`/`reflection`/`recovery`, registered in `src/lib/image-library/manifest.ts` with per-image license/attribution metadata; local assets live under `public/images/library/`.
+- App shell background: quiet dawn-hills photo (`public/images/backgrounds/app-bg-dawn-hills.jpg`) behind the workspace with a light theme-aware wash for readability (`src/components/shell/app-shell.module.css`).
+- Today quote card ("A thought to begin") uses a rotating landscape movement image from the library, with a dark gradient for quote contrast.
+- The "New concept" dashboard (`/app/preview`) uses library images for its category cards via `pickImageForCategory`.

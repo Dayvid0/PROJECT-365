@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import {
   CalendarDays,
   Check,
@@ -29,6 +29,7 @@ import {
   weekdayOf,
 } from "@/domain/schedule";
 import type { HabitLog } from "@/domain/types";
+import { getCategoryFallback, getImagesByCategory } from "@/lib/image-library";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import {
   useCreateException,
@@ -198,6 +199,14 @@ function TodaySchedule({ now }: { now: number }) {
     date,
   });
 
+  // The quote card is wide, so only rotate through landscape movement images.
+  const thoughtImages = getImagesByCategory("movement").filter(
+    (image) => image.width >= image.height
+  );
+  const thoughtImage =
+    thoughtImages[Number(date.replaceAll("-", "")) % thoughtImages.length] ??
+    getCategoryFallback("movement");
+
   const save = async (logsToSave: HabitLog[]): Promise<void> => {
     await upsertLogs.mutateAsync({ month, logs: logsToSave });
   };
@@ -307,7 +316,11 @@ function TodaySchedule({ now }: { now: number }) {
         </div>
       </div>
 
-      <section className={styles.thought} aria-label="A thought to begin">
+      <section
+        className={styles.thought}
+        aria-label="A thought to begin"
+        style={{ "--thought-image": `url("${thoughtImage.src}")` } as CSSProperties}
+      >
         <div className={styles.thoughtCopy}>
           <span className={styles.eyebrow}>A THOUGHT TO BEGIN</span>
           <blockquote className={styles.quote}>

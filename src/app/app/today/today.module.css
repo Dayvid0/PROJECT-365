@@ -80,7 +80,18 @@
   padding: 1.5rem 1.75rem;
   overflow: hidden;
   border-radius: 0.5rem;
-  background: var(--ink);
+  background-color: var(--ink);
+  background-image:
+    linear-gradient(
+      100deg,
+      rgb(24 28 23 / 92%) 0%,
+      rgb(24 28 23 / 72%) 52%,
+      rgb(24 28 23 / 42%) 100%
+    ),
+    var(--thought-image, none);
+  background-position: center, center 45%;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
   color: var(--cream);
 }
 
