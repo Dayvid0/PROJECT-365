@@ -71,6 +71,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-06: Removed the repeated “scheduled opportunities for this date” subtitle under Today’s Due today group; the habit list carries the context.
 - 2026-12-03: Dashboard/reflection/reading front-end preview added (`/app/preview`).
 - 2026-12-05: Backend plumbing added for daily reflections and reading hub (migration `0015`, APIs/hooks, preview sync). Reading habit-log sync requires linking a book to a real habit.
 - 2026-12-03: Grid excused-cell UX fixed; finance opening balances editable; clipboard fallback; streak grace for unlogged-today; week-dot rest detection; workbook import duplicate-name normalization; cron secret production hardening.

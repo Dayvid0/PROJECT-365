@@ -257,7 +257,7 @@ function TodaySchedule({ now }: { now: number }) {
 
   const renderGroup = (
     title: string,
-    description: string,
+    description: string | undefined,
     group: typeof items
   ) =>
     group.length ? (
@@ -265,7 +265,9 @@ function TodaySchedule({ now }: { now: number }) {
         <div className={styles.groupHead}>
           <div>
             <h2 className={styles.groupTitle}>{title}</h2>
-            <p className={styles.groupDescription}>{description}</p>
+            {description ? (
+              <p className={styles.groupDescription}>{description}</p>
+            ) : null}
           </div>
         </div>
         <ul className={styles.habitList}>
@@ -446,7 +448,7 @@ function TodaySchedule({ now }: { now: number }) {
         </Card>
       ) : (
         <>
-          {renderGroup("Due today", "Your scheduled opportunities for this date.", due)}
+          {renderGroup("Due today", undefined, due)}
           {renderGroup("Complete", "Already done. Nothing left to prove today.", complete)}
         </>
       )}
