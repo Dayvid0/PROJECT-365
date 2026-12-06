@@ -7,8 +7,11 @@ The runtime path is database-backed:
 1. `/api/cron/quotes` upserts the vendored snapshot into the `quotes` table daily
    (or run `corepack pnpm db:quotes`).
 2. `getDailyQuote` caches one quote per subject + surface + date in `daily_quotes`.
-3. Today uses the account id as the subject and skips that account's last 60
-   days of quotes; landing uses a shared `landing` subject.
+   If migration `0016` was skipped, the repository creates the three additive
+   quote tables on first use before seeding.
+3. Today uses the account id as the subject and skips that account's quotes
+   within 60 days either side of the selected date; landing uses a shared
+   `landing` subject and the same no-repeat window.
 4. Favourites live in `quote_favorites` and are private to the account.
 
 - `quotes.json` — generated seed data, do not edit by hand.

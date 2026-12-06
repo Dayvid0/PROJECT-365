@@ -100,7 +100,9 @@ corepack pnpm start
 ```
 
 `db:quotes` seeds the curated QuoteSlate snapshot; the daily `/api/cron/quotes`
-job refreshes it automatically once `CRON_SECRET` is configured.
+job refreshes it automatically once `CRON_SECRET` is configured. If a deployment
+skipped migration `0016`, the quote repository creates the additive quote tables
+on first use and seeds lazily, so the daily card recovers without a manual migration.
 
 The included `db:backup` and `db:restore` scripts support local `file:` databases only.
 Hosted databases need their provider's snapshot/backup tooling.
