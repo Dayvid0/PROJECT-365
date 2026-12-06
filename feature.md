@@ -71,6 +71,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-06: Grid cells now cycle through a real excused state: tapping a missed day creates a one-day `skip` exception and clears the failed check-in; tapping an excused day removes the exception and returns it to “no log”. Copy/ARIA updated to match.
 - 2026-12-06: Removed the repeated “scheduled opportunities for this date” subtitle under Today’s Due today group; the habit list carries the context.
 - 2026-12-03: Dashboard/reflection/reading front-end preview added (`/app/preview`).
 - 2026-12-05: Backend plumbing added for daily reflections and reading hub (migration `0015`, APIs/hooks, preview sync). Reading habit-log sync requires linking a book to a real habit.

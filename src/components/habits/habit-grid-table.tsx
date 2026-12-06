@@ -3,12 +3,9 @@
 import { format } from "date-fns";
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
-import {
-  cycleStatus,
-  getMonthDayGrid,
-  logKey,
-} from "@/domain/calculations";
+import { getMonthDayGrid, logKey } from "@/domain/calculations";
 import { isExceptionDate, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
+import { nextGridCellAction } from "@/components/habits/grid-cell-action";
 import type {
   Habit,
   HabitLog,
@@ -48,6 +45,7 @@ export function HabitGridTable({
   schedules,
   exceptions,
   onCellTap,
+  onExcuse,
   onRemoveException,
 }: {
   month: string;
@@ -56,6 +54,7 @@ export function HabitGridTable({
   schedules: HabitSchedule[];
   exceptions: ScheduleException[];
   onCellTap: (habitId: string, date: string, next: HabitStatus) => void;
+  onExcuse: (habitId: string, date: string) => void;
   onRemoveException?: (exceptionId: string) => void;
 }) {
   const weeks = getMonthDayGrid(month);
@@ -128,32 +127,42 @@ export function HabitGridTable({
                   {week.map((day) => {
                     const date = format(day, "yyyy-MM-dd");
                     const log = getLog(habit.id, date);
-                    const next = cycleStatus(log?.status);
                     const excused = isExceptionDate(habitExceptions, date);
                     const exception = excused
                       ? habitExceptions.find((item) => item.startDate <= date && date <= item.endDate)
                       : undefined;
+                    const action = nextGridCellAction({ excused, status: log?.status });
                     const shownIcon = statusIcon(log?.status);
+                    const nextLabel =
+                      action.type === "cycle"
+                        ? statusIcon(action.status)
+                        : action.type === "excuse"
+                          ? "excused — not counted"
+                          : "no log";
                     const label = excused
                       ? `${habit.name} on ${format(day, "MMM d")}: excused — tap to remove the exception`
-                      : `${habit.name} on ${format(day, "MMM d")}: ${shownIcon} (tap for ${statusIcon(next)})`;
+                      : `${habit.name} on ${format(day, "MMM d")}: ${shownIcon} (tap for ${nextLabel})`;
                     return (
                       <button
                         key={date}
                         type="button"
                         disabled={excused && !onRemoveException}
                         onClick={() => {
-                          if (excused && exception && onRemoveException) {
-                            onRemoveException(exception.id);
+                          if (action.type === "remove-exception") {
+                            if (exception && onRemoveException) onRemoveException(exception.id);
                             return;
                           }
-                          onCellTap(habit.id, date, next);
+                          if (action.type === "excuse") {
+                            onExcuse(habit.id, date);
+                            return;
+                          }
+                          onCellTap(habit.id, date, action.status);
                         }}
                         aria-label={label}
                         title={
                           excused
                             ? `${format(day, "MMM d")} · excused — tap to remove the exception`
-                            : `${format(day, "MMM d")} · ${shownIcon}`
+                            : `${format(day, "MMM d")} · ${shownIcon} · tap for ${nextLabel}`
                         }
                         className={cn(
                           "m-0.5 flex size-10 shrink-0 items-center justify-center rounded border text-[13px] font-bold transition-transform focus-visible:outline-2 focus-visible:outline-ring",

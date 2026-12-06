@@ -237,6 +237,8 @@ export interface DeleteLogVariables {
   habitId: string;
   date: string;
   occurrence?: number;
+  /** Suppress the success/error toast when another action already explains the change. */
+  silent?: boolean;
 }
 
 export function useDeleteLog(userId: string) {
@@ -255,9 +257,15 @@ export function useDeleteLog(userId: string) {
         queryKey: workspaceKeys.snapshot(userId, variables.month),
       });
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.analytics(userId, 12) });
-      toast.success("Check-in removed", { description: "That day is pending again." });
+      if (!variables.silent) {
+        toast.success("Check-in removed", { description: "That day is pending again." });
+      }
     },
-    onError: (error) => toast.error("Could not remove check-in", { description: errorMessage(error) }),
+    onError: (error, variables) => {
+      if (!variables.silent) {
+        toast.error("Could not remove check-in", { description: errorMessage(error) });
+      }
+    },
   });
 }
 

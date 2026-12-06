@@ -17,7 +17,14 @@ import {
 } from "@/components/ui/card";
 import { toMonthString } from "@/domain/calculations";
 import type { HabitStatus } from "@/domain/types";
-import { useHabits, useLogs, useUpsertLogs, useDeleteException } from "@/lib/hooks/use-workspace";
+import {
+  useHabits,
+  useLogs,
+  useUpsertLogs,
+  useCreateException,
+  useDeleteException,
+  useDeleteLog,
+} from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 
 const LEGEND = [
@@ -34,9 +41,41 @@ export default function GridPage() {
   const { habits, schedules, exceptions, isLoading, isError, refetch } = useHabits(userId);
   const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month);
   const upsertLogs = useUpsertLogs(userId);
+  const createException = useCreateException(userId);
   const deleteException = useDeleteException(userId);
+  const deleteLog = useDeleteLog(userId);
+
   const handleRemoveException = (exceptionId: string) => {
     void deleteException.mutateAsync(exceptionId);
+  };
+
+  /**
+   * Excusing a missed day creates a one-day skip exception. The failed check-in
+   * is cleared so that removing the excuse returns the cell to "no log" and the
+   * cell cycle stays walkable.
+   */
+  const handleExcuse = async (habitId: string, date: string) => {
+    try {
+      await createException.mutateAsync({
+        habitId,
+        startDate: date,
+        endDate: date,
+        kind: "skip",
+        reason: "Excused from the habit grid",
+      });
+    } catch {
+      return;
+    }
+
+    const hasLog = logs.some(
+      (log) => log.habitId === habitId && log.date === date && (log.occurrence ?? 1) === 1
+    );
+    if (!hasLog) return;
+    try {
+      await deleteLog.mutateAsync({ month, habitId, date, occurrence: 1, silent: true });
+    } catch {
+      // The exception already excuses the day; a leftover check-in does not count.
+    }
   };
 
   const activeHabits = habits.filter((habit) => habit.isActive);
@@ -64,7 +103,8 @@ export default function GridPage() {
           <h1 className={styles.title}>Habit grid</h1>
           <p className={styles.subtitle}>
             Every square is a real day; filled squares come from saved check-ins. Tap a cell to
-            cycle: done → partial → missed → done. Excused days have a warning icon and don&apos;t count toward scores.
+            cycle: done → partial → missed → excused. Tap an excused day to clear it. Excused days
+            don&apos;t count toward scores.
           </p>
         </div>
         <div className={styles.actions}>
@@ -115,6 +155,7 @@ export default function GridPage() {
             schedules={schedules}
             exceptions={exceptions}
             onCellTap={handleCellTap}
+            onExcuse={handleExcuse}
             onRemoveException={handleRemoveException}
           />
           <div className={styles.legend} aria-label="Grid legend">
