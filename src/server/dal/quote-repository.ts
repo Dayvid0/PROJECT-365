@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, gte, lt, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, lte, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { dailyQuotes, quoteFavorites, quotes } from "@/server/db/schema";
 import { getAllQuotes, getQuoteThemeForDate, QUOTE_DATASET } from "@/lib/quotes";
@@ -171,6 +171,7 @@ async function recentQuoteIds(
   date: string
 ): Promise<number[]> {
   const since = shiftDate(date, -QUOTE_REPEAT_WINDOW_DAYS);
+  const until = shiftDate(date, QUOTE_REPEAT_WINDOW_DAYS);
   const rows = await db
     .select({ quoteId: dailyQuotes.quoteId })
     .from(dailyQuotes)
@@ -179,7 +180,8 @@ async function recentQuoteIds(
         eq(dailyQuotes.subject, subject),
         eq(dailyQuotes.surface, surface),
         gte(dailyQuotes.date, since),
-        lt(dailyQuotes.date, date)
+        lte(dailyQuotes.date, until),
+        ne(dailyQuotes.date, date)
       )
     );
   return rows.map((row) => row.quoteId);
