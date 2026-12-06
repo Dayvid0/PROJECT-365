@@ -12,6 +12,7 @@ import type {
   HabitReminder,
   MonthlySnapshot,
   UserProfile,
+  WeekStart,
 } from "@/domain/types";
 import type { WorkspaceBackupInput } from "@/domain/backup";
 import type {
@@ -374,10 +375,10 @@ export function useDeleteException(userId: string) {
 export function useOnboarding(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (mode: "defaults" | "scratch") =>
+    mutationFn: (input: { mode: "defaults" | "scratch"; weekStartsOn?: WeekStart }) =>
       apiFetch<{ habits: Habit[] }>("/api/workspace/onboarding", {
         method: "POST",
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify(input),
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(userId) });

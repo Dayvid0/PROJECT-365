@@ -4,6 +4,7 @@ import type {
   ProgressSummary,
   ScheduleException,
   ScheduledOpportunity,
+  WeekStart,
 } from "./types";
 
 const MS_PER_DAY = 86_400_000;
@@ -47,6 +48,11 @@ export function daysBetween(from: string, to: string): number {
 /** 0 = Sunday … 6 = Saturday. */
 export function weekdayOf(key: string): number {
   return new Date(`${key}T00:00:00Z`).getUTCDay();
+}
+
+/** First date of the calendar week containing `key`, using the chosen week start. */
+export function startOfWeekDate(key: string, weekStartsOn: WeekStart = 1): string {
+  return addDays(key, -((weekdayOf(key) - weekStartsOn + 7) % 7));
 }
 
 export function daysInMonth(year: number, month: number): number {

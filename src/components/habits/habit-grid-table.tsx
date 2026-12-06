@@ -6,6 +6,7 @@ import { TriangleAlert } from "lucide-react";
 import { getMonthDayGrid, logKey } from "@/domain/calculations";
 import { isExceptionDate, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
 import { nextGridCellAction } from "@/components/habits/grid-cell-action";
+import type { WeekStart } from "@/domain/types";
 import type {
   Habit,
   HabitLog,
@@ -37,9 +38,10 @@ function rateTone(rate: number | null): string | undefined {
   return styles.gridMissed;
 }
 
-/** The original 4-week / 31-day tapping grid, adapted to responsive web. */
+/** The calendar grid, adapted to responsive web. Adjacent-month days render muted and inert. */
 export function HabitGridTable({
   month,
+  weekStartsOn = 1,
   habits,
   logs,
   schedules,
@@ -49,6 +51,7 @@ export function HabitGridTable({
   onRemoveException,
 }: {
   month: string;
+  weekStartsOn?: WeekStart;
   habits: Habit[];
   logs: HabitLog[];
   schedules: HabitSchedule[];
@@ -57,10 +60,12 @@ export function HabitGridTable({
   onExcuse: (habitId: string, date: string) => void;
   onRemoveException?: (exceptionId: string) => void;
 }) {
-  const weeks = getMonthDayGrid(month);
-  const monthDays = weeks.flat().map((day) => format(day, "yyyy-MM-dd"));
-  const monthStart = monthDays[0] ?? `${month}-01`;
-  const monthEnd = monthDays[monthDays.length - 1] ?? `${month}-31`;
+  const weeks = getMonthDayGrid(month, weekStartsOn);
+  const monthDays = weeks.flat().filter((day) => format(day, "yyyy-MM") === month);
+  const firstMonthDay = monthDays[0];
+  const lastMonthDay = monthDays[monthDays.length - 1];
+  const monthStart = firstMonthDay ? format(firstMonthDay, "yyyy-MM-dd") : `${month}-01`;
+  const monthEnd = lastMonthDay ? format(lastMonthDay, "yyyy-MM-dd") : `${month}-31`;
   const byKey = new Map(logs.map((log) => [logKey(log), log]));
   const getLog = (habitId: string, date: string) => byKey.get(`${date}_${habitId}_1`);
   const shownHabits = new Set(habits.map(({ id }) => id));
@@ -126,8 +131,9 @@ export function HabitGridTable({
                 >
                   {week.map((day) => {
                     const date = format(day, "yyyy-MM-dd");
-                    const log = getLog(habit.id, date);
-                    const excused = isExceptionDate(habitExceptions, date);
+                    const inMonth = format(day, "yyyy-MM") === month;
+                    const log = inMonth ? getLog(habit.id, date) : undefined;
+                    const excused = inMonth && isExceptionDate(habitExceptions, date);
                     const exception = excused
                       ? habitExceptions.find((item) => item.startDate <= date && date <= item.endDate)
                       : undefined;
@@ -142,6 +148,19 @@ export function HabitGridTable({
                     const label = excused
                       ? `${habit.name} on ${format(day, "MMM d")}: excused — tap to remove the exception`
                       : `${habit.name} on ${format(day, "MMM d")}: ${shownIcon} (tap for ${nextLabel})`;
+                    if (!inMonth) {
+                      return (
+                        <div
+                          key={date}
+                          className={cn(
+                            "m-0.5 flex size-10 shrink-0 items-center justify-center rounded border border-border/40 bg-muted/40 text-[13px] font-bold text-muted-foreground/60"
+                          )}
+                          aria-hidden="true"
+                        >
+                          {format(day, "d")}
+                        </div>
+                      );
+                    }
                     return (
                       <button
                         key={date}

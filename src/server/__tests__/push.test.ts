@@ -145,6 +145,7 @@ describe("push delivery", () => {
       quietHoursStart: "22:00",
       quietHoursEnd: "07:00",
       dailyReflectionEnabled: true,
+      weekStartsOn: 1,
       createdAt: "2026-03-02T00:00:00.000Z",
     });
     vi.mocked(workspaceRepository.listPushSubscriptions).mockResolvedValue([subscription]);

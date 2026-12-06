@@ -29,6 +29,7 @@ const profile: UserProfile = {
   quietHoursStart: "21:30",
   quietHoursEnd: "06:30",
   dailyReflectionEnabled: true,
+  weekStartsOn: 1,
   createdAt,
 };
 
@@ -133,9 +134,33 @@ describe("workspace backup", () => {
     expect(backup.profile.remindersEnabled).toBe(true);
     expect(backup.profile.quietHoursStart).toBe("21:30");
     expect(backup.profile.quietHoursEnd).toBe("06:30");
+    expect(backup.profile.weekStartsOn).toBe(1);
     expect(backup.weeklyNotes).toEqual([
       { weekStart: "2025-12-29", note: "A quiet week", updatedAt: createdAt },
     ]);
+  });
+
+  it("round-trips the week start preference", () => {
+    const backup = backupFixture();
+    expect(backup.profile.weekStartsOn).toBe(1);
+    const sunday = backupFixture({ profile: { ...profile, weekStartsOn: 0 } });
+    expect(sunday.profile.weekStartsOn).toBe(0);
+    expect(parse(JSON.parse(JSON.stringify(sunday)))).toEqual(sunday);
+  });
+
+  it("defaults the week start for backups exported before the field existed", () => {
+    const backup = backupFixture();
+    const legacy = {
+      ...backup,
+      weeklyNotes: undefined,
+      profile: {
+        timezone: backup.profile.timezone,
+        streakPolicy: backup.profile.streakPolicy,
+        notificationTime: backup.profile.notificationTime,
+        weekStartsOn: undefined,
+      },
+    };
+    expect(parse(legacy).profile.weekStartsOn).toBe(1);
   });
 
   it("restores backups exported before the newer fields existed", () => {

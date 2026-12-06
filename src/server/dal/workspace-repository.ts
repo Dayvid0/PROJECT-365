@@ -26,6 +26,7 @@ import type {
   ScheduleException,
   ScheduledOpportunity,
   UserProfile,
+  WeekStart,
 } from "@/domain/types";
 import type {
   CreateHabitInput,
@@ -240,10 +241,54 @@ function logId(userId: string, habitId: string, date: string, occurrence: number
 }
 
 async function ensurePreferences(userId: string, executor: DbExecutor = db): Promise<void> {
+  await ensurePreferencesSchema();
   await executor
     .insert(userPreferences)
     .values({ userId })
     .onConflictDoNothing();
+}
+
+let preferencesSchemaPromise: Promise<void> | null = null;
+
+/**
+ * Migration 0017 adds `user_preferences.week_starts_on`, but a deploy can reach
+ * the app before the journal catches up. Self-heal on first use, in the same
+ * additive, idempotent spirit as the quote table bootstrap.
+ */
+async function ensurePreferencesSchema(): Promise<void> {
+  if (preferencesSchemaPromise) return preferencesSchemaPromise;
+
+  preferencesSchemaPromise = (async () => {
+    try {
+      await db.run(
+        sql.raw(
+          "ALTER TABLE `user_preferences` ADD COLUMN `week_starts_on` integer NOT NULL DEFAULT 1"
+        )
+      );
+    } catch (error) {
+      const message = errorText(error);
+      // SQLite cannot add a column that already exists, so a duplicate-column
+      // error simply means the migration already landed and the default (1) is in force.
+      if (!/duplicate column/i.test(message)) throw error;
+    }
+  })();
+
+  try {
+    await preferencesSchemaPromise;
+  } catch (error) {
+    preferencesSchemaPromise = null;
+    throw error;
+  }
+}
+
+function errorText(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  while (current) {
+    parts.push(current instanceof Error ? current.message : String(current));
+    current = (current as { cause?: unknown } | null)?.cause;
+  }
+  return parts.join(" ");
 }
 
 async function getUserTimezone(userId: string, executor: DbExecutor = db): Promise<string> {
@@ -390,6 +435,7 @@ async function getProfile(userId: string): Promise<UserProfile> {
     quietHoursStart: preference?.quietHoursStart ?? "22:00",
     quietHoursEnd: preference?.quietHoursEnd ?? "07:00",
     dailyReflectionEnabled: preference?.dailyReflectionEnabled ?? true,
+    weekStartsOn: preference?.weekStartsOn === 0 ? 0 : 1,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -975,7 +1021,7 @@ export const workspaceRepository = {
 
   listAllLogs: listAllLogsForUser,
 
-  async completeOnboarding(userId: string, mode: "defaults" | "scratch") {
+  async completeOnboarding(userId: string, mode: "defaults" | "scratch", weekStartsOn?: WeekStart) {
     await ensurePreferences(userId);
     const existing = await listHabits(userId);
     if (mode === "defaults" && !existing.some((habit) => habit.isActive)) {
@@ -1023,7 +1069,11 @@ export const workspaceRepository = {
     }
     const changed = await db
       .update(userPreferences)
-      .set({ onboardingCompleted: true, updatedAt: new Date() })
+      .set({
+        onboardingCompleted: true,
+        ...(weekStartsOn !== undefined ? { weekStartsOn } : {}),
+        updatedAt: new Date(),
+      })
       .where(
         and(eq(userPreferences.userId, userId), eq(userPreferences.onboardingCompleted, false))
       )
@@ -1056,6 +1106,7 @@ export const workspaceRepository = {
       ...(patch.quietHoursStart !== undefined ? { quietHoursStart: patch.quietHoursStart } : {}),
       ...(patch.quietHoursEnd !== undefined ? { quietHoursEnd: patch.quietHoursEnd } : {}),
       ...(patch.dailyReflectionEnabled !== undefined ? { dailyReflectionEnabled: patch.dailyReflectionEnabled } : {}),
+      ...(patch.weekStartsOn !== undefined ? { weekStartsOn: patch.weekStartsOn } : {}),
       updatedAt: new Date(),
     }).where(eq(userPreferences.userId, userId));
     return getProfile(userId);
@@ -1248,6 +1299,7 @@ export const workspaceRepository = {
           quietHoursStart: backup.profile.quietHoursStart,
           quietHoursEnd: backup.profile.quietHoursEnd,
           dailyReflectionEnabled: backup.profile.dailyReflectionEnabled,
+          weekStartsOn: backup.profile.weekStartsOn,
           updatedAt: now,
         })
         .where(eq(userPreferences.userId, userId));

@@ -18,6 +18,9 @@ export type CheckInSource = "manual" | "import" | "timer" | "system" | "reading"
 
 export type ScheduleExceptionKind = "skip" | "planned_break";
 
+/** First day of the week used by calendars and the weekly strip. */
+export type WeekStart = 0 | 1;
+
 /**
  * strict  — consecutive scheduled days, broken by a lapse
  * target  — consistency across the most recent scheduled opportunities
@@ -51,6 +54,7 @@ export interface UserProfile {
   quietHoursStart: string;
   quietHoursEnd: string;
   dailyReflectionEnabled: boolean;
+  weekStartsOn: WeekStart;
   createdAt: string;
 }
 

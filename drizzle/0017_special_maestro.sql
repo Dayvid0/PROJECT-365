@@ -1,0 +1,1 @@
+ALTER TABLE `user_preferences` ADD `week_starts_on` integer DEFAULT 1 NOT NULL;

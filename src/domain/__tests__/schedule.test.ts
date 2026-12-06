@@ -4,7 +4,9 @@ import {
   scheduledDatesForRange,
   scheduledOpportunitiesForRange,
   scheduleVersionForDate,
+  startOfWeekDate,
   summarizeOpportunities,
+  weekdayOf,
 } from "../schedule";
 import type { HabitLog, HabitSchedule, ScheduleException } from "../types";
 
@@ -52,6 +54,15 @@ describe("day boundaries", () => {
     expect(localDateForInstant("2026-01-01T23:30:00.000Z", "America/New_York", 0)).toBe(
       "2026-01-01"
     );
+  });
+
+  it("resolves week starts according to the user's preference", () => {
+    // 2026-01-07 is a Wednesday (weekday 3).
+    expect(weekdayOf("2026-01-07")).toBe(3);
+    expect(startOfWeekDate("2026-01-07", 1)).toBe("2026-01-05"); // Monday start
+    expect(startOfWeekDate("2026-01-07", 0)).toBe("2026-01-04"); // Sunday start
+    expect(startOfWeekDate("2026-01-04", 0)).toBe("2026-01-04");
+    expect(startOfWeekDate("2026-01-05", 1)).toBe("2026-01-05");
   });
 });
 

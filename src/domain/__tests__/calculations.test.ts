@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { format } from "date-fns";
 import {
   buildMonthlySnapshot,
   currentStreak,
@@ -249,9 +250,21 @@ describe("monthly snapshot", () => {
 });
 
 describe("calendar helpers", () => {
-  it("splits a 31-day month into four weekly buckets", () => {
+  it("aligns whole weeks to the preferred start and includes adjacent-month days", () => {
+    // January 2026 starts on a Thursday, so a Monday-start week begins on Dec 29.
     const weeks = getMonthDayGrid("2026-01");
-    expect(weeks.map((week) => week.length)).toEqual([7, 7, 7, 10]);
+    expect(weeks).toHaveLength(5);
+    expect(weeks.map((week) => week.length)).toEqual([7, 7, 7, 7, 7]);
+    expect(weeks[0]!.map((day) => format(day, "yyyy-MM-dd"))).toContain("2025-12-29");
+    expect(weeks[4]!.map((day) => format(day, "yyyy-MM-dd"))).toContain("2026-01-31");
+  });
+
+  it("aligns whole weeks to a Sunday start without pulling adjacent days in", () => {
+    const weeks = getMonthDayGrid("2026-01", 0);
+    expect(weeks).toHaveLength(5);
+    expect(weeks.map((week) => week.length)).toEqual([7, 7, 7, 7, 7]);
+    expect(weeks[0]!.map((day) => format(day, "yyyy-MM-dd"))).toContain("2025-12-28");
+    expect(weeks[4]!.map((day) => format(day, "yyyy-MM-dd"))).toContain("2026-01-31");
   });
 
   it("shifts across year boundaries", () => {

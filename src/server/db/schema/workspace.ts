@@ -43,6 +43,7 @@ export const userPreferences = sqliteTable("user_preferences", {
   quietHoursStart: text("quiet_hours_start").notNull().default("22:00"),
   quietHoursEnd: text("quiet_hours_end").notNull().default("07:00"),
   dailyReflectionEnabled: integer("daily_reflection_enabled", { mode: "boolean" }).notNull().default(true),
+  weekStartsOn: integer("week_starts_on").notNull().default(1),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });
 

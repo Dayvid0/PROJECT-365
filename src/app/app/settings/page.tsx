@@ -34,8 +34,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { workspaceBackupSchema } from "@/domain/backup";
-import type { StreakPolicy } from "@/domain/types";
-import { APP_NAME, STREAK_POLICIES } from "@/lib/constants";
+import type { StreakPolicy, WeekStart } from "@/domain/types";
+import { APP_NAME, STREAK_POLICIES, WEEK_START_OPTIONS } from "@/lib/constants";
 import { apiFetch, errorMessage } from "@/lib/api";
 import {
   useBootstrap,
@@ -68,6 +68,7 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<{ name: string; timezone: string } | null>(null);
   const [streakDraft, setStreakDraft] = useState<StreakPolicy | null>(null);
   const [reminderDraft, setReminderDraft] = useState<ReminderPrefsDraft | null>(null);
+  const [weekStartDraft, setWeekStartDraft] = useState<WeekStart | null>(null);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -85,6 +86,7 @@ export default function SettingsPage() {
   const remindersEnabled = reminderDraft?.enabled ?? user?.remindersEnabled ?? false;
   const quietHoursStart = reminderDraft?.quietHoursStart ?? user?.quietHoursStart ?? "22:00";
   const quietHoursEnd = reminderDraft?.quietHoursEnd ?? user?.quietHoursEnd ?? "07:00";
+  const weekStartsOn = weekStartDraft ?? user?.weekStartsOn ?? 1;
   const deleteMatches =
     deleteConfirmation.trim().toLowerCase() === (user?.email ?? "").toLowerCase();
   const preferencesPending = updatePreferences.isPending;
@@ -100,11 +102,14 @@ export default function SettingsPage() {
     }
   };
 
-  const savePreferences = async (section: "progress" | "reminders") => {
+  const savePreferences = async (section: "progress" | "reminders" | "calendar") => {
     try {
       if (section === "progress") {
         await updatePreferences.mutateAsync({ streakPolicy });
         setStreakDraft(null);
+      } else if (section === "calendar") {
+        await updatePreferences.mutateAsync({ weekStartsOn });
+        setWeekStartDraft(null);
       } else {
         await updatePreferences.mutateAsync({ remindersEnabled, quietHoursStart, quietHoursEnd });
         setReminderDraft(null);
@@ -221,6 +226,53 @@ export default function SettingsPage() {
         <CardContent className="flex items-center justify-between">
           <span className="text-sm">Theme</span>
           <ThemeToggle />
+        </CardContent>
+      </Card>
+
+      <Card className={styles.panel}>
+        <CardHeader>
+          <CardTitle className={styles.panelTitle}>Calendar</CardTitle>
+          <CardDescription className={styles.panelDescription}>
+            Weeks start on this day everywhere the app lays out days: habit grids, Today&apos;s week
+            strip, and habit calendars. The first week of a month may begin partway through a previous
+            month, but every following week stays aligned to the chosen start.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="week-start">First day of the week</Label>
+            <Select
+              value={String(weekStartsOn)}
+              onValueChange={(value) => setWeekStartDraft(Number(value) as WeekStart)}
+            >
+              <SelectTrigger id="week-start" className="min-h-11 w-full sm:w-80">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {WEEK_START_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={String(option.value)}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className={styles.rowMeta}>
+              {weekStartsOn === 1
+                ? "Weeks start on Monday and run Monday through Sunday."
+                : "Weeks start on Sunday and run Sunday through Saturday."}
+            </p>
+          </div>
+          <Button
+            onClick={() => void savePreferences("calendar")}
+            disabled={preferencesPending || weekStartDraft === null}
+          >
+            Save calendar settings
+          </Button>
+          <p className={styles.rowMeta}>
+            {weekStartDraft === null
+              ? "Showing your saved week start preference."
+              : "Unsaved changes. Pick a week start and save to apply it."}
+          </p>
         </CardContent>
       </Card>
 

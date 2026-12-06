@@ -75,6 +75,15 @@ describe("HTTP input validation", () => {
     expect(preferencesPatchSchema.safeParse({ theme: "dark" }).success).toBe(true);
   });
 
+  it("accepts the user-configured week start preference", () => {
+    expect(preferencesPatchSchema.safeParse({ weekStartsOn: 1 }).success).toBe(true);
+    expect(preferencesPatchSchema.safeParse({ weekStartsOn: 0 }).success).toBe(true);
+    expect(preferencesPatchSchema.safeParse({ weekStartsOn: 2 }).success).toBe(false);
+    expect(
+      preferencesPatchSchema.safeParse({ weekStartsOn: 1, streakPolicy: "strict" }).success
+    ).toBe(true);
+  });
+
   it("validates schedule versions and timezones", () => {
     expect(
       createScheduleVersionSchema.safeParse({

@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { toMonthString } from "@/domain/calculations";
 import { currentFinanceMonth } from "@/domain/finance/calculations";
-import { addDays, localDateForInstant, weekdayOf } from "@/domain/schedule";
+import { addDays, localDateForInstant, startOfWeekDate } from "@/domain/schedule";
 import { useBootstrap } from "@/lib/hooks/use-workspace";
 import { WORKSPACE_RESET_KEY } from "@/lib/workspace-device";
 import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
@@ -52,8 +52,9 @@ export function WorkspaceOfflineBridge() {
       const reads = new Set(["/api/workspace/bootstrap"]);
       if (pathname === "/app/today") {
         const date = localDateForInstant(new Date(), timezone ?? "UTC", 0);
-        const monday = addDays(date, -((weekdayOf(date) + 6) % 7));
-        for (const day of [monday, addDays(monday, 6)]) reads.add(`/api/workspace/logs?month=${day.slice(0, 7)}`);
+        const weekStart = startOfWeekDate(date, data?.user.weekStartsOn ?? 1);
+        const weekEnd = addDays(weekStart, 6);
+        for (const day of [weekStart, weekEnd]) reads.add(`/api/workspace/logs?month=${day.slice(0, 7)}`);
       } else if (pathname === "/app/grid") {
         reads.add(`/api/workspace/logs?month=${toMonthString(new Date())}`);
       } else if (pathname === "/app") {
@@ -75,7 +76,7 @@ export function WorkspaceOfflineBridge() {
       workers.removeEventListener("controllerchange", requestSync);
       window.removeEventListener("online", requestSync);
     };
-  }, [pathname, timezone, userId]);
+  }, [data?.user.weekStartsOn, pathname, timezone, userId]);
 
   return null;
 }

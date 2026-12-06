@@ -228,11 +228,13 @@ export const preferencesPatchSchema = z
     quietHoursStart: timeSchema.optional(),
     quietHoursEnd: timeSchema.optional(),
     dailyReflectionEnabled: z.boolean().optional(),
+    weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "No changes supplied.");
 
 export const onboardingModeSchema = z.object({
   mode: z.enum(["defaults", "scratch"]),
+  weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
 });
 
 export const partnerInviteSchema = z.object({

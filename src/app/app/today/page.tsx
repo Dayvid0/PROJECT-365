@@ -26,6 +26,7 @@ import {
   localDateForInstant,
   scheduledOpportunitiesForRange,
   scheduleVersionForDate,
+  startOfWeekDate,
   weekdayOf,
 } from "@/domain/schedule";
 import type { HabitLog } from "@/domain/types";
@@ -49,7 +50,7 @@ import {
 import { cn } from "@/lib/utils";
 import styles from "./today.module.css";
 
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
+const WEEKDAY_ABBREVIATIONS = ["S", "M", "T", "W", "T", "F", "S"] as const;
 
 export default function TodayPage() {
   // The browser may already have workspace data when this route hydrates.
@@ -77,7 +78,7 @@ function TodaySchedule({ now }: { now: number }) {
 
   const month = date.slice(0, 7);
   const { logs, isLoading: monthLoading, isError: monthError } = useLogs(userId, month);
-  const weekStart = addDays(date, -((weekdayOf(date) + 6) % 7));
+  const weekStart = startOfWeekDate(date, user?.weekStartsOn ?? 1);
   const weekEnd = addDays(weekStart, 6);
   const adjacentMonth = [weekStart.slice(0, 7), weekEnd.slice(0, 7)].find((item) => item !== month);
   const { logs: adjacentLogs, isLoading: adjacentLoading } = useLogs(
@@ -463,7 +464,7 @@ function TodaySchedule({ now }: { now: number }) {
         <section className={styles.miniCard} aria-label="This week">
           <span className={styles.eyebrow}>THIS WEEK</span>
           <div className={styles.weekDots}>
-            {week.map((item, index) => (
+            {week.map((item) => (
               <div key={item.day} className={styles.weekDay}>
                 <span
                   role="img"
@@ -482,7 +483,7 @@ function TodaySchedule({ now }: { now: number }) {
                     <span className={styles.weekTodayDot} aria-hidden="true" />
                   ) : null}
                 </span>
-                <small aria-hidden="true">{WEEKDAYS[index]}</small>
+                <small aria-hidden="true">{WEEKDAY_ABBREVIATIONS[weekdayOf(item.day)]}</small>
               </div>
             ))}
           </div>

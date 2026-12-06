@@ -19,8 +19,9 @@ Living reference for what the product currently includes. Update this file when 
 
 - **Habit management** — Create/edit/archive habits with category/color/schedule-related settings. (Live)
 - **Today view** — Daily due/complete view, check-ins, in-app reminders, week context. (Live)
-- **Grid view** — Monthly habit grid with status cycling, excused-day handling, and month navigation. (Live)
-- **Habit detail** — Per-habit history/progress view. (Live)
+- **Grid view** — Monthly habit grid with status cycling, excused-day handling, month navigation, and weeks aligned to the user's week start (Monday or Sunday). (Live)
+- **Habit detail** — Per-habit history/progress view, including a 12-month heatmap over real days. (Live)
+- **Week start preference** — Onboarding and Settings let each user choose Monday or Sunday as the first day of the week; grids, Today week strip, and heatmaps align to it while months may start on any weekday. (Live)
 - **Schedule-aware tracking** — Scheduled opportunities, exceptions (including excused/skip), completion rules, and streak calculations. (Live)
 - **Workbook import** — Import habits/check-ins from PROJECT 365 `.xlsx` workbook. (Live)
 
@@ -59,18 +60,19 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Data & settings
 
-- **Settings** — Profile/preferences/theme/notification settings, data/export/import controls. (Live)
+- **Settings** — Profile/preferences/theme/notification settings, calendar week-start preference, data/export/import controls. (Live)
 - **Workspace backup/restore** — JSON export/import for workspace data (includes finance; daily reflection/reading backup coverage may need expansion). (Live)
 - **Privacy page** — Privacy information. (Live)
 
 ## Developer/ops notes
 
-- **DB migrations** — Drizzle migrations in `drizzle/`; run with `corepack pnpm db:migrate` against the target DB.
+- **DB migrations** — Drizzle migrations in `drizzle/`; run with `corepack pnpm db:migrate` against the target DB. Migration `0017` adds `user_preferences.week_starts_on`; the repository self-heals the additive column on first use when the journal has not caught up.
 - **Cron** — Vercel cron configured for push sweep (`vercel.json`).
 - **Preview routes** — `/app/preview` and `/app/preview/reading` are intentional, reversible concept surfaces.
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-06: User-configurable week start: onboarding and Settings choose Monday or Sunday; habit grid, Today week strip, and habit heatmap align whole weeks to that start (months may begin mid-week with adjacent-month days rendered muted).
 - 2026-12-06: Grid cells now cycle through a real excused state: tapping a missed day creates a one-day `skip` exception and clears the failed check-in; tapping an excused day removes the exception and returns it to “no log”. Copy/ARIA updated to match.
 - 2026-12-06: Removed the repeated “scheduled opportunities for this date” subtitle under Today’s Due today group; the habit list carries the context.
 - 2026-12-03: Dashboard/reflection/reading front-end preview added (`/app/preview`).

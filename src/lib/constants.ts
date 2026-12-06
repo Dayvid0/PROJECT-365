@@ -95,6 +95,12 @@ export const WEEKDAY_LABELS = [
   "Sat",
 ] as const;
 
+/** Value matches JavaScript's getDay(): 0 = Sunday, 1 = Monday. */
+export const WEEK_START_OPTIONS = [
+  { value: 1, label: "Monday" },
+  { value: 0, label: "Sunday" },
+] as const;
+
 export const PRESET_HABIT_COLORS = [
   "#7C5CFC",
   "#22C55E",

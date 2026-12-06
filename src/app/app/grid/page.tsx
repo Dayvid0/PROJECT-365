@@ -16,7 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { toMonthString } from "@/domain/calculations";
-import type { HabitStatus } from "@/domain/types";
+import type { HabitStatus, WeekStart } from "@/domain/types";
 import {
   useHabits,
   useLogs,
@@ -38,7 +38,8 @@ const LEGEND = [
 export default function GridPage() {
   const userId = useWorkspaceUserId();
   const [month, setMonth] = useState(() => toMonthString(new Date()));
-  const { habits, schedules, exceptions, isLoading, isError, refetch } = useHabits(userId);
+  const { user, habits, schedules, exceptions, isLoading, isError, refetch } = useHabits(userId);
+  const weekStartsOn: WeekStart = user?.weekStartsOn ?? 1;
   const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month);
   const upsertLogs = useUpsertLogs(userId);
   const createException = useCreateException(userId);
@@ -150,6 +151,7 @@ export default function GridPage() {
         <>
           <HabitGridTable
             month={month}
+            weekStartsOn={weekStartsOn}
             habits={monthHabits}
             logs={logs}
             schedules={schedules}

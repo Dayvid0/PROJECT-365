@@ -9,8 +9,12 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const { user } = await requireSession();
-    const { mode } = await readJson(request, onboardingModeSchema);
-    const { habits, newlyCompleted } = await workspaceRepository.completeOnboarding(user.id, mode);
+    const { mode, weekStartsOn } = await readJson(request, onboardingModeSchema);
+    const { habits, newlyCompleted } = await workspaceRepository.completeOnboarding(
+      user.id,
+      mode,
+      weekStartsOn
+    );
     if (newlyCompleted) await recordAction(request, "onboarding_completed");
     return Response.json({ habits });
   } catch (error) {

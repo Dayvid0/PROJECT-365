@@ -15,7 +15,10 @@ export default async function OnboardingPage() {
   return (
     <WorkspaceProvider userId={user.id}>
       <WorkspaceQueryProvider>
-        <OnboardingScreen displayName={profile.name} />
+        <OnboardingScreen
+          displayName={profile.name}
+          initialWeekStartsOn={profile.weekStartsOn}
+        />
       </WorkspaceQueryProvider>
     </WorkspaceProvider>
   );

@@ -33,6 +33,7 @@ export interface WorkspaceBackup {
     | "quietHoursStart"
     | "quietHoursEnd"
     | "dailyReflectionEnabled"
+    | "weekStartsOn"
   >;
   habits: Habit[];
   schedules: HabitSchedule[];
@@ -73,6 +74,7 @@ export function buildWorkspaceBackup(input: {
       quietHoursStart: input.profile.quietHoursStart,
       quietHoursEnd: input.profile.quietHoursEnd,
       dailyReflectionEnabled: input.profile.dailyReflectionEnabled,
+      weekStartsOn: input.profile.weekStartsOn,
     },
     habits: input.habits,
     schedules: input.schedules,
@@ -102,6 +104,7 @@ export const workspaceBackupSchema = z.object({
     quietHoursStart: timeSchema.default("22:00"),
     quietHoursEnd: timeSchema.default("07:00"),
     dailyReflectionEnabled: z.boolean().default(true),
+    weekStartsOn: z.union([z.literal(0), z.literal(1)]).default(1),
   }),
   habits: z.array(z.object({
     id: z.string().min(1),

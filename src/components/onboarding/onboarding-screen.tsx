@@ -13,21 +13,31 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { DEFAULT_HABIT_SEEDS } from "@/domain/defaults";
+import type { WeekStart } from "@/domain/types";
+import { WEEK_START_OPTIONS } from "@/lib/constants";
 import { useHabits, useOnboarding } from "@/lib/hooks/use-workspace";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { errorMessage } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-export function OnboardingScreen({ displayName }: { displayName: string }) {
+export function OnboardingScreen({
+  displayName,
+  initialWeekStartsOn,
+}: {
+  displayName: string;
+  initialWeekStartsOn: WeekStart;
+}) {
   const userId = useWorkspaceUserId();
   const router = useRouter();
   const { habits } = useHabits(userId);
   const onboarding = useOnboarding(userId);
   const [selected, setSelected] = useState<"defaults" | "scratch" | null>(null);
+  const [weekStartsOn, setWeekStartsOn] = useState<WeekStart>(initialWeekStartsOn);
 
   const finish = async (mode: "defaults" | "scratch") => {
     setSelected(mode);
     try {
-      await onboarding.mutateAsync(mode);
+      await onboarding.mutateAsync({ mode, weekStartsOn });
       router.push("/app");
       router.refresh();
     } catch (error) {
@@ -50,6 +60,40 @@ export function OnboardingScreen({ displayName }: { displayName: string }) {
           permanent.
         </p>
       </header>
+
+      <Card className="mb-6 border-border bg-card shadow-none">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">When does your week start?</CardTitle>
+          <CardDescription>
+            Calendars use this to line up whole weeks. Months can still begin on any day —
+            the first row simply includes a few days from the previous month.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div
+            className="grid max-w-sm grid-cols-2 gap-2"
+            role="group"
+            aria-label="First day of the week"
+          >
+            {WEEK_START_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={weekStartsOn === option.value}
+                onClick={() => setWeekStartsOn(option.value)}
+                className={cn(
+                  "rounded-md border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                  weekStartsOn === option.value
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-background text-muted-foreground hover:bg-muted"
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="border-border bg-card shadow-none">

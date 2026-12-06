@@ -1,10 +1,12 @@
 import {
   eachDayOfInterval,
   endOfMonth,
+  endOfWeek,
   format,
   isAfter,
   isBefore,
   startOfMonth,
+  startOfWeek,
   subDays,
 } from "date-fns";
 import type {
@@ -17,6 +19,7 @@ import type {
   ScheduledOpportunity,
   StreakPolicy,
   StreakSummary,
+  WeekStart,
 } from "./types";
 import {
   scheduledOpportunitiesForRange,
@@ -371,19 +374,24 @@ export function toDateString(date: Date): string {
   return format(date, "yyyy-MM-dd");
 }
 
-/** Four fixed seven-day buckets matching the original 1–7 / 8–14 / 15–21 / 22–31 grid. */
-export function getMonthDayGrid(month: string): Date[][] {
+/**
+ * Calendar weeks for a month, aligned to the person's chosen first day.
+ * The first and last rows include adjacent-month days so every row reads as a
+ * real Monday–Sunday (or Sunday–Saturday) week.
+ */
+export function getMonthDayGrid(month: string, weekStartsOn: WeekStart = 1): Date[][] {
   const [year, monthNumber] = month.split("-").map(Number);
-  if (!year || !monthNumber) return [[], [], [], []];
+  if (!year || !monthNumber) return [];
 
-  const days = eachDayOfInterval({
-    start: startOfMonth(new Date(year, monthNumber - 1)),
-    end: endOfMonth(new Date(year, monthNumber - 1)),
-  });
-  const weeks: Date[][] = [[], [], [], []];
-  for (const day of days) {
-    const index = day.getDate() <= 7 ? 0 : day.getDate() <= 14 ? 1 : day.getDate() <= 21 ? 2 : 3;
-    weeks[index]!.push(day);
+  const monthStart = startOfMonth(new Date(year, monthNumber - 1, 1));
+  const monthEnd = endOfMonth(monthStart);
+  const gridStart = startOfWeek(monthStart, { weekStartsOn });
+  const gridEnd = endOfWeek(monthEnd, { weekStartsOn });
+  const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
+
+  const weeks: Date[][] = [];
+  for (let index = 0; index < days.length; index += 7) {
+    weeks.push(days.slice(index, index + 7));
   }
   return weeks;
 }

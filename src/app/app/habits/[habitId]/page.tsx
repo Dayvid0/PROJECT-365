@@ -452,17 +452,20 @@ export default function HabitDetailPage() {
                   {format(new Date(`${month}-01T00:00:00`), "MMM")}
                 </p>
                 <div className="grid grid-flow-col grid-rows-7 gap-[2px]">
-                  {getMonthDayGrid(month).flat().map((day) => {
-                    const date = format(day, "yyyy-MM-dd");
-                    const status = logMap.get(date);
-                    return (
-                      <span
-                        key={date}
-                        className={cn("size-2 rounded-[2px]", STATUS_TONE[status ?? "none"])}
-                        title={`${date}: ${status === undefined ? "no log" : status === 1 ? "done" : status === 0.5 ? "partial" : "missed"}`}
-                      />
-                    );
-                  })}
+                  {getMonthDayGrid(month, user?.weekStartsOn ?? 1)
+                    .flat()
+                    .filter((day) => format(day, "yyyy-MM") === month)
+                    .map((day) => {
+                      const date = format(day, "yyyy-MM-dd");
+                      const status = logMap.get(date);
+                      return (
+                        <span
+                          key={date}
+                          className={cn("size-2 rounded-[2px]", STATUS_TONE[status ?? "none"])}
+                          title={`${date}: ${status === undefined ? "no log" : status === 1 ? "done" : status === 0.5 ? "partial" : "missed"}`}
+                        />
+                      );
+                    })}
                 </div>
               </div>
             ))}
