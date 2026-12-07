@@ -546,7 +546,8 @@ function SettingsPanels() {
           <CardTitle className={styles.panelTitle}>Data</CardTitle>
           <CardDescription className={styles.panelDescription}>
             Export a CSV of habits or a full JSON backup you can restore later. The JSON backup
-            includes schedules, skips, reminders, reminder settings, and private weekly notes.
+            includes schedules, skips, reminders, reminder settings, and previously synced weekly
+            notes. Device-only journal answers are not included.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -719,8 +720,9 @@ function SettingsPanels() {
           </CardTitle>
           <CardDescription className={styles.panelDescription}>
             Permanently removes your profile, sessions, preferences, habits, schedules, check-ins,
-            notes, reminders, weekly reflections, and sharing records. Export a JSON backup first if
-            you want a copy. This cannot be undone.
+            notes, reminders, synced weekly notes, and sharing records. It also removes your weekly
+            journal answers in this browser. Export a JSON backup first if you want a copy of the
+            synced data. This cannot be undone.
           </CardDescription>
         </CardHeader>
         <CardContent>

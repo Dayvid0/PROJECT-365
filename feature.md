@@ -30,7 +30,7 @@ Living reference for what the product currently includes. Update this file when 
 
 - **Dashboard (`/app`)** — Monthly completion summary, weekly averages, habit highlights, privacy note. (Live)
 - **Analytics** — Analytics view for habit progress. (Live)
-- **Weekly review** — Private weekly review flow. (Live)
+- **Weekly review** — Private weekly metrics and a three-page journal in Analytics. Explicitly saved answers stay in the current browser, separated by account and week; they never sync. Previously synced notes remain available separately and in account backups. (Live; journal answers device-only)
 - **Daily reflection (preview UI)** — First-open-per-local-day reflection card with deterministic item selection, save/continue/turn off, local persistence. (Preview)
 - **Daily reflection backend** — `daily_reflections` table + GET/PUT API + preference flag (`dailyReflectionEnabled`); preview UI syncs when available. (Backend-ready/partial wiring)
 
@@ -74,6 +74,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-07: Weekly Review adds a parchment journal with one optional prompt per page, explicit local saves, and reduced-motion support.
 - 2026-12-07: Today no longer duplicates the habit checklist. Grid cells open a per-occurrence editor, and Today links to the selected date. Excusing a day removes only plain misses; removing the excuse brings back any saved notes or progress.
 - 2026-12-07: Owner usage dashboard adds a period summary, clear empty states, and section navigation. Usage still starts at opt-in and has no backfill.
 - 2026-12-06: User-configurable week start: onboarding and Settings choose Monday or Sunday; habit grid, Today week strip, and habit heatmap align whole weeks to that start (months may begin mid-week with adjacent-month days rendered muted).

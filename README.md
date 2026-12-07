@@ -17,7 +17,8 @@ Daymark is built around privacy and consent:
 - Partner and circle invitations use exact email addresses and signed-in acceptance.
 - Sharing requires an explicit preview and field-level grant. Revoking a grant removes
   access.
-- Weekly review notes stay private.
+- Weekly journal answers stay in the current browser and are not synced or backed up.
+  Previously synced weekly notes stay private and remain available separately.
 - Block and mute boundaries are symmetric. Removed or departed members' support activity
   stays removed.
 - Reminders are honest in-app nudges; snooze/dismiss are session-only.
@@ -130,7 +131,7 @@ Measurement starts when a browser opts in at `/usage-privacy`, even before sign-
 | DAU / WAU / MAU | Distinct observed browsers in the 1 / 7 / 30 UTC dates ending on the selected date, independent of the chart range. Today's data is incomplete. |
 | Frequency and duration | Visits per browser and the share with at least two visits **in the selected period**. Duration is the mean first-to-last observed time in range over visits with two distinct timestamps, not time spent with the tab open. |
 | Day 1 / 7 / 30 retention | Of browsers first observed in range, how many returned on that exact UTC day? Only fully elapsed target days enter the denominator. With a 30-day window, day-30 retention cannot mature; choose 90 days. |
-| Features and drop-off | Count of qualifying actions and distinct browsers. Onboarding counts the first successful transition, habit creation excludes starter sets/imports, check-ins count completed manual/timer saves, and weekly reviews count visible opens or non-empty saves. The funnel requires landing → onboarding → completed check-in in order and in range. |
+| Features and drop-off | Count of qualifying actions and distinct browsers. Onboarding counts the first successful transition, habit creation excludes starter sets/imports, and check-ins count completed manual/timer saves. Weekly reviews count visible opens and non-empty synced note saves from the older flow, not device-only journal saves. The funnel requires landing → onboarding → completed check-in in order and in range. |
 | Audience and coverage | Coarse first screen width per visit; no referrer, device fingerprint, raw path, account ID or personal content. Reports use at most 120 UTC days. Older rows are pruned on writes. Before the earliest retained event, traffic is unknown. Missing observations and zero denominators are shown as unavailable. |
 
 ## Scripts

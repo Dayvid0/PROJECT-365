@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, LockKeyhole, Sparkles } from "lucide-react";
-import { toast } from "sonner";
+import { WeeklyReflectionJournal } from "@/components/analytics/weekly-reflection-journal";
 import styles from "@/components/trust/trust.module.css";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +13,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { formatPercent } from "@/domain/calculations";
 import {
   planFitHabitIds,
@@ -21,12 +20,8 @@ import {
   weekEndFor,
   weekStartFor,
 } from "@/domain/weekly-review";
-import { errorMessage } from "@/lib/api";
 import { sendUsageEvent } from "@/lib/platform-analytics-client";
-import {
-  useSaveWeeklyNote,
-  useWeeklyReview,
-} from "@/lib/hooks/use-weekly-review";
+import { useWeeklyReview } from "@/lib/hooks/use-weekly-review";
 import { cn } from "@/lib/utils";
 
 function shortDate(value: string): string {
@@ -58,9 +53,7 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
     weekStartFor(new Date().toISOString().slice(0, 10))
   );
   const [week, setWeek] = useState(currentWeekStart);
-  const [draftState, setDraftState] = useState({ week: "", note: "" });
   const { data, isLoading, isError } = useWeeklyReview(userId, week);
-  const saveNote = useSaveWeeklyNote(userId);
   const review = data?.review;
   const panel = useRef<HTMLDivElement>(null);
   const lastOpened = useRef<string | null>(null);
@@ -76,29 +69,19 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
     document.addEventListener("visibilitychange", opened);
     return () => { observer.disconnect(); document.removeEventListener("visibilitychange", opened); };
   }, [review, week]);
-  const storedNote = review?.note ?? "";
-  const note = draftState.week === week ? draftState.note : storedNote;
   const planFitIds = review ? planFitHabitIds(review) : [];
 
   const earliestWeek = shiftWeekStart(currentWeekStart, -52);
   const canGoBack = week > earliestWeek;
   const canGoForward = week < currentWeekStart;
 
-  const save = async () => {
-    try {
-      await saveNote.mutateAsync({ week, note });
-    } catch (error) {
-      toast.error("Could not save reflection", { description: errorMessage(error) });
-    }
-  };
-
   return (
     <Card ref={panel} className={styles.panelAccent}>
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <CardTitle className={styles.panelTitle}>
+          <CardTitle className={styles.panelTitle} role="heading" aria-level={2}>
             <span className="flex items-center gap-2">
-              <Sparkles className="size-4 text-primary" /> Weekly review
+              <Sparkles className="size-4 text-primary" aria-hidden="true" /> Weekly review
             </span>
           </CardTitle>
           <CardDescription className={`${styles.panelDescription} flex flex-wrap items-center gap-x-2 gap-y-1`}>
@@ -244,41 +227,19 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
                 </ul>
               )}
             </div>
-
-            <div className="space-y-2 border-t border-border pt-4">
-              <Label htmlFor="weekly-reflection">Private reflection</Label>
-              <p id="weekly-reflection-prompts" className={styles.panelDescription}>
-                What worked? · What got in the way? · Does this target still fit?
-              </p>
-              <textarea
-                id="weekly-reflection"
-                value={note}
-                maxLength={2000}
-                rows={3}
-                aria-describedby="weekly-reflection-prompts"
-                placeholder="A few honest lines are enough."
-                className="flex min-h-20 w-full rounded-md border border-input bg-field px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
-                onChange={(event) => setDraftState({ week, note: event.target.value })}
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className={styles.privacyNote}>
-                  <LockKeyhole className="size-4" aria-hidden="true" />
-                  <span>
-                    Only you can see this. It is never included in a share grant. Changing a target
-                    is always your choice.
-                  </span>
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={saveNote.isPending || note === storedNote}
-                  onClick={() => void save()}
-                >
-                  Save reflection
-                </Button>
-              </div>
-            </div>
           </>
+        )}
+        <WeeklyReflectionJournal userId={userId} weekStart={week} />
+        {review?.note && (
+          <details key={week} className="border-t border-border pt-4">
+            <summary className={cn(styles.subsectionTitle, "cursor-pointer rounded-sm focus-visible:outline-2")}>
+              Previously synced note
+            </summary>
+            <p className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm">{review.note}</p>
+            <p className={styles.panelDescription}>
+              This older note is stored in your account and included in your JSON backup. It wasn’t copied into this journal.
+            </p>
+          </details>
         )}
       </CardContent>
     </Card>

@@ -37,7 +37,7 @@ export default function PrivacyPage() {
           <p>
             We store your name, email, timezone, and preferences. We also store the habits you
             create, their schedules and planned breaks, your check-ins and their optional notes,
-            per-habit reminder times, and private weekly reflections. Trend snapshots are derived
+            per-habit reminder times, and previously synced weekly notes. Trend snapshots are derived
             from that history and stored with it.
           </p>
           <p>
@@ -58,18 +58,17 @@ export default function PrivacyPage() {
       <Card className={styles.panel}>
         <CardHeader>
           <CardTitle className={styles.panelTitle} role="heading" aria-level={2}>Where it lives</CardTitle>
-          <CardDescription className={styles.panelDescription}>A server database for your account, plus a small local queue.</CardDescription>
+          <CardDescription className={styles.panelDescription}>A server database for your account, plus storage in this browser.</CardDescription>
         </CardHeader>
         <CardContent className={`${styles.panelDescription} space-y-2`}>
           <p>
-            Workspace data lives in this app&apos;s server database and is returned only to your
-            signed-in account. A session cookie keeps you signed in. The only workspace data kept in
-            this browser is a short queue of check-ins that failed to save; it is cleared when you
-            sign out and never contains your password.
+            Synced workspace data lives in the server database and is returned to your signed-in
+            account. A session cookie keeps you signed in. Check-ins that fail to sync wait in a
+            short queue in this browser. The queue is cleared on sign-out and never stores your password.
           </p>
           <p>
-            The service worker caches public assets such as icons and the offline page. It never
-            caches private app pages or API responses.
+            The service worker caches public assets and a limited set of private workspace pages
+            and reads for offline use. Signing out clears the private cache on this device.
           </p>
         </CardContent>
       </Card>
@@ -126,11 +125,17 @@ export default function PrivacyPage() {
           <CardTitle className={styles.panelTitle} role="heading" aria-level={2}>Notes and weekly reviews</CardTitle>
           <CardDescription className={styles.panelDescription}>Your reflections stay yours.</CardDescription>
         </CardHeader>
-        <CardContent className={styles.panelDescription}>
+        <CardContent className={`${styles.panelDescription} space-y-2`}>
           <p>
-            Weekly reflections are private and never included in any share grant. Check-in notes
-            are included only if you explicitly select the note field in a previewed grant; they
-            are otherwise private. Both are included in your own JSON backup.
+            New weekly journal answers are saved only when you choose Save &amp; turn page. They stay
+            in this browser, separated by account and week. They are not synced, shared, or included
+            in your JSON backup. Signing out keeps them for the next time you sign in here. Clearing
+            this browser&apos;s site data removes them.
+          </p>
+          <p>
+            Older synced weekly notes remain private and are included in your JSON backup. Check-in
+            notes are included in the backup too, and can be shared only if you select the note field
+            in a previewed grant.
           </p>
         </CardContent>
       </Card>
@@ -180,11 +185,13 @@ export default function PrivacyPage() {
           <p>
             Settings has a permanent Delete account action. After you type your account email to
             confirm, it removes your profile, sessions, preferences, habits, schedules, check-ins,
-            notes, reminders, weekly reflections, sharing grants, circles you own, memberships,
+            notes, reminders, synced weekly notes, sharing grants, circles you own, memberships,
             invites, reactions, comments, challenges, challenge participation, public challenge
             proposals you own, public challenge participation, hidden challenges, and safety records
             in one transaction. Approved public challenges you proposed remain without your account
-            reference. Your sign-in cookies are cleared as part of that request.
+            reference. Your sign-in cookies are cleared as part of that request. Daymark clears this
+            account&apos;s journal in the browser you delete from. To erase answers saved elsewhere,
+            clear the site data in those browsers.
           </p>
           <p>
             Export a JSON backup first if you want a copy. Deletion is immediate and cannot be

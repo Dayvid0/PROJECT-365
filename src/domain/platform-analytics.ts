@@ -50,7 +50,7 @@ export const ACTION_LABELS: Record<Action, [string, string]> = {
   weekly_review_opened: ["Weekly review opened", "A loaded weekly review came into view."],
   weekly_review_completed: [
     "Weekly review saved",
-    "A non-empty weekly reflection was saved, including edits. Its text is never measured.",
+    "A non-empty synced weekly note was saved, including edits. Device-only journal saves are not counted.",
   ],
 };
 
