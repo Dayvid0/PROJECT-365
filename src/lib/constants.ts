@@ -128,3 +128,31 @@ export const STATUS_LABELS = {
   0.5: "Partial",
   0: "Missed",
 } as const;
+
+export const TASK_STATUSES = ["pending", "in_progress", "completed", "cancelled"] as const;
+
+export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+
+export const TASK_ENERGIES = ["low", "medium", "high"] as const;
+
+export const TASK_RECURRENCE_FREQUENCIES = ["daily", "weekly", "monthly"] as const;
+
+export const TASK_EVENT_KINDS = [
+  "created",
+  "status_changed",
+  "rescheduled",
+  "edited",
+  "archived",
+  "restored",
+  "recurrence_generated",
+] as const;
+
+export const TASK_TRANSITION_ACTIONS = [
+  "start",
+  "complete",
+  "reopen",
+  "cancel",
+  "restore",
+  "archive",
+  "unarchive",
+] as const;

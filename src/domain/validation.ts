@@ -16,6 +16,11 @@ import {
   SHARE_FIELDS,
   SHARE_FREQUENCIES,
   STREAK_POLICIES,
+  TASK_ENERGIES,
+  TASK_PRIORITIES,
+  TASK_RECURRENCE_FREQUENCIES,
+  TASK_STATUSES,
+  TASK_TRANSITION_ACTIONS,
 } from "@/lib/constants";
 
 export const monthSchema = z
@@ -471,3 +476,253 @@ export type ReadingBookPatchInput = z.infer<typeof readingBookPatchSchema>;
 export type ReadingSessionUpsertInput = z.infer<typeof readingSessionUpsertSchema>;
 export type ReadingNoteInput = z.infer<typeof readingNoteSchema>;
 export type QuoteFavoriteInput = z.infer<typeof quoteFavoriteSchema>;
+
+// --- Tasks -----------------------------------------------------------------
+
+export const taskStatusSchema = z.enum(TASK_STATUSES);
+export const taskPrioritySchema = z.enum(TASK_PRIORITIES);
+export const taskEnergySchema = z.enum(TASK_ENERGIES);
+export const taskRecurrenceFrequencySchema = z.enum(TASK_RECURRENCE_FREQUENCIES);
+export const taskTransitionActionSchema = z.enum(TASK_TRANSITION_ACTIONS);
+
+const taskTitleSchema = z.string().trim().min(1, "Title is required.").max(160);
+const taskNotesSchema = z.string().trim().max(4000);
+const taskTagSchema = z.string().trim().min(1).max(40);
+const taskTagsArraySchema = z.array(taskTagSchema).max(12);
+export const taskTagsSchema = taskTagsArraySchema.default([]);
+
+const minuteSchema = z.number().int().min(0).max(1439);
+const dueOffsetDaysSchema = z.number().int().min(-3650).max(3650);
+
+const taskScheduleFields = {
+  scheduledOn: dateSchema.nullable().optional(),
+  startMinute: minuteSchema.nullable().optional(),
+  endMinute: minuteSchema.nullable().optional(),
+  timezone: timezoneSchema.optional(),
+};
+
+function refineTaskSchedule(
+  value: { startMinute?: number | null; endMinute?: number | null },
+  context: z.RefinementCtx
+): void {
+  if (
+    value.startMinute != null &&
+    value.endMinute != null &&
+    value.endMinute <= value.startMinute
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "End time must be after the start time.",
+      path: ["endMinute"],
+    });
+  }
+}
+
+export const createTaskSchema = z
+  .object({
+    title: taskTitleSchema,
+    notes: taskNotesSchema.nullable().optional(),
+    status: taskStatusSchema.optional(),
+    priority: taskPrioritySchema.optional(),
+    energy: taskEnergySchema.optional(),
+    dueOn: dateSchema.nullable().optional(),
+    ...taskScheduleFields,
+    tags: taskTagsArraySchema.optional(),
+    parentTaskId: z.string().min(1).max(128).nullable().optional(),
+  })
+  .strict()
+  .superRefine(refineTaskSchedule);
+
+export const updateTaskSchema = z
+  .object({
+    title: taskTitleSchema.optional(),
+    notes: taskNotesSchema.nullable().optional(),
+    priority: taskPrioritySchema.optional(),
+    energy: taskEnergySchema.optional(),
+    dueOn: dateSchema.nullable().optional(),
+    ...taskScheduleFields,
+    tags: taskTagsArraySchema.optional(),
+    parentTaskId: z.string().min(1).max(128).nullable().optional(),
+    action: taskTransitionActionSchema.optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "No changes supplied.")
+  .superRefine(refineTaskSchedule);
+
+export const taskQuerySchema = z
+  .object({
+    status: z.enum(["pending", "in_progress", "completed", "cancelled", "all"]).optional(),
+    from: dateSchema.optional(),
+    to: dateSchema.optional(),
+    due: z.enum(["overdue", "today", "upcoming"]).optional(),
+    scheduled: z.enum(["yes", "no"]).optional(),
+    parentId: z.string().min(1).max(128).optional(),
+    tag: z.string().trim().min(1).max(40).optional(),
+    q: z.string().trim().min(1).max(120).optional(),
+    includeArchived: z.enum(["0", "1"]).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(100),
+    cursor: z.string().min(1).max(200).optional(),
+  })
+  .strict()
+  .refine((value) => !(value.from && value.to) || value.to >= value.from, {
+    message: "Range end cannot be before the start.",
+  });
+
+export const createTaskRecurrenceRuleSchema = z
+  .object({
+    title: taskTitleSchema,
+    notes: taskNotesSchema.nullable().optional(),
+    priority: taskPrioritySchema.optional(),
+    energy: taskEnergySchema.optional(),
+    startMinute: minuteSchema.nullable().optional(),
+    endMinute: minuteSchema.nullable().optional(),
+    timezone: timezoneSchema.optional(),
+    dueOffsetDays: dueOffsetDaysSchema.nullable().optional(),
+    frequency: taskRecurrenceFrequencySchema,
+    interval: z.number().int().min(1).max(365).default(1),
+    weekdays: weekdaysSchema.default([]),
+    dayOfMonth: z.number().int().min(1).max(31).nullable().optional(),
+    startsOn: dateSchema,
+    endsOn: dateSchema.nullable().optional(),
+    maxOccurrences: z.number().int().min(1).max(365).nullable().optional(),
+    tags: taskTagsArraySchema.optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    refineTaskSchedule(value, context);
+    if (value.endsOn && value.endsOn < value.startsOn) {
+      context.addIssue({
+        code: "custom",
+        message: "End date cannot be before the start date.",
+        path: ["endsOn"],
+      });
+    }
+    if (value.frequency === "weekly" && value.weekdays.length === 0) {
+      // Allowed by domain (falls back to startsOn weekday) but be explicit; do not require.
+    }
+    if (value.frequency === "monthly" && value.dayOfMonth == null) {
+      // Allowed by domain (falls back to startsOn day) but not required.
+    }
+  });
+
+export const updateTaskRecurrenceRuleSchema = z
+  .object({
+    title: taskTitleSchema.optional(),
+    notes: taskNotesSchema.nullable().optional(),
+    priority: taskPrioritySchema.optional(),
+    energy: taskEnergySchema.optional(),
+    startMinute: minuteSchema.nullable().optional(),
+    endMinute: minuteSchema.nullable().optional(),
+    timezone: timezoneSchema.optional(),
+    dueOffsetDays: dueOffsetDaysSchema.nullable().optional(),
+    frequency: taskRecurrenceFrequencySchema.optional(),
+    interval: z.number().int().min(1).max(365).optional(),
+    weekdays: weekdaysSchema.optional(),
+    dayOfMonth: z.number().int().min(1).max(31).nullable().optional(),
+    startsOn: dateSchema.optional(),
+    endsOn: dateSchema.nullable().optional(),
+    maxOccurrences: z.number().int().min(1).max(365).nullable().optional(),
+    tags: taskTagsArraySchema.optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "No changes supplied.")
+  .superRefine((value, context) => {
+    refineTaskSchedule(value, context);
+    if (value.endsOn && value.startsOn && value.endsOn < value.startsOn) {
+      context.addIssue({
+        code: "custom",
+        message: "End date cannot be before the start date.",
+        path: ["endsOn"],
+      });
+    }
+  });
+
+export const createCalendarEventSchema = z
+  .object({
+    title: taskTitleSchema,
+    description: z.string().trim().max(2000).nullable().optional(),
+    location: z.string().trim().max(200).nullable().optional(),
+    startDate: dateSchema,
+    endDate: dateSchema,
+    startMinute: minuteSchema.nullable().optional(),
+    endMinute: minuteSchema.nullable().optional(),
+    isAllDay: z.boolean().default(false),
+    timezone: timezoneSchema.optional(),
+    color: hexColorSchema.nullable().optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.endDate < value.startDate) {
+      context.addIssue({ code: "custom", message: "End date cannot be before the start date.", path: ["endDate"] });
+    }
+    if (value.isAllDay) {
+      if (value.startMinute != null || value.endMinute != null) {
+        context.addIssue({
+          code: "custom",
+          message: "All-day events cannot have start or end times.",
+          path: ["startMinute"],
+        });
+      }
+    } else {
+      if (value.startMinute != null && value.endMinute != null && value.endMinute <= value.startMinute) {
+        context.addIssue({
+          code: "custom",
+          message: "End time must be after the start time.",
+          path: ["endMinute"],
+        });
+      }
+    }
+    if (value.startDate !== value.endDate && !value.isAllDay) {
+      context.addIssue({
+        code: "custom",
+        message: "Multi-day timed events are not supported yet.",
+        path: ["endDate"],
+      });
+    }
+  });
+
+export const updateCalendarEventSchema = z
+  .object({
+    title: taskTitleSchema.optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    location: z.string().trim().max(200).nullable().optional(),
+    startDate: dateSchema.optional(),
+    endDate: dateSchema.optional(),
+    startMinute: minuteSchema.nullable().optional(),
+    endMinute: minuteSchema.nullable().optional(),
+    isAllDay: z.boolean().optional(),
+    timezone: timezoneSchema.optional(),
+    color: hexColorSchema.nullable().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "No changes supplied.");
+
+export const plannerQuerySchema = z
+  .object({
+    from: dateSchema,
+    to: dateSchema,
+    view: z.enum(["month", "week", "day"]).default("week"),
+    includeCancelled: z.enum(["0", "1"]).optional(),
+    includeHabits: z.enum(["0", "1"]).optional(),
+  })
+  .strict()
+  .refine((value) => value.to >= value.from, {
+    message: "Range end cannot be before the start.",
+  });
+
+export const overviewQuerySchema = z
+  .object({
+    date: dateSchema.optional(),
+  })
+  .strict();
+
+export type CreateTaskInput = z.infer<typeof createTaskSchema>;
+export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type TaskQueryInput = z.infer<typeof taskQuerySchema>;
+export type CreateTaskRecurrenceRuleInput = z.infer<typeof createTaskRecurrenceRuleSchema>;
+export type UpdateTaskRecurrenceRuleInput = z.infer<typeof updateTaskRecurrenceRuleSchema>;
+export type CreateCalendarEventInput = z.infer<typeof createCalendarEventSchema>;
+export type UpdateCalendarEventInput = z.infer<typeof updateCalendarEventSchema>;
+export type PlannerQueryInput = z.infer<typeof plannerQuerySchema>;
+export type OverviewQueryInput = z.infer<typeof overviewQuerySchema>;
