@@ -186,3 +186,24 @@ export type FinanceGoalRow = typeof financeGoals.$inferSelect;
 export type FinanceDebtRow = typeof financeDebts.$inferSelect;
 export type FinanceRecurringRow = typeof financeRecurringRules.$inferSelect;
 export type FinanceImportBatchRow = typeof financeImportBatches.$inferSelect;
+
+export const financePreferences = sqliteTable(
+  "finance_preferences",
+  {
+    userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    currency: text("currency").notNull().default("UGX"),
+    startingBalance: integer("starting_balance").notNull().default(0),
+    currentBalanceAnchor: integer("current_balance_anchor").notNull().default(0),
+    budgetAnchorDay: integer("budget_anchor_day"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    check(
+      "finance_preferences_budget_anchor_day_check",
+      sql`${table.budgetAnchorDay} IS NULL OR (${table.budgetAnchorDay} >= 1 AND ${table.budgetAnchorDay} <= 31)`
+    ),
+  ]
+);
+
+export type FinancePreferenceRow = typeof financePreferences.$inferSelect;

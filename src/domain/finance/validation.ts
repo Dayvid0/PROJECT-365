@@ -241,6 +241,15 @@ export type CreateFinanceGoalInput = z.infer<typeof createFinanceGoalSchema>;
 export type CreateFinanceDebtInput = z.infer<typeof createFinanceDebtSchema>;
 export type CreateFinanceRecurringInput = z.infer<typeof createFinanceRecurringSchema>;
 export type FinanceImportCommitInput = z.infer<typeof financeImportCommitSchema>;
+
+export const updateFinancePreferencesSchema = z.object({
+  currency: z.string().trim().min(3).max(8).optional(),
+  startingBalance: z.number().int().min(-999999999999).max(999999999999).optional(),
+  currentBalanceAnchor: z.number().int().min(-999999999999).max(999999999999).optional(),
+  budgetAnchorDay: z.number().int().min(1).max(31).nullable().optional(),
+}).strict().refine((v) => Object.keys(v).length > 0, "No changes supplied.");
+
+export type UpdateFinancePreferencesInput = z.infer<typeof updateFinancePreferencesSchema>;
 export type FinanceResourceRequest = z.infer<typeof financeResourceRequestSchema>;
 
 /** The import schema checks shape; this also checks preview errors and date consistency. */

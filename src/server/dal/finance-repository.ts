@@ -20,8 +20,10 @@ import type {
   FinanceDebt,
   FinanceImportBatch,
   FinancePeriod,
+  FinancePreferences,
   FinanceRecurringRule,
   FinanceSavingsGoal,
+  FinanceSummary,
   FinanceTransaction,
 } from "@/domain/finance/types";
 import {
@@ -44,6 +46,7 @@ import {
   financeDebts,
   financeGoals,
   financeImportBatches,
+  financePreferences,
   financeRecurringRules,
   financeTransactions,
   type FinanceAccountRow,
@@ -52,10 +55,18 @@ import {
   type FinanceDebtRow,
   type FinanceGoalRow,
   type FinanceImportBatchRow,
+  type FinancePreferenceRow,
   type FinanceRecurringRow,
   type FinanceTransactionRow,
 } from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
+
+function addDaysToDateKey(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 
 function toAccount(row: FinanceAccountRow): FinanceAccount {
   return {
@@ -117,6 +128,17 @@ function toDebt(row: FinanceDebtRow): FinanceDebt {
   };
 }
 
+
+function toPreferences(row: FinancePreferenceRow): FinancePreferences {
+  return {
+    userId: row.userId,
+    currency: row.currency,
+    startingBalance: row.startingBalance,
+    currentBalanceAnchor: row.currentBalanceAnchor,
+    budgetAnchorDay: row.budgetAnchorDay,
+    updatedAt: row.updatedAt.getTime(),
+  };
+}
 function toRecurring(row: FinanceRecurringRow): FinanceRecurringRule {
   return {
     id: row.id, userId: row.userId, name: row.name, type: row.type,
@@ -304,6 +326,61 @@ export interface FinanceCreateResult {
 }
 
 export const financeRepository = {
+  async getPreferences(userId: string): Promise<FinancePreferences> {
+    const rows = await db.select().from(financePreferences).where(eq(financePreferences.userId, userId)).limit(1);
+    const row = rows[0];
+    if (row) return toPreferences(row);
+    const now = new Date();
+    const [inserted] = await db.insert(financePreferences).values({
+      userId,
+      currency: FINANCE_DEFAULT_CURRENCY,
+      startingBalance: 0,
+      currentBalanceAnchor: 0,
+      budgetAnchorDay: null,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    return toPreferences(inserted!);
+  },
+
+  async updatePreferences(userId: string, patch: { currency?: string; startingBalance?: number; currentBalanceAnchor?: number; budgetAnchorDay?: number | null }): Promise<FinancePreferences> {
+    await this.getPreferences(userId);
+    const now = new Date();
+    await db.update(financePreferences).set({
+      ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
+      ...(patch.startingBalance !== undefined ? { startingBalance: patch.startingBalance } : {}),
+      ...(patch.currentBalanceAnchor !== undefined ? { currentBalanceAnchor: patch.currentBalanceAnchor } : {}),
+      ...(patch.budgetAnchorDay !== undefined ? { budgetAnchorDay: patch.budgetAnchorDay } : {}),
+      updatedAt: now,
+    }).where(eq(financePreferences.userId, userId));
+    return this.getPreferences(userId);
+  },
+
+  async getSummary(userId: string): Promise<FinanceSummary> {
+    const [prefs, accounts, recurring] = await Promise.all([
+      this.getPreferences(userId),
+      db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
+      db.select().from(financeRecurringRules).where(and(eq(financeRecurringRules.userId, userId), eq(financeRecurringRules.isActive, true))),
+    ]);
+    const totalCurrentBalance = accounts.reduce((sum, a) => sum + (a.currentBalance ?? 0), 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const horizon = addDaysToDateKey(today, 30);
+    const upcoming = recurring.filter((r) => {
+      if (!r.nextRunDate) return false;
+      if (r.nextRunDate < today || r.nextRunDate > horizon) return false;
+      if (r.endDate && r.endDate < today) return false;
+      return ["expense", "loan_repayment", "interest"].includes(r.type);
+    });
+    const upcomingObligations30d = upcoming.reduce((sum, r) => sum + (r.amount ?? 0), 0);
+    return {
+      currency: prefs.currency,
+      totalCurrentBalance,
+      upcomingObligations30d,
+      availableBalance: totalCurrentBalance - upcomingObligations30d,
+      upcomingCount: upcoming.length,
+    };
+  },
+
   async getBootstrap(
     userId: string,
     period: FinancePeriod = "monthly",
@@ -555,10 +632,10 @@ export const financeRepository = {
   },
 
   async exportData(userId: string): Promise<FinanceBackupInput> {
-    const bootstrap = await this.getBootstrap(userId);
+    const [bootstrap, prefs] = await Promise.all([this.getBootstrap(userId), this.getPreferences(userId)]);
     return {
       exportedAt: new Date().toISOString(),
-      currency: FINANCE_DEFAULT_CURRENCY,
+      currency: prefs.currency || FINANCE_DEFAULT_CURRENCY,
       accounts: bootstrap.accounts.map(withoutUserId),
       categories: bootstrap.categories.map(withoutUserId),
       transactions: bootstrap.transactions.map(withoutUserId),
@@ -566,6 +643,12 @@ export const financeRepository = {
       goals: bootstrap.goals.map(withoutUserId),
       debts: bootstrap.debts.map(withoutUserId),
       recurring: bootstrap.recurring.map(withoutUserId),
+      preferences: {
+        currency: prefs.currency,
+        startingBalance: prefs.startingBalance,
+        currentBalanceAnchor: prefs.currentBalanceAnchor,
+        budgetAnchorDay: prefs.budgetAnchorDay,
+      },
     };
   },
 
@@ -578,6 +661,7 @@ export const financeRepository = {
     await executor.delete(financeCategories).where(eq(financeCategories.userId, userId));
     await executor.delete(financeAccounts).where(eq(financeAccounts.userId, userId));
     await executor.delete(financeImportBatches).where(eq(financeImportBatches.userId, userId));
+    await executor.delete(financePreferences).where(eq(financePreferences.userId, userId));
   },
 
   async restoreData(userId: string, payload: FinanceBackupInput, executor: DbExecutor = db): Promise<void> {
@@ -621,6 +705,17 @@ export const financeRepository = {
         updatedAt: now,
       })));
     });
+    if (payload.preferences) {
+      await executor.insert(financePreferences).values({
+        userId,
+        currency: payload.preferences.currency,
+        startingBalance: payload.preferences.startingBalance,
+        currentBalanceAnchor: payload.preferences.currentBalanceAnchor,
+        budgetAnchorDay: payload.preferences.budgetAnchorDay ?? null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
     await rederiveBalances(userId, executor);
   },
 };

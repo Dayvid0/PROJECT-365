@@ -118,14 +118,24 @@ export default function OverviewPage() {
 
           <Card className="border-border bg-card">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><TrendingUp className="size-4" /> Progress & finance</CardTitle>
-              <CardDescription>Detailed analytics and finance stay in their dedicated areas.</CardDescription>
+              <CardTitle className="flex items-center gap-2"><TrendingUp className="size-4" /> Finance & progress</CardTitle>
+              <CardDescription>Available balance and upcoming obligations (next 30 days).</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-sm text-muted-foreground">Month summary and detailed charts are available in Analytics. Finance summaries are available in Finance.</p>
+              {unavailable(data.finance) ? <p className="text-sm text-muted-foreground">Finance summary unavailable.</p> : (
+                <>
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div><p className="text-muted-foreground text-xs">Current balance</p><p className="font-semibold">{data.finance.summary.currency} {data.finance.summary.totalCurrentBalance.toLocaleString()}</p></div>
+                    <div><p className="text-muted-foreground text-xs">Available (after upcoming)</p><p className="font-semibold">{data.finance.summary.currency} {data.finance.summary.availableBalance.toLocaleString()}</p></div>
+                    <div><p className="text-muted-foreground text-xs">Upcoming obligations (30d)</p><p className="font-semibold">{data.finance.summary.currency} {data.finance.summary.upcomingObligations30d.toLocaleString()}</p></div>
+                    <div><p className="text-muted-foreground text-xs">Upcoming items</p><p className="font-semibold">{data.finance.summary.upcomingCount}</p></div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Read-only summary. Manage details in Finance.</p>
+                </>
+              )}
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" asChild><Link href="/app/analytics">Analytics</Link></Button>
                 <Button variant="outline" asChild><Link href="/app/finance">Finance</Link></Button>
+                <Button variant="outline" asChild><Link href="/app/analytics">Analytics</Link></Button>
               </div>
             </CardContent>
           </Card>

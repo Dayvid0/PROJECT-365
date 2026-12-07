@@ -157,6 +157,23 @@ export interface FinanceDebtProjection {
   totalInterestProjected: number;
 }
 
+export interface FinancePreferences {
+  userId: string;
+  currency: string;
+  startingBalance: number;
+  currentBalanceAnchor: number;
+  budgetAnchorDay: number | null;
+  updatedAt: number;
+}
+
+export interface FinanceSummary {
+  currency: string;
+  totalCurrentBalance: number;
+  upcomingObligations30d: number;
+  availableBalance: number;
+  upcomingCount: number;
+}
+
 export interface FinanceRecurringRule {
   id: string;
   userId: string;

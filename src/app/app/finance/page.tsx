@@ -11,6 +11,7 @@ import {
   FinanceTransactionTable,
 } from "@/components/finance/finance-panels";
 import { FinanceQuickEntry } from "@/components/finance/finance-forms";
+import { FinancePreferencesCard } from "@/components/finance/finance-preferences-card";
 import { useFinancePeriod } from "@/components/finance/finance-period-context";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
@@ -33,6 +34,7 @@ export default function FinanceOverviewPage() {
       <FinanceStatus isLoading={isLoading} isError={isError} hasData={hasData}>
         {data ? (
           <>
+            <FinancePreferencesCard userId={userId} />
             {data.accounts.length ? <FinanceQuickEntry
               userId={userId}
               accounts={data.accounts}

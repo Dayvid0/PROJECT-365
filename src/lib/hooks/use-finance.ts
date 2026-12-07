@@ -102,6 +102,32 @@ export function useFinanceImport() {
   return { preview, commit };
 }
 
+export function useFinancePreferences(userId: string) {
+  return useQuery({
+    queryKey: workspaceKeys.financePreferences(userId),
+    queryFn: () => apiFetch<{ preferences: { currency: string; startingBalance: number; currentBalanceAnchor: number; budgetAnchorDay: number | null } }>("/api/workspace/finance/preferences", scopedRequest(userId)),
+    networkMode: "always",
+    staleTime: 30_000,
+  });
+}
+
+export function useUpdateFinancePreferences(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { currency?: string; startingBalance?: number; currentBalanceAnchor?: number; budgetAnchorDay?: number | null }) =>
+      apiFetch<{ preferences: unknown }>("/api/workspace/finance/preferences", { method: "PATCH", body: JSON.stringify(patch) }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: workspaceKeys.financePreferences(userId) }),
+        queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) }),
+        queryClient.invalidateQueries({ queryKey: ["workspace", userId, "overview"] }),
+      ]);
+      toast.success("Finance preferences saved");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
 export function useFinanceSeed() {
   const queryClient = useQueryClient();
   return useMutation<{ seeded: boolean; rowCount: number }, Error, { userId: string }>({

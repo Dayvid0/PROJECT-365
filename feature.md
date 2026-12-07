@@ -20,7 +20,7 @@ Living reference for what the product currently includes. Update this file when 
 - **Tasks** — Create/edit/complete/reopen/cancel/archive tasks with priority, energy, due date, scheduled date/time, tags, and one-level subtasks. Task detail shows activity history. (Live)
 - **Task recurrence** — Daily/weekly/monthly recurrence rules materialize real task occurrences (idempotent, 12-month horizon). Rule updates preserve completed/user-modified occurrences; ending a rule stops future untouched occurrences. (Live)
 - **Planner** — Month/week/day calendar view with URL state, task/event rendering, habit projections (read-only), task reschedule action, and one-off event create/edit/archive. (Live; drag/drop reschedule not yet implemented)
-- **Overview (`/app`)** — Unified daily overview with today/overdue tasks, habit progress, next-7-days timeline, and links to Analytics/Finance. (Live)
+- **Overview (`/app`)** — Unified daily overview with today/overdue tasks, habit progress, next-7-days timeline, and finance summary (balance/upcoming obligations) plus Analytics/Finance links. (Live)
 
 ## Habits & tracking
 
@@ -62,7 +62,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Finance
 
-- **Finance workspace** — Accounts, transactions, budgets, debts, goals, reports. (Live)
+- **Finance workspace** — Accounts, transactions, budgets, debts, goals, reports; finance preferences (currency/balance anchors/budget anchor day) for read-only summaries. (Live)
 - **Manual opening balances** — Account opening balances editable; balances rederived from ledger. (Live)
 - **Finance import/export** — Workbook import/preview/commit flows; finance data included in workspace backup/export. (Live)
 

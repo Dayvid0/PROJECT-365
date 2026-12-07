@@ -112,6 +112,12 @@ export const financeBackupSchema = z.object({
     isActive: z.boolean(),
     createdAt: z.number().int().nonnegative(),
   })).default([]),
+  preferences: z.object({
+    currency: z.string().min(3).max(8),
+    startingBalance: z.number().int(),
+    currentBalanceAnchor: z.number().int(),
+    budgetAnchorDay: z.number().int().min(1).max(31).nullable().default(null),
+  }).optional(),
 }).strict();
 
 export type FinanceBackupInput = z.infer<typeof financeBackupSchema>;
