@@ -68,7 +68,7 @@ Living reference for what the product currently includes. Update this file when 
 ## Developer/ops notes
 
 - **Owner usage dashboard (`/usage-dashboard`)** — Owner-only registered-account directory and opt-in browser usage reports. The selected period shows a summary and separate states for missing data, disabled collection, and reporting errors. Accounts are not joined to browser observations. (Live, owner-gated; collection requires `DAYMARK_OWNER_ID` and `DAYMARK_USAGE_ENABLED`.)
-- **DB migrations** — Drizzle migrations in `drizzle/`; run with `corepack pnpm db:migrate` against the target DB. Migration `0017` adds `user_preferences.week_starts_on`; the repository self-heals the additive column on first use when the journal has not caught up.
+- **DB migrations** — Run `corepack pnpm db:migrate` against the target DB. If the app already added `user_preferences.week_starts_on`, the command verifies that it matches migration `0017` before recording the migration, without changing saved preferences.
 - **Cron** — Vercel cron configured for push sweep (`vercel.json`).
 - **Preview routes** — `/app/preview` and `/app/preview/reading` are intentional, reversible concept surfaces.
 

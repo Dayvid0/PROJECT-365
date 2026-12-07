@@ -111,6 +111,11 @@ on first use and seeds lazily, so the daily card recovers without a manual migra
 The included `db:backup` and `db:restore` scripts support local `file:` databases only.
 Hosted databases need their provider's snapshot/backup tooling.
 
+Use `corepack pnpm db:migrate` rather than calling `drizzle-kit migrate` directly.
+If the app already added `user_preferences.week_starts_on`, the command verifies
+that the column matches migration `0017` and records it without changing existing
+Monday or Sunday preferences.
+
 ### Private platform usage
 
 Run `corepack pnpm db:migrate` on the same database as the app (usage migrations `0010`–`0012`). Set the owner ID and usage flag **server-side** in the intended environment and redeploy. Neither variable is public. Use a different database for QA. `/usage-dashboard` and its aggregate CSV both resolve a fresh database session before reading anything. `/app/analytics` still describes only the signed-in user's habits.

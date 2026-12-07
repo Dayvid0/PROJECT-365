@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { Bell, Download, LogOut, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -54,7 +54,28 @@ interface ReminderPrefsDraft {
   quietHoursEnd: string;
 }
 
+const subscribeNoop = () => () => {};
+
 export default function SettingsPage() {
+  // Cached workspace data and device notification permissions are browser-only.
+  const hydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  return (
+    <div className={styles.page}>
+      <div className={styles.pageHead}>
+        <div>
+          <span className={styles.eyebrow}>YOUR ACCOUNT, YOUR TERMS</span>
+          <h1 className={styles.title}>Settings</h1>
+          <p className={styles.subtitle}>
+            Profile, progress style, reminders, and your data.
+          </p>
+        </div>
+      </div>
+      {hydrated ? <SettingsPanels /> : <p className={styles.subtitle} role="status">Loading settings…</p>}
+    </div>
+  );
+}
+
+function SettingsPanels() {
   const userId = useWorkspaceUserId();
   const { data: bootstrap } = useBootstrap(userId);
   const user = bootstrap?.user;
@@ -175,17 +196,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className={styles.page}>
-      <div className={styles.pageHead}>
-        <div>
-          <span className={styles.eyebrow}>YOUR ACCOUNT, YOUR TERMS</span>
-          <h1 className={styles.title}>Settings</h1>
-          <p className={styles.subtitle}>
-            Profile, progress style, reminders, and your data.
-          </p>
-        </div>
-      </div>
-
+    <>
       <Card className={styles.panel}>
         <CardHeader>
           <CardTitle className={styles.panelTitle}>Profile</CardTitle>
@@ -796,6 +807,6 @@ export default function SettingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
