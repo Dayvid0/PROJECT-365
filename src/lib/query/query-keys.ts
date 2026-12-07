@@ -29,6 +29,24 @@ export const workspaceKeys = {
     ["workspace", userId, "reading-book", bookId] as const,
   quoteFavorites: (userId: string) =>
     ["workspace", userId, "quote-favorites"] as const,
+  tasksRoot: (userId: string) => ["workspace", userId, "tasks"] as const,
+  tasks: (userId: string, filterHash: string) =>
+    ["workspace", userId, "tasks", "list", filterHash] as const,
+  task: (userId: string, taskId: string) =>
+    ["workspace", userId, "tasks", "detail", taskId] as const,
+  recurrenceRules: (userId: string) =>
+    ["workspace", userId, "task-recurrence-rules"] as const,
+  recurrenceRule: (userId: string, ruleId: string) =>
+    ["workspace", userId, "task-recurrence-rules", ruleId] as const,
+  eventsRoot: (userId: string) => ["workspace", userId, "events"] as const,
+  events: (userId: string, from: string, to: string) =>
+    ["workspace", userId, "events", from, to] as const,
+  event: (userId: string, eventId: string) =>
+    ["workspace", userId, "events", "detail", eventId] as const,
+  planner: (userId: string, from: string, to: string, view: string) =>
+    ["workspace", userId, "planner", from, to, view] as const,
+  overview: (userId: string, date: string) =>
+    ["workspace", userId, "overview", date] as const,
 };
 
 export function clearWorkspaceCache(queryClient: QueryClient, userId?: string): void {
