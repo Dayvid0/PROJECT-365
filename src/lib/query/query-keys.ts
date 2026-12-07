@@ -22,6 +22,12 @@ export const workspaceKeys = {
     ["workspace", userId, "finance", period, month] as const,
   financePreferences: (userId: string) =>
     ["workspace", userId, "finance", "preferences"] as const,
+  financePaymentMethods: (userId: string) =>
+    ["workspace", userId, "finance", "payment-methods"] as const,
+  financeSubscriptions: (userId: string) =>
+    ["workspace", userId, "finance", "subscriptions"] as const,
+  financeCalendar: (userId: string, from: string, to: string) =>
+    ["workspace", userId, "finance", "calendar", from, to] as const,
   dailyReflection: (userId: string, date: string) =>
     ["workspace", userId, "daily-reflection", date] as const,
   dailyReflections: (userId: string, limit: number) =>

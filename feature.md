@@ -62,7 +62,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Finance
 
-- **Finance workspace** — Accounts, transactions, budgets, debts, goals, reports; finance preferences (currency/balance anchors/budget anchor day) for read-only summaries. (Live)
+- **Finance workspace** — Accounts, transactions, budgets, debts, goals, reports; finance preferences (currency/balance anchors/budget anchor day), payment methods, subscriptions/recurring obligations, and expense calendar summary. (Live)
 - **Manual opening balances** — Account opening balances editable; balances rederived from ledger. (Live)
 - **Finance import/export** — Workbook import/preview/commit flows; finance data included in workspace backup/export. (Live)
 

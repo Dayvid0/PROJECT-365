@@ -207,3 +207,47 @@ export const financePreferences = sqliteTable(
 );
 
 export type FinancePreferenceRow = typeof financePreferences.$inferSelect;
+
+export const financePaymentMethods = sqliteTable(
+  "finance_payment_methods",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type", { enum: ["cash", "bank", "card", "mobile_money", "other"] }).notNull().default("other"),
+    details: text("details"),
+    isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [index("finance_payment_methods_user_idx").on(table.userId)]
+);
+
+export const financeSubscriptions = sqliteTable(
+  "finance_subscriptions",
+  {
+    id: text("id").primaryKey().$defaultFn(() => ulid()),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    amount: integer("amount").notNull(),
+    currency: text("currency").notNull().default("UGX"),
+    cadence: text("cadence", { enum: FINANCE_RECURRING_CADENCES }).notNull().default("monthly"),
+    nextDueDate: text("next_due_date").notNull(),
+    endDate: text("end_date"),
+    accountId: text("account_id").references(() => financeAccounts.id, { onDelete: "set null" }),
+    paymentMethodId: text("payment_method_id").references(() => financePaymentMethods.id, { onDelete: "set null" }),
+    categoryId: text("category_id").references(() => financeCategories.id, { onDelete: "set null" }),
+    notes: text("notes"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [
+    index("finance_subscriptions_user_idx").on(table.userId),
+    index("finance_subscriptions_user_due_idx").on(table.userId, table.nextDueDate),
+  ]
+);
+
+export type FinancePaymentMethodRow = typeof financePaymentMethods.$inferSelect;
+export type FinanceSubscriptionRow = typeof financeSubscriptions.$inferSelect;

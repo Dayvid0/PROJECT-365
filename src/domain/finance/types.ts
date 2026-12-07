@@ -174,6 +174,39 @@ export interface FinanceSummary {
   upcomingCount: number;
 }
 
+export const FINANCE_PAYMENT_METHOD_TYPES = ["cash", "bank", "card", "mobile_money", "other"] as const;
+export type FinancePaymentMethodType = (typeof FINANCE_PAYMENT_METHOD_TYPES)[number];
+
+export interface FinancePaymentMethod {
+  id: string;
+  userId: string;
+  name: string;
+  type: FinancePaymentMethodType;
+  details: string | null;
+  isDefault: boolean;
+  archivedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface FinanceSubscription {
+  id: string;
+  userId: string;
+  name: string;
+  amount: number;
+  currency: string;
+  cadence: FinanceRecurringCadence;
+  nextDueDate: string;
+  endDate: string | null;
+  accountId: string | null;
+  paymentMethodId: string | null;
+  categoryId: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface FinanceRecurringRule {
   id: string;
   userId: string;

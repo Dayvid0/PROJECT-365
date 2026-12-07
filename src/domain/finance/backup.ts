@@ -118,6 +118,32 @@ export const financeBackupSchema = z.object({
     currentBalanceAnchor: z.number().int(),
     budgetAnchorDay: z.number().int().min(1).max(31).nullable().default(null),
   }).optional(),
+  paymentMethods: z.array(z.object({
+    id: z.string().min(1).max(200),
+    name: z.string().min(1).max(200),
+    type: z.enum(["cash","bank","card","mobile_money","other"]),
+    details: z.string().max(2000).nullable().default(null),
+    isDefault: z.boolean().default(false),
+    archivedAt: z.number().int().nonnegative().nullable().default(null),
+    createdAt: z.number().int().nonnegative(),
+    updatedAt: z.number().int().nonnegative(),
+  })).default([]).optional(),
+  subscriptions: z.array(z.object({
+    id: z.string().min(1).max(200),
+    name: z.string().min(1).max(200),
+    amount: z.number().int().positive(),
+    currency: z.string().min(3).max(8),
+    cadence: z.enum(["weekly","monthly","quarterly","yearly"]),
+    nextDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+    accountId: z.string().min(1).max(200).nullable().default(null),
+    paymentMethodId: z.string().min(1).max(200).nullable().default(null),
+    categoryId: z.string().min(1).max(200).nullable().default(null),
+    notes: z.string().max(2000).nullable().default(null),
+    isActive: z.boolean().default(true),
+    createdAt: z.number().int().nonnegative(),
+    updatedAt: z.number().int().nonnegative(),
+  })).default([]).optional(),
 }).strict();
 
 export type FinanceBackupInput = z.infer<typeof financeBackupSchema>;

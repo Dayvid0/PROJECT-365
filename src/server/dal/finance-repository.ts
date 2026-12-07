@@ -19,10 +19,12 @@ import type {
   FinanceCategoryKind,
   FinanceDebt,
   FinanceImportBatch,
+  FinancePaymentMethod,
   FinancePeriod,
   FinancePreferences,
   FinanceRecurringRule,
   FinanceSavingsGoal,
+  FinanceSubscription,
   FinanceSummary,
   FinanceTransaction,
 } from "@/domain/finance/types";
@@ -46,8 +48,10 @@ import {
   financeDebts,
   financeGoals,
   financeImportBatches,
+  financePaymentMethods,
   financePreferences,
   financeRecurringRules,
+  financeSubscriptions,
   financeTransactions,
   type FinanceAccountRow,
   type FinanceBudgetRow,
@@ -55,8 +59,10 @@ import {
   type FinanceDebtRow,
   type FinanceGoalRow,
   type FinanceImportBatchRow,
+  type FinancePaymentMethodRow,
   type FinancePreferenceRow,
   type FinanceRecurringRow,
+  type FinanceSubscriptionRow,
   type FinanceTransactionRow,
 } from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
@@ -129,6 +135,26 @@ function toDebt(row: FinanceDebtRow): FinanceDebt {
 }
 
 
+
+function toPaymentMethod(row: FinancePaymentMethodRow): FinancePaymentMethod {
+  return {
+    id: row.id, userId: row.userId, name: row.name, type: row.type as FinancePaymentMethod["type"],
+    details: row.details ?? null, isDefault: row.isDefault,
+    archivedAt: row.archivedAt?.getTime() ?? null,
+    createdAt: row.createdAt.getTime(), updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function toSubscription(row: FinanceSubscriptionRow): FinanceSubscription {
+  return {
+    id: row.id, userId: row.userId, name: row.name, amount: row.amount,
+    currency: row.currency, cadence: row.cadence, nextDueDate: row.nextDueDate,
+    endDate: row.endDate ?? null, accountId: row.accountId ?? null,
+    paymentMethodId: row.paymentMethodId ?? null, categoryId: row.categoryId ?? null,
+    notes: row.notes ?? null, isActive: row.isActive,
+    createdAt: row.createdAt.getTime(), updatedAt: row.updatedAt.getTime(),
+  };
+}
 function toPreferences(row: FinancePreferenceRow): FinancePreferences {
   return {
     userId: row.userId,
@@ -631,8 +657,86 @@ export const financeRepository = {
     });
   },
 
+  async listPaymentMethods(userId: string): Promise<FinancePaymentMethod[]> {
+    const rows = await db.select().from(financePaymentMethods).where(eq(financePaymentMethods.userId, userId));
+    return rows.map(toPaymentMethod).sort((a,b)=>a.name.localeCompare(b.name));
+  },
+  async createPaymentMethod(userId: string, input: { name: string; type?: FinancePaymentMethod["type"]; details?: string | null; isDefault?: boolean }): Promise<FinancePaymentMethod> {
+    const now = new Date();
+    const [row] = await db.insert(financePaymentMethods).values({
+      id: ulid(), userId, name: input.name.trim(), type: input.type ?? "other",
+      details: input.details?.trim() || null, isDefault: input.isDefault ?? false, createdAt: now, updatedAt: now,
+    }).returning();
+    return toPaymentMethod(row!);
+  },
+  async updatePaymentMethod(userId: string, id: string, patch: Partial<{ name: string; type: FinancePaymentMethod["type"]; details: string | null; isDefault: boolean; archivedAt: number | null }>): Promise<FinancePaymentMethod> {
+    const existing = await db.select().from(financePaymentMethods).where(and(eq(financePaymentMethods.userId, userId), eq(financePaymentMethods.id, id))).limit(1);
+    if (!existing[0]) throw new NotFoundError("Payment method not found.");
+    const now = new Date();
+    await db.update(financePaymentMethods).set({
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.type !== undefined ? { type: patch.type } : {}),
+      ...(patch.details !== undefined ? { details: patch.details?.trim() || null } : {}),
+      ...(patch.isDefault !== undefined ? { isDefault: patch.isDefault } : {}),
+      ...(patch.archivedAt !== undefined ? { archivedAt: patch.archivedAt ? new Date(patch.archivedAt) : null } : {}),
+      updatedAt: now,
+    }).where(and(eq(financePaymentMethods.userId, userId), eq(financePaymentMethods.id, id)));
+    const [row] = await db.select().from(financePaymentMethods).where(and(eq(financePaymentMethods.userId, userId), eq(financePaymentMethods.id, id))).limit(1);
+    return toPaymentMethod(row!);
+  },
+  async deletePaymentMethod(userId: string, id: string): Promise<void> {
+    const res = await db.delete(financePaymentMethods).where(and(eq(financePaymentMethods.userId, userId), eq(financePaymentMethods.id, id))).returning({ id: financePaymentMethods.id });
+    if (!res[0]) throw new NotFoundError("Payment method not found.");
+  },
+
+  async listSubscriptions(userId: string): Promise<FinanceSubscription[]> {
+    const rows = await db.select().from(financeSubscriptions).where(eq(financeSubscriptions.userId, userId));
+    return rows.map(toSubscription).sort((a,b)=>a.nextDueDate.localeCompare(b.nextDueDate));
+  },
+  async createSubscription(userId: string, input: { name: string; amount: number; currency?: string; cadence?: FinanceSubscription["cadence"]; nextDueDate: string; endDate?: string | null; accountId?: string | null; paymentMethodId?: string | null; categoryId?: string | null; notes?: string | null; isActive?: boolean }): Promise<FinanceSubscription> {
+    const now = new Date();
+    const [row] = await db.insert(financeSubscriptions).values({
+      id: ulid(), userId, name: input.name.trim(), amount: input.amount,
+      currency: input.currency ?? FINANCE_DEFAULT_CURRENCY, cadence: input.cadence ?? "monthly",
+      nextDueDate: input.nextDueDate, endDate: input.endDate ?? null,
+      accountId: input.accountId ?? null, paymentMethodId: input.paymentMethodId ?? null, categoryId: input.categoryId ?? null,
+      notes: input.notes?.trim() || null, isActive: input.isActive ?? true, createdAt: now, updatedAt: now,
+    }).returning();
+    return toSubscription(row!);
+  },
+  async updateSubscription(userId: string, id: string, patch: Partial<{ name: string; amount: number; currency: string; cadence: FinanceSubscription["cadence"]; nextDueDate: string; endDate: string | null; accountId: string | null; paymentMethodId: string | null; categoryId: string | null; notes: string | null; isActive: boolean }>): Promise<FinanceSubscription> {
+    const existing = await db.select().from(financeSubscriptions).where(and(eq(financeSubscriptions.userId, userId), eq(financeSubscriptions.id, id))).limit(1);
+    if (!existing[0]) throw new NotFoundError("Subscription not found.");
+    const now = new Date();
+    await db.update(financeSubscriptions).set({
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.amount !== undefined ? { amount: patch.amount } : {}),
+      ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
+      ...(patch.cadence !== undefined ? { cadence: patch.cadence } : {}),
+      ...(patch.nextDueDate !== undefined ? { nextDueDate: patch.nextDueDate } : {}),
+      ...(patch.endDate !== undefined ? { endDate: patch.endDate } : {}),
+      ...(patch.accountId !== undefined ? { accountId: patch.accountId } : {}),
+      ...(patch.paymentMethodId !== undefined ? { paymentMethodId: patch.paymentMethodId } : {}),
+      ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}),
+      ...(patch.notes !== undefined ? { notes: patch.notes?.trim() || null } : {}),
+      ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
+      updatedAt: now,
+    }).where(and(eq(financeSubscriptions.userId, userId), eq(financeSubscriptions.id, id)));
+    const [row] = await db.select().from(financeSubscriptions).where(and(eq(financeSubscriptions.userId, userId), eq(financeSubscriptions.id, id))).limit(1);
+    return toSubscription(row!);
+  },
+  async deleteSubscription(userId: string, id: string): Promise<void> {
+    const res = await db.delete(financeSubscriptions).where(and(eq(financeSubscriptions.userId, userId), eq(financeSubscriptions.id, id))).returning({ id: financeSubscriptions.id });
+    if (!res[0]) throw new NotFoundError("Subscription not found.");
+  },
+
   async exportData(userId: string): Promise<FinanceBackupInput> {
-    const [bootstrap, prefs] = await Promise.all([this.getBootstrap(userId), this.getPreferences(userId)]);
+    const [bootstrap, prefs, paymentMethodRows, subscriptionRows] = await Promise.all([
+      this.getBootstrap(userId),
+      this.getPreferences(userId),
+      db.select().from(financePaymentMethods).where(eq(financePaymentMethods.userId, userId)),
+      db.select().from(financeSubscriptions).where(eq(financeSubscriptions.userId, userId)),
+    ]);
     return {
       exportedAt: new Date().toISOString(),
       currency: prefs.currency || FINANCE_DEFAULT_CURRENCY,
@@ -649,15 +753,19 @@ export const financeRepository = {
         currentBalanceAnchor: prefs.currentBalanceAnchor,
         budgetAnchorDay: prefs.budgetAnchorDay,
       },
+      paymentMethods: paymentMethodRows.map((r) => ({ id: r.id, name: r.name, type: r.type as any, details: r.details ?? null, isDefault: r.isDefault, archivedAt: r.archivedAt?.getTime() ?? null, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
+      subscriptions: subscriptionRows.map((r) => ({ id: r.id, name: r.name, amount: r.amount, currency: r.currency, cadence: r.cadence as any, nextDueDate: r.nextDueDate, endDate: r.endDate ?? null, accountId: r.accountId ?? null, paymentMethodId: r.paymentMethodId ?? null, categoryId: r.categoryId ?? null, notes: r.notes ?? null, isActive: r.isActive, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
     };
   },
 
   async deleteAllForUser(userId: string, executor: DbExecutor = db): Promise<void> {
     await executor.delete(financeTransactions).where(eq(financeTransactions.userId, userId));
     await executor.delete(financeRecurringRules).where(eq(financeRecurringRules.userId, userId));
+    await executor.delete(financeSubscriptions).where(eq(financeSubscriptions.userId, userId));
     await executor.delete(financeBudgets).where(eq(financeBudgets.userId, userId));
     await executor.delete(financeDebts).where(eq(financeDebts.userId, userId));
     await executor.delete(financeGoals).where(eq(financeGoals.userId, userId));
+    await executor.delete(financePaymentMethods).where(eq(financePaymentMethods.userId, userId));
     await executor.delete(financeCategories).where(eq(financeCategories.userId, userId));
     await executor.delete(financeAccounts).where(eq(financeAccounts.userId, userId));
     await executor.delete(financeImportBatches).where(eq(financeImportBatches.userId, userId));
@@ -716,6 +824,20 @@ export const financeRepository = {
         updatedAt: now,
       });
     }
+    await insertInBatches(payload.paymentMethods ?? [], async (batch) => {
+      await executor.insert(financePaymentMethods).values(batch.map((m) => ({
+        id: m.id, userId, name: m.name, type: m.type, details: m.details ?? null, isDefault: m.isDefault ?? false,
+        archivedAt: m.archivedAt ? new Date(m.archivedAt) : null, createdAt: now, updatedAt: now,
+      })));
+    });
+    await insertInBatches(payload.subscriptions ?? [], async (batch) => {
+      await executor.insert(financeSubscriptions).values(batch.map((s) => ({
+        id: s.id, userId, name: s.name, amount: s.amount, currency: s.currency, cadence: s.cadence,
+        nextDueDate: s.nextDueDate, endDate: s.endDate ?? null, accountId: s.accountId ?? null,
+        paymentMethodId: s.paymentMethodId ?? null, categoryId: s.categoryId ?? null, notes: s.notes ?? null,
+        isActive: s.isActive ?? true, createdAt: now, updatedAt: now,
+      })));
+    });
     await rederiveBalances(userId, executor);
   },
 };

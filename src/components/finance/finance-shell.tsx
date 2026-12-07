@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Target,
   TrendingUp,
+  Repeat,
   WalletCards,
 } from "lucide-react";
 import {
@@ -31,6 +32,7 @@ const SECTIONS = [
   { href: "/app/finance/goals", label: "Savings Goals", icon: PiggyBank },
   { href: "/app/finance/debts", label: "Debts & Loans", icon: CreditCard },
   { href: "/app/finance/accounts", label: "Accounts", icon: WalletCards },
+  { href: "/app/finance/subscriptions", label: "Subscriptions", icon: Repeat },
   { href: "/app/finance/reports", label: "Reports", icon: TrendingUp },
 ] as const;
 

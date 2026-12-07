@@ -128,6 +128,63 @@ export function useUpdateFinancePreferences(userId: string) {
   });
 }
 
+
+export function useFinancePaymentMethods(userId: string) {
+  return useQuery({
+    queryKey: workspaceKeys.financePaymentMethods(userId),
+    queryFn: () => apiFetch<{ paymentMethods: Array<{ id: string; name: string; type: string; details: string | null; isDefault: boolean; archivedAt: number | null }> }>("/api/workspace/finance/payment-methods", scopedRequest(userId)),
+    networkMode: "always",
+  });
+}
+export function useCreatePaymentMethod(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Record<string, unknown>) => apiFetch<{ paymentMethod: unknown }>("/api/workspace/finance/payment-methods", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.financePaymentMethods(userId) }); toast.success("Payment method saved"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+export function useDeletePaymentMethod(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<{ ok: boolean }>(`/api/workspace/finance/payment-methods/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.financePaymentMethods(userId) }); toast.success("Payment method deleted"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useFinanceSubscriptions(userId: string) {
+  return useQuery({
+    queryKey: workspaceKeys.financeSubscriptions(userId),
+    queryFn: () => apiFetch<{ subscriptions: Array<{ id: string; name: string; amount: number; currency: string; cadence: string; nextDueDate: string; endDate: string | null; isActive: boolean; notes: string | null }> }>("/api/workspace/finance/subscriptions", scopedRequest(userId)),
+    networkMode: "always",
+  });
+}
+export function useCreateSubscription(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Record<string, unknown>) => apiFetch<{ subscription: unknown }>("/api/workspace/finance/subscriptions", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: workspaceKeys.financeSubscriptions(userId) }), qc.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) }), qc.invalidateQueries({ queryKey: ["workspace", userId, "overview"] })]); toast.success("Subscription saved"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+export function useDeleteSubscription(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<{ ok: boolean }>(`/api/workspace/finance/subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: workspaceKeys.financeSubscriptions(userId) }), qc.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) }), qc.invalidateQueries({ queryKey: ["workspace", userId, "overview"] })]); toast.success("Subscription deleted"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useFinanceCalendar(userId: string, from: string, to: string) {
+  return useQuery({
+    queryKey: workspaceKeys.financeCalendar(userId, from, to),
+    queryFn: () => apiFetch<{ from: string; to: string; days: Record<string, { expense: number; income: number; count: number }> }>(`/api/workspace/finance/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, scopedRequest(userId)),
+    networkMode: "always",
+  });
+}
+
 export function useFinanceSeed() {
   const queryClient = useQueryClient();
   return useMutation<{ seeded: boolean; rowCount: number }, Error, { userId: string }>({

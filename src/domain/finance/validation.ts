@@ -250,6 +250,40 @@ export const updateFinancePreferencesSchema = z.object({
 }).strict().refine((v) => Object.keys(v).length > 0, "No changes supplied.");
 
 export type UpdateFinancePreferencesInput = z.infer<typeof updateFinancePreferencesSchema>;
+
+export const createFinancePaymentMethodSchema = z.object({
+  name: shortText,
+  type: z.enum(["cash","bank","card","mobile_money","other"]).default("other"),
+  details: z.string().trim().max(200).nullable().optional(),
+  isDefault: z.boolean().optional(),
+}).strict();
+
+export const updateFinancePaymentMethodSchema = createFinancePaymentMethodSchema.partial().refine(
+  (v) => Object.keys(v).length > 0, "No changes supplied."
+);
+
+export const createFinanceSubscriptionSchema = z.object({
+  name: shortText,
+  amount: positiveMoney,
+  currency: z.string().trim().min(3).max(8).default("UGX"),
+  cadence: z.enum(FINANCE_RECURRING_CADENCES).default("monthly"),
+  nextDueDate: isoDate,
+  endDate: optionalIsoDate,
+  accountId: shortText.nullable().optional(),
+  paymentMethodId: shortText.nullable().optional(),
+  categoryId: shortText.nullable().optional(),
+  notes,
+  isActive: z.boolean().default(true),
+}).strict();
+
+export const updateFinanceSubscriptionSchema = createFinanceSubscriptionSchema.partial().refine(
+  (v) => Object.keys(v).length > 0, "No changes supplied."
+);
+
+export type CreateFinancePaymentMethodInput = z.infer<typeof createFinancePaymentMethodSchema>;
+export type UpdateFinancePaymentMethodInput = z.infer<typeof updateFinancePaymentMethodSchema>;
+export type CreateFinanceSubscriptionInput = z.infer<typeof createFinanceSubscriptionSchema>;
+export type UpdateFinanceSubscriptionInput = z.infer<typeof updateFinanceSubscriptionSchema>;
 export type FinanceResourceRequest = z.infer<typeof financeResourceRequestSchema>;
 
 /** The import schema checks shape; this also checks preview errors and date consistency. */
