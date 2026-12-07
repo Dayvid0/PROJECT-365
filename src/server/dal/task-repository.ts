@@ -531,6 +531,10 @@ export class TaskRepository {
       updatedAt: now,
     } as const;
 
+    if (row.frequency === "weekly" && (row.weekdays?.length ?? 0) === 0) {
+      throw new ValidationError("Weekly recurrence requires at least one weekday.");
+    }
+
     const createdCount = await db.transaction(async (tx) => {
       await tx.insert(taskRecurrenceRules).values(row);
       const throughDate = addMonthsToDateKey(dateOnlyUtc(now), 12);
@@ -584,6 +588,10 @@ export class TaskRepository {
         isActive: patch.isActive !== undefined ? patch.isActive : existing.isActive,
         updatedAt: now,
       };
+
+      if (nextValues.frequency === "weekly" && (nextValues.weekdays?.length ?? 0) === 0) {
+        throw new ValidationError("Weekly recurrence requires at least one weekday.");
+      }
 
       await tx
         .update(taskRecurrenceRules)

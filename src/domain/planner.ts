@@ -46,7 +46,10 @@ export type PlannerItem =
       id: string;
       eventId: string;
       title: string;
+      description: string | null;
+      location: string | null;
       date: string;
+      startDate: string;
       endDate: string;
       startMinute: number | null;
       endMinute: number | null;
@@ -137,7 +140,10 @@ export function projectPlannerItems(args: {
         id: event.id,
         eventId: event.id,
         title: event.title,
+        description: event.description,
+        location: event.location,
         date: cursor,
+        startDate: event.startDate,
         endDate: event.endDate,
         startMinute: event.isAllDay ? null : event.startMinute,
         endMinute: event.isAllDay ? null : event.endMinute,

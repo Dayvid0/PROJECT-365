@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PlannerItem } from "@/domain/planner";
-import { useCreateEvent } from "@/lib/hooks/use-planner";
+import { useArchiveEvent, useCreateEvent, useUpdateEvent } from "@/lib/hooks/use-planner";
 import { usePlannerRange } from "@/lib/hooks/use-planner";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
 import { cn } from "@/lib/utils";
@@ -57,10 +57,15 @@ export function PlannerClient() {
   const view = (params.get("view") as View) || "week";
   const date = params.get("date") || localDateKey();
   const [eventOpen, setEventOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventTitle, setEventTitle] = useState("");
   const [eventDate, setEventDate] = useState(date);
+  const [eventEndDate, setEventEndDate] = useState(date);
   const [eventStart, setEventStart] = useState("");
   const [eventEnd, setEventEnd] = useState("");
+  const [eventDescription, setEventDescription] = useState("");
+  const [eventLocation, setEventLocation] = useState("");
+  const [eventAllDay, setEventAllDay] = useState(false);
 
   const range = useMemo(() => {
     if (view === "day") return { from: date, to: date };
@@ -70,6 +75,8 @@ export function PlannerClient() {
 
   const { data, isLoading, isError } = usePlannerRange(userId, range.from, range.to, view, true);
   const createEvent = useCreateEvent(userId);
+  const updateEvent = useUpdateEvent(userId);
+  const archiveEvent = useArchiveEvent(userId);
   const updateTask = useUpdateTask(userId);
 
   function setParam(next: Partial<{ view: View; date: string }>) {
@@ -106,21 +113,78 @@ export function PlannerClient() {
     return map;
   }, [data?.items]);
 
+  function toMinute(value: string): number | null {
+    if (!value) return null;
+    const [h, m] = value.split(":").map(Number);
+    if (h === undefined || m === undefined || Number.isNaN(h) || Number.isNaN(m)) return null;
+    return h * 60 + m;
+  }
+  function fromMinute(value: number | null): string {
+    if (value == null) return "";
+    const h = String(Math.floor(value / 60)).padStart(2, "0");
+    const m = String(value % 60).padStart(2, "0");
+    return `${h}:${m}`;
+  }
+  function resetEventForm(targetDate = date) {
+    setEditingEventId(null);
+    setEventTitle("");
+    setEventDate(targetDate);
+    setEventEndDate(targetDate);
+    setEventStart("");
+    setEventEnd("");
+    setEventDescription("");
+    setEventLocation("");
+    setEventAllDay(false);
+  }
+  function openCreateEvent(targetDate = date) {
+    resetEventForm(targetDate);
+    setEventOpen(true);
+  }
+  function openEditEvent(item: PlannerItem & { kind: "event" }) {
+    setEditingEventId(item.eventId);
+    setEventTitle(item.title);
+    setEventDate(item.startDate);
+    setEventEndDate(item.endDate);
+    setEventStart(fromMinute(item.startMinute));
+    setEventEnd(fromMinute(item.endMinute));
+    setEventDescription(item.description ?? "");
+    setEventLocation(item.location ?? "");
+    setEventAllDay(item.isAllDay);
+    setEventOpen(true);
+  }
+
   async function submitEvent() {
     const title = eventTitle.trim();
     if (!title) return;
-    const startMinute = eventStart ? (() => { const [h, m] = eventStart.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); })() : null;
-    const endMinute = eventEnd ? (() => { const [h, m] = eventEnd.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); })() : null;
-    await createEvent.mutateAsync({
+    const startMinute = eventAllDay ? null : toMinute(eventStart);
+    const endMinute = eventAllDay ? null : toMinute(eventEnd);
+    const payload = {
       title,
+      description: eventDescription.trim() || null,
+      location: eventLocation.trim() || null,
       startDate: eventDate,
-      endDate: eventDate,
+      endDate: eventEndDate || eventDate,
       startMinute,
       endMinute,
-      isAllDay: startMinute == null,
+      isAllDay: eventAllDay || (startMinute == null && endMinute == null),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-    });
-    setEventTitle(""); setEventStart(""); setEventEnd(""); setEventOpen(false);
+    };
+
+    if (editingEventId) {
+      await updateEvent.mutateAsync({ eventId: editingEventId, ...payload });
+    } else {
+      await createEvent.mutateAsync(payload);
+    }
+    resetEventForm(date);
+    setEventOpen(false);
+  }
+
+  async function deleteEvent() {
+    if (!editingEventId) return;
+    if (!window.confirm("Delete this event? This removes it from the planner.")) return;
+    await archiveEvent.mutateAsync(editingEventId);
+    resetEventForm(date);
+    setEventOpen(false);
   }
 
   async function rescheduleTask(taskId: string) {
@@ -135,14 +199,23 @@ export function PlannerClient() {
       <div key={item.key} className={cn("rounded-md border border-border border-l-4 bg-card px-2 py-1.5 text-xs", tone)}>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate font-medium">{item.title}</p>
+            {item.kind === "event" ? (
+              <button type="button" className="truncate font-medium text-left hover:underline" onClick={() => openEditEvent(item)}>
+                {item.title}
+              </button>
+            ) : (
+              <p className="truncate font-medium">{item.title}</p>
+            )}
             <p className="text-muted-foreground capitalize">
               {item.kind}{item.kind === "habit" ? ` · ${item.status === 1 ? "done" : item.status === 0.5 ? "partial" : "scheduled"}` : ""}{item.startMinute != null ? ` · ${String(Math.floor(item.startMinute / 60)).padStart(2, "0")}:${String(item.startMinute % 60).padStart(2, "0")}` : ""}
             </p>
           </div>
-          {item.kind === "task" ? <Button variant="ghost" size="sm" onClick={() => void rescheduleTask(item.taskId)}>Move</Button> : null}
-          {item.kind === "task" ? <Link href={`/app/tasks/${item.taskId}`} className="text-muted-foreground hover:text-foreground underline">Open</Link> : null}
-          {item.kind === "habit" ? <Link href="/app/habits" className="text-muted-foreground hover:text-foreground underline">Open</Link> : null}
+          <div className="flex items-center gap-1 shrink-0">
+            {item.kind === "task" ? <Button variant="ghost" size="sm" onClick={() => void rescheduleTask(item.taskId)}>Move</Button> : null}
+            {item.kind === "task" ? <Link href={`/app/tasks/${item.taskId}`} className="text-muted-foreground hover:text-foreground underline">Open</Link> : null}
+            {item.kind === "event" ? <Button variant="ghost" size="sm" onClick={() => openEditEvent(item)}>Edit</Button> : null}
+            {item.kind === "habit" ? <Link href="/app/habits" className="text-muted-foreground hover:text-foreground underline">Open</Link> : null}
+          </div>
         </div>
       </div>
     );
@@ -156,7 +229,7 @@ export function PlannerClient() {
           <h1 className={styles.title}>Planner</h1>
           <p className={styles.subtitle}>Tasks, events, and habit projections in one calendar. Habit projections are read-only here.</p>
         </div>
-        <Button onClick={() => { setEventDate(date); setEventOpen(true); }}><Plus className="size-4" /> Add event</Button>
+        <Button onClick={() => openCreateEvent(date)}><Plus className="size-4" /> Add event</Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -194,23 +267,38 @@ export function PlannerClient() {
 
       <p className="text-xs text-muted-foreground">Overlaps are allowed and shown as warnings in a future pass; timed conflicts are not blocked.</p>
 
-      <Dialog open={eventOpen} onOpenChange={setEventOpen}>
+      <Dialog open={eventOpen} onOpenChange={(open) => { setEventOpen(open); if (!open) resetEventForm(date); }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>New event</DialogTitle>
-            <DialogDescription>Create a one-off calendar event.</DialogDescription>
+            <DialogTitle>{editingEventId ? "Edit event" : "New event"}</DialogTitle>
+            <DialogDescription>{editingEventId ? "Update or delete this calendar event." : "Create a one-off calendar event."}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="event-title">Title</Label><Input id="event-title" value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="event-date">Date</Label><Input id="event-date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="event-title">Title</Label><Input id="event-title" value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} maxLength={160} /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5"><Label htmlFor="event-start">Start</Label><Input id="event-start" type="time" value={eventStart} onChange={(e) => setEventStart(e.target.value)} /></div>
-              <div className="grid gap-1.5"><Label htmlFor="event-end">End</Label><Input id="event-end" type="time" value={eventEnd} onChange={(e) => setEventEnd(e.target.value)} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="event-date">Start date</Label><Input id="event-date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="event-end-date">End date</Label><Input id="event-end-date" type="date" value={eventEndDate} onChange={(e) => setEventEndDate(e.target.value)} /></div>
             </div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={eventAllDay} onChange={(e) => setEventAllDay(e.target.checked)} /> All day</label>
+            {!eventAllDay ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1.5"><Label htmlFor="event-start">Start time</Label><Input id="event-start" type="time" value={eventStart} onChange={(e) => setEventStart(e.target.value)} /></div>
+                <div className="grid gap-1.5"><Label htmlFor="event-end">End time</Label><Input id="event-end" type="time" value={eventEnd} onChange={(e) => setEventEnd(e.target.value)} /></div>
+              </div>
+            ) : null}
+            <div className="grid gap-1.5"><Label htmlFor="event-location">Location (optional)</Label><Input id="event-location" value={eventLocation} onChange={(e) => setEventLocation(e.target.value)} maxLength={200} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="event-description">Description (optional)</Label><Input id="event-description" value={eventDescription} onChange={(e) => setEventDescription(e.target.value)} maxLength={2000} /></div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEventOpen(false)}>Cancel</Button>
-            <Button onClick={() => void submitEvent()} disabled={createEvent.isPending}>Create event</Button>
+          <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+            <div>
+              {editingEventId ? <Button variant="destructive" onClick={() => void deleteEvent()} disabled={archiveEvent.isPending}>Delete event</Button> : null}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => { setEventOpen(false); resetEventForm(date); }}>Cancel</Button>
+              <Button onClick={() => void submitEvent()} disabled={createEvent.isPending || updateEvent.isPending || !eventTitle.trim()}>
+                {editingEventId ? "Save event" : "Create event"}
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

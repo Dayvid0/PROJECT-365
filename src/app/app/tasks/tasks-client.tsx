@@ -68,7 +68,12 @@ function parseTags(value: string): string[] {
   return value.split(",").map((t) => t.trim()).filter(Boolean);
 }
 function parseWeekdays(value: string): number[] {
-  return value.split(",").map((t) => Number(t.trim())).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  return value
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => t !== "")
+    .map((t) => Number(t))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
 }
 
 function bucket(task: Task, today: string): "overdue" | "today" | "upcoming" | "unscheduled" | "completed" {
@@ -147,6 +152,11 @@ export function TasksClient() {
     const tags = parseTags(form.tags);
 
     if (!editing && form.recurrence !== "none") {
+      const weekdays = parseWeekdays(form.recurrenceWeekdays);
+      if (form.recurrence === "weekly" && weekdays.length === 0) {
+        toast.error("Select at least one weekday for a weekly recurrence");
+        return;
+      }
       await createRule.mutateAsync({
         title: form.title.trim(),
         notes: form.notes.trim() || null,
@@ -158,7 +168,7 @@ export function TasksClient() {
         dueOffsetDays: form.dueOn && form.scheduledOn ? Math.round((new Date(form.dueOn + "T00:00:00Z").getTime() - new Date(form.scheduledOn + "T00:00:00Z").getTime()) / 86400000) : null,
         frequency: form.recurrence,
         interval: Math.max(1, Number(form.recurrenceInterval) || 1),
-        weekdays: parseWeekdays(form.recurrenceWeekdays),
+        weekdays,
         startsOn: form.scheduledOn || form.dueOn || today,
         endsOn: form.recurrenceEndsOn || null,
         tags,
@@ -297,7 +307,7 @@ export function TasksClient() {
             <DialogDescription>{editing ? "Update this task." : "Create a task. For repeating consistency, create a habit instead."}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="task-title">Title</Label><Input id="task-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} maxLength={160} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="task-title">Title <span className="text-destructive">*</span></Label><Input id="task-title" required aria-required="true" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} maxLength={160} /></div>
             <div className="grid gap-1.5"><Label htmlFor="task-notes">Notes</Label><Textarea id="task-notes" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} maxLength={4000} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5"><Label htmlFor="task-priority">Priority</Label><select id="task-priority" value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value as TaskPriority }))} className="h-7 w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-0.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-input/30 md:text-xs/relaxed">{TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
@@ -331,7 +341,11 @@ export function TasksClient() {
                       <div className="grid gap-1.5"><Label htmlFor="task-rec-ends">Ends on (optional)</Label><Input id="task-rec-ends" type="date" value={form.recurrenceEndsOn} onChange={(e) => setForm((f) => ({ ...f, recurrenceEndsOn: e.target.value }))} /></div>
                     </div>
                     {form.recurrence === "weekly" ? (
-                      <div className="grid gap-1.5"><Label htmlFor="task-rec-weekdays">Weekdays (0=Sun..6=Sat, comma separated)</Label><Input id="task-rec-weekdays" value={form.recurrenceWeekdays} onChange={(e) => setForm((f) => ({ ...f, recurrenceWeekdays: e.target.value }))} placeholder="1,3,5" /></div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="task-rec-weekdays">Weekdays (0=Sun..6=Sat, comma separated) <span className="text-destructive">*</span></Label>
+                        <Input id="task-rec-weekdays" required aria-required="true" value={form.recurrenceWeekdays} onChange={(e) => setForm((f) => ({ ...f, recurrenceWeekdays: e.target.value }))} placeholder="1,3,5" />
+                        <p className="text-xs text-muted-foreground">Required for weekly recurrence. Example: 1,3,5 for Mon/Wed/Fri.</p>
+                      </div>
                     ) : null}
                     <p className="text-xs text-muted-foreground">Creates real task occurrences (up to 12 months ahead). Editing the series is done from the recurrence rule later.</p>
                   </>
@@ -341,7 +355,7 @@ export function TasksClient() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Button onClick={() => void submit()} disabled={createTask.isPending || updateTask.isPending || createRule.isPending}>
+            <Button onClick={() => void submit()} disabled={createTask.isPending || updateTask.isPending || createRule.isPending || !form.title.trim() || (!editing && form.recurrence === "weekly" && parseWeekdays(form.recurrenceWeekdays).length === 0)}>
               {editing ? "Save changes" : form.recurrence !== "none" ? "Create recurring task" : "Create task"}
             </Button>
           </DialogFooter>

@@ -122,6 +122,17 @@ describe("task repository", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("rejects weekly recurrence rules with empty weekdays (F1)", async () => {
+    await expect(taskRepository.createRule(userA, {
+      title: "Bad weekly",
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [],
+      startsOn: "2026-12-07",
+      timezone: "UTC",
+    }, new Date("2026-12-07T00:00:00.000Z"))).rejects.toThrow(/weekday/i);
+  });
+
   it("generates recurrence occurrences idempotently and is safe under repeated/concurrent-style calls", async () => {
     const { rule, created } = await taskRepository.createRule(userA, {
       title: "Daily standup",

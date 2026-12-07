@@ -266,7 +266,8 @@ export function generateTaskOccurrenceDates(
   }
 
   if (rule.frequency === "weekly") {
-    const weekdays = rule.weekdays.length > 0 ? [...new Set(rule.weekdays)].sort((a, b) => a - b) : [weekdayOf(startsOn)];
+    const weekdays = [...new Set(rule.weekdays)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a - b);
+    if (weekdays.length === 0) return [];
     const anchorWeekStart = startOfWeekSunday(startsOn);
     let cursor = startsOn;
     for (let guard = 0; guard < 50000 && compareDateKeys(cursor, hardEnd) <= 0 && out.length < max; guard += 1) {

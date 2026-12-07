@@ -598,10 +598,11 @@ export const createTaskRecurrenceRuleSchema = z
       });
     }
     if (value.frequency === "weekly" && value.weekdays.length === 0) {
-      // Allowed by domain (falls back to startsOn weekday) but be explicit; do not require.
-    }
-    if (value.frequency === "monthly" && value.dayOfMonth == null) {
-      // Allowed by domain (falls back to startsOn day) but not required.
+      context.addIssue({
+        code: "custom",
+        message: "Weekly recurrence requires at least one weekday.",
+        path: ["weekdays"],
+      });
     }
   });
 
@@ -635,6 +636,17 @@ export const updateTaskRecurrenceRuleSchema = z
         message: "End date cannot be before the start date.",
         path: ["endsOn"],
       });
+    }
+    if (value.frequency === "weekly" && (!value.weekdays || value.weekdays.length === 0)) {
+      context.addIssue({
+        code: "custom",
+        message: "Weekly recurrence requires at least one weekday.",
+        path: ["weekdays"],
+      });
+    }
+    if (value.weekdays && value.weekdays.length === 0 && value.frequency === undefined) {
+      // Empty weekdays are only meaningful as invalid for weekly rules; block explicit empty array.
+      // The repository/domain will also enforce when the existing rule is weekly.
     }
   });
 

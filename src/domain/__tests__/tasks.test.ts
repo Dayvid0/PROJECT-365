@@ -188,13 +188,13 @@ describe("recurrence generation", () => {
     ).toEqual(["2026-12-07", "2026-12-09", "2026-12-21", "2026-12-23"]);
   });
 
-  it("falls back to startsOn weekday when weekly weekdays are empty", () => {
+  it("does not generate weekly occurrences when weekdays are empty (invalid rule defense)", () => {
     expect(
       generateTaskOccurrenceDates(
         { frequency: "weekly", interval: 1, weekdays: [], dayOfMonth: null, startsOn: "2026-12-07", endsOn: "2026-12-21", maxOccurrences: null },
         "2026-12-21"
       )
-    ).toEqual(["2026-12-07", "2026-12-14", "2026-12-21"]);
+    ).toEqual([]);
   });
 
   it("clamps monthly occurrences to the last day of shorter months", () => {
@@ -280,5 +280,35 @@ describe("task validation", () => {
         startMinute: 540,
       }).success
     ).toBe(false);
+  });
+});
+
+
+describe("recurrence rule validation (F1)", () => {
+  it("rejects weekly recurrence with empty weekdays", () => {
+    const result = createTaskRecurrenceRuleSchema.safeParse({
+      title: "Weekly",
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [],
+      startsOn: "2026-12-07",
+      timezone: "UTC",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((i) => i.message.includes("weekday"))).toBe(true);
+    }
+  });
+
+  it("accepts weekly recurrence with at least one weekday", () => {
+    const result = createTaskRecurrenceRuleSchema.safeParse({
+      title: "Weekly",
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [1, 3],
+      startsOn: "2026-12-07",
+      timezone: "UTC",
+    });
+    expect(result.success).toBe(true);
   });
 });
