@@ -738,3 +738,31 @@ export type CreateCalendarEventInput = z.infer<typeof createCalendarEventSchema>
 export type UpdateCalendarEventInput = z.infer<typeof updateCalendarEventSchema>;
 export type PlannerQueryInput = z.infer<typeof plannerQuerySchema>;
 export type OverviewQueryInput = z.infer<typeof overviewQuerySchema>;
+
+// --- Journal ----------------------------------------------------------------
+
+const journalTitleSchema = z.string().trim().max(160);
+const journalBodySchema = z.string().trim().min(1, "Journal entry cannot be empty.").max(12000);
+const journalTagSchema = z.string().trim().min(1).max(40);
+const journalTagsSchema = z.array(journalTagSchema).max(12).default([]);
+
+export const createJournalEntrySchema = z.object({
+  entryDate: dateSchema,
+  title: journalTitleSchema.nullable().optional(),
+  body: journalBodySchema,
+  tags: z.array(journalTagSchema).max(12).optional(),
+}).strict();
+
+export const updateJournalEntrySchema = z.object({
+  entryDate: dateSchema.optional(),
+  title: journalTitleSchema.nullable().optional(),
+  body: journalBodySchema.optional(),
+  tags: z.array(journalTagSchema).max(12).optional(),
+}).strict().refine((v) => Object.keys(v).length > 0, "No changes supplied.");
+
+export const importWeeklyJournalSchema = z.object({
+  weekStart: dateSchema,
+}).strict();
+
+export type CreateJournalEntryInput = z.infer<typeof createJournalEntrySchema>;
+export type UpdateJournalEntryInput = z.infer<typeof updateJournalEntrySchema>;

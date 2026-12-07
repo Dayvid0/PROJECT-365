@@ -81,6 +81,7 @@ import {
   users,
   verifications,
   weeklyReviews,
+  journalEntries,
   type DailyReflectionRow,
   type HabitLogRow,
   type HabitReminderRow,

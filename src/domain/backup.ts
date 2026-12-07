@@ -134,6 +134,19 @@ export interface WorkspaceBackup {
   tasks?: WorkspaceTaskBackup[];
   taskEvents?: WorkspaceTaskEventBackup[];
   calendarEvents?: WorkspaceCalendarEventBackup[];
+  journalEntries?: WorkspaceJournalEntryBackup[];
+}
+
+export interface WorkspaceJournalEntryBackup {
+  id: string;
+  entryDate: string;
+  title: string | null;
+  body: string;
+  tags: string[];
+  source: "manual" | "weekly_review";
+  sourceWeekStart: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export function buildWorkspaceBackup(input: {
@@ -149,6 +162,7 @@ export function buildWorkspaceBackup(input: {
   tasks?: WorkspaceTaskBackup[];
   taskEvents?: WorkspaceTaskEventBackup[];
   calendarEvents?: WorkspaceCalendarEventBackup[];
+  journalEntries?: WorkspaceJournalEntryBackup[];
 }): WorkspaceBackup {
   return {
     format: WORKSPACE_BACKUP_FORMAT,
@@ -175,6 +189,7 @@ export function buildWorkspaceBackup(input: {
     tasks: input.tasks ?? [],
     taskEvents: input.taskEvents ?? [],
     calendarEvents: input.calendarEvents ?? [],
+    journalEntries: input.journalEntries ?? [],
   };
 }
 
@@ -357,6 +372,17 @@ export const workspaceBackupSchema = z.object({
   tasks: z.array(taskBackupSchema).optional(),
   taskEvents: z.array(taskEventBackupSchema).optional(),
   calendarEvents: z.array(calendarEventBackupSchema).optional(),
+  journalEntries: z.array(z.object({
+    id: z.string().min(1),
+    entryDate: dateSchema,
+    title: z.string().max(160).nullable().default(null),
+    body: z.string().max(12000).default(""),
+    tags: z.array(z.string().min(1).max(40)).max(12).default([]),
+    source: z.enum(["manual","weekly_review"]).default("manual"),
+    sourceWeekStart: dateSchema.nullable().default(null),
+    createdAt: isoSchema,
+    updatedAt: isoSchema,
+  })).optional(),
 });
 
 export type WorkspaceBackupInput = z.infer<typeof workspaceBackupSchema>;

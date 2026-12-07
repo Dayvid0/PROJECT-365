@@ -33,6 +33,10 @@ Living reference for what the product currently includes. Update this file when 
 - **Daily Conquest** — Dashboard and Today show scheduled and fully completed habits in four areas, with a win for each area with a completed habit and a category-prefilled Add habit action when none are scheduled. Conquest history and streaks still count partial check-ins as progress. (Live)
 - **Workbook import** — Import habits/check-ins from PROJECT 365 `.xlsx` workbook. (Live)
 
+## Journal
+
+- **Journal** — Private journal entries (date/title/body/tags), search/filter, edit/delete, and explicit import from weekly review reflection. (Live)
+
 ## Analytics & reflection
 
 - **Dashboard (`/app`)** — Monthly completion summary, weekly averages, habit highlights, privacy note. (Live)

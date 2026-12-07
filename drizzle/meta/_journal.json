@@ -148,6 +148,13 @@
       "when": 1796656745922,
       "tag": "0020_phase2b_payment_methods_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796665584076,
+      "tag": "0021_phase2c_journal_entries",
+      "breakpoints": true
     }
   ]
 }
