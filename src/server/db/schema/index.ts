@@ -2,6 +2,8 @@ export * from "./auth";
 export * from "./finance";
 export * from "./planner";
 export * from "./journal";
+export * from "./goals";
+export * from "./focus";
 export * from "./platform-analytics";
 export * from "./quotes";
 export * from "./tasks";

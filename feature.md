@@ -37,6 +37,15 @@ Living reference for what the product currently includes. Update this file when 
 
 - **Journal** — Private journal entries (date/title/body/tags), search/filter, edit/delete, and explicit import from weekly review reflection. (Live)
 
+## Goals
+
+- **Goals (personal)** — Personal goals (distinct from finance savings/debt) with start/target dates, measurable progress history, milestones, status/review/completion, and lightweight links to existing habit/task/finance/journal records (no duplicate records). (Live)
+
+## Focus & insights
+
+- **Focus sessions** — Start/pause/resume/complete/cancel focus sessions with actual elapsed time, optional task/habit/goal link, notes, history, and daily/weekly summaries. Separate from habit timers; does not auto-complete tasks or create habit check-ins. (Live)
+- **Insights** — Read-only independent indicators for productivity, habit consistency (authoritative habit analytics), finance (ledger-derived summary), and personal development (goals/milestones/journal/reading/focus). No aggregate life score; insufficient-data states shown. (Live)
+
 ## Analytics & reflection
 
 - **Dashboard (`/app`)** — Monthly completion summary, weekly averages, habit highlights, privacy note. (Live)

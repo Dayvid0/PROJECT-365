@@ -82,6 +82,11 @@ import {
   verifications,
   weeklyReviews,
   journalEntries,
+  goals,
+  goalMilestones,
+  goalLinks,
+  goalProgressEntries,
+  focusSessions,
   type DailyReflectionRow,
   type HabitLogRow,
   type HabitReminderRow,
@@ -1143,7 +1148,7 @@ export const workspaceRepository = {
   },
 
   async getWorkspaceBackup(userId: string) {
-    const [profile, habitList, scheduleList, exceptionList, logList, reminderList, noteRows, finance, taskRuleRows, taskRows, taskEventRows, calendarEventRows] =
+    const [profile, habitList, scheduleList, exceptionList, logList, reminderList, noteRows, finance, taskRuleRows, taskRows, taskEventRows, calendarEventRows, journalRows, goalRows, goalMilestoneRows, goalLinkRows, goalProgressRows, focusRows] =
       await Promise.all([
         getProfile(userId),
         listHabits(userId),
@@ -1164,6 +1169,12 @@ export const workspaceRepository = {
         db.select().from(tasks).where(eq(tasks.userId, userId)),
         db.select().from(taskEvents).where(eq(taskEvents.userId, userId)),
         db.select().from(calendarEvents).where(eq(calendarEvents.userId, userId)),
+        db.select().from(journalEntries).where(eq(journalEntries.userId, userId)),
+        db.select().from(goals).where(eq(goals.userId, userId)),
+        db.select().from(goalMilestones).where(eq(goalMilestones.userId, userId)),
+        db.select().from(goalLinks).where(eq(goalLinks.userId, userId)),
+        db.select().from(goalProgressEntries).where(eq(goalProgressEntries.userId, userId)),
+        db.select().from(focusSessions).where(eq(focusSessions.userId, userId)),
       ]);
     return buildWorkspaceBackup({
       profile,
@@ -1245,6 +1256,72 @@ export const workspaceRepository = {
         timezone: row.timezone,
         color: row.color,
         archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      journalEntries: journalRows.map((row) => ({
+        id: row.id,
+        entryDate: row.entryDate,
+        title: row.title ?? null,
+        body: row.body,
+        tags: (row.tags ?? []) as string[],
+        source: row.source,
+        sourceWeekStart: row.sourceWeekStart ?? null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      goals: goalRows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        description: row.description ?? null,
+        targetValue: row.targetValue ?? null,
+        currentValue: row.currentValue ?? 0,
+        unit: row.unit ?? null,
+        status: row.status,
+        startDate: row.startDate ?? null,
+        targetDate: row.targetDate ?? null,
+        completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+        reviewNote: row.reviewNote ?? null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      goalMilestones: goalMilestoneRows.map((row) => ({
+        id: row.id,
+        goalId: row.goalId,
+        title: row.title,
+        dueDate: row.dueDate ?? null,
+        completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+        position: row.position,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      goalLinks: goalLinkRows.map((row) => ({
+        id: row.id,
+        goalId: row.goalId,
+        entityType: row.entityType,
+        entityId: row.entityId,
+        label: row.label ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      goalProgressEntries: goalProgressRows.map((row) => ({
+        id: row.id,
+        goalId: row.goalId,
+        value: row.value,
+        note: row.note ?? null,
+        recordedOn: row.recordedOn,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      focusSessions: focusRows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        kind: row.kind,
+        label: row.label ?? null,
+        startedAt: row.startedAt.toISOString(),
+        endedAt: row.endedAt ? row.endedAt.toISOString() : null,
+        durationSeconds: row.durationSeconds ?? 0,
+        linkedEntityType: row.linkedEntityType ?? null,
+        linkedEntityId: row.linkedEntityId ?? null,
+        note: row.note ?? null,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
       })),
@@ -1400,6 +1477,29 @@ export const workspaceRepository = {
         );
       });
 
+      const journalIdMap = new Map<string, string>();
+      if (backup.journalEntries !== undefined) {
+        await tx.delete(journalEntries).where(eq(journalEntries.userId, userId));
+        await insertInBatches(backup.journalEntries ?? [], async (batch) => {
+          await tx.insert(journalEntries).values(batch.map((entry) => {
+            const id = ulid();
+            journalIdMap.set(entry.id, id);
+            return {
+              id,
+              userId,
+              entryDate: entry.entryDate,
+              title: entry.title ?? null,
+              body: entry.body ?? "",
+              tags: entry.tags ?? [],
+              source: entry.source ?? "manual",
+              sourceWeekStart: entry.sourceWeekStart ?? null,
+              createdAt: new Date(entry.createdAt),
+              updatedAt: new Date(entry.updatedAt),
+            };
+          }));
+        });
+      }
+
       await tx.update(users)
         .set({ timezone: backup.profile.timezone, updatedAt: now })
         .where(eq(users.id, userId));
@@ -1416,8 +1516,9 @@ export const workspaceRepository = {
         })
         .where(eq(userPreferences.userId, userId));
 
+      const taskRuleIdMap = new Map<string, string>();
+      const taskIdMap = new Map<string, string>();
       if (hasTaskSections) {
-        const taskRuleIdMap = new Map<string, string>();
         await insertInBatches(backup.taskRecurrenceRules ?? [], async (batch) => {
           await tx.insert(taskRecurrenceRules).values(batch.map((rule) => {
             const id = ulid();
@@ -1448,7 +1549,6 @@ export const workspaceRepository = {
           }));
         });
 
-        const taskIdMap = new Map<string, string>();
         // Insert parent tasks first, then children.
         const orderedTasks = [...(backup.tasks ?? [])].sort((a, b) => {
           if (a.parentTaskId === null && b.parentTaskId !== null) return -1;
@@ -1534,6 +1634,123 @@ export const workspaceRepository = {
         });
       }
 
+      const goalIdMap = new Map<string, string>();
+      const hasGoalSections = backup.goals !== undefined || backup.goalMilestones !== undefined || backup.goalLinks !== undefined || backup.goalProgressEntries !== undefined;
+      if (hasGoalSections) {
+        await tx.delete(goalProgressEntries).where(eq(goalProgressEntries.userId, userId));
+        await tx.delete(goalLinks).where(eq(goalLinks.userId, userId));
+        await tx.delete(goalMilestones).where(eq(goalMilestones.userId, userId));
+        await tx.delete(goals).where(eq(goals.userId, userId));
+        await insertInBatches(backup.goals ?? [], async (batch) => {
+          await tx.insert(goals).values(batch.map((goal) => {
+            const id = ulid();
+            goalIdMap.set(goal.id, id);
+            return {
+              id,
+              userId,
+              title: goal.title,
+              description: goal.description ?? null,
+              targetValue: goal.targetValue ?? null,
+              currentValue: goal.currentValue ?? 0,
+              unit: goal.unit ?? null,
+              status: goal.status,
+              startDate: goal.startDate ?? null,
+              targetDate: goal.targetDate ?? null,
+              completedAt: goal.completedAt ? new Date(goal.completedAt) : null,
+              reviewNote: goal.reviewNote ?? null,
+              createdAt: new Date(goal.createdAt),
+              updatedAt: new Date(goal.updatedAt),
+            };
+          }));
+        });
+
+        await insertInBatches(backup.goalMilestones ?? [], async (batch) => {
+          await tx.insert(goalMilestones).values(batch.map((m) => {
+            const mappedGoalId = goalIdMap.get(m.goalId);
+            if (!mappedGoalId) throw new ValidationError("Backup contains a goal milestone for an unknown goal.");
+            return {
+              id: ulid(),
+              userId,
+              goalId: mappedGoalId,
+              title: m.title,
+              dueDate: m.dueDate ?? null,
+              completedAt: m.completedAt ? new Date(m.completedAt) : null,
+              position: m.position ?? 0,
+              createdAt: new Date(m.createdAt),
+              updatedAt: new Date(m.updatedAt),
+            };
+          }));
+        });
+
+        await insertInBatches(backup.goalProgressEntries ?? [], async (batch) => {
+          await tx.insert(goalProgressEntries).values(batch.map((p) => {
+            const mappedGoalId = goalIdMap.get(p.goalId);
+            if (!mappedGoalId) throw new ValidationError("Backup contains goal progress for an unknown goal.");
+            return {
+              id: ulid(),
+              userId,
+              goalId: mappedGoalId,
+              value: p.value,
+              note: p.note ?? null,
+              recordedOn: p.recordedOn,
+              createdAt: new Date(p.createdAt),
+            };
+          }));
+        });
+
+        await insertInBatches(backup.goalLinks ?? [], async (batch) => {
+          await tx.insert(goalLinks).values(batch.map((l) => {
+            const mappedGoalId = goalIdMap.get(l.goalId);
+            if (!mappedGoalId) throw new ValidationError("Backup contains a goal link for an unknown goal.");
+            let entityId = l.entityId;
+            if (l.entityType === "habit") {
+              entityId = habitIdMap.get(l.entityId) ?? l.entityId;
+            } else if (l.entityType === "task") {
+              entityId = taskIdMap.get(l.entityId) ?? l.entityId;
+            } else if (l.entityType === "journal") {
+              entityId = journalIdMap.get(l.entityId) ?? l.entityId;
+            }
+            // finance entity IDs are owned by finance backup restore; keep as-is.
+            return {
+              id: ulid(),
+              userId,
+              goalId: mappedGoalId,
+              entityType: l.entityType,
+              entityId,
+              label: l.label ?? null,
+              createdAt: new Date(l.createdAt),
+            };
+          }));
+        });
+      }
+
+      if (backup.focusSessions !== undefined) {
+        await tx.delete(focusSessions).where(eq(focusSessions.userId, userId));
+        await insertInBatches(backup.focusSessions ?? [], async (batch) => {
+          await tx.insert(focusSessions).values(batch.map((s) => {
+            let linkedEntityId = s.linkedEntityId ?? null;
+            if (s.linkedEntityType === "habit" && linkedEntityId) linkedEntityId = habitIdMap.get(linkedEntityId) ?? linkedEntityId;
+            if (s.linkedEntityType === "task" && linkedEntityId) linkedEntityId = taskIdMap.get(linkedEntityId) ?? linkedEntityId;
+            if (s.linkedEntityType === "goal" && linkedEntityId) linkedEntityId = goalIdMap.get(linkedEntityId) ?? linkedEntityId;
+            return {
+              id: ulid(),
+              userId,
+              status: s.status,
+              kind: s.kind ?? "focus",
+              label: s.label ?? null,
+              startedAt: new Date(s.startedAt),
+              endedAt: s.endedAt ? new Date(s.endedAt) : null,
+              durationSeconds: s.durationSeconds ?? 0,
+              linkedEntityType: s.linkedEntityType ?? null,
+              linkedEntityId,
+              note: s.note ?? null,
+              createdAt: new Date(s.createdAt),
+              updatedAt: new Date(s.updatedAt),
+            };
+          }));
+        });
+      }
+
       if (backup.finance) {
         await financeRepository.restoreData(userId, backup.finance, tx);
       }
@@ -1562,6 +1779,12 @@ export const workspaceRepository = {
       await tx.delete(tasks).where(eq(tasks.userId, userId));
       await tx.delete(taskRecurrenceRules).where(eq(taskRecurrenceRules.userId, userId));
       await tx.delete(calendarEvents).where(eq(calendarEvents.userId, userId));
+      await tx.delete(goalProgressEntries).where(eq(goalProgressEntries.userId, userId));
+      await tx.delete(goalLinks).where(eq(goalLinks.userId, userId));
+      await tx.delete(goalMilestones).where(eq(goalMilestones.userId, userId));
+      await tx.delete(goals).where(eq(goals.userId, userId));
+      await tx.delete(focusSessions).where(eq(focusSessions.userId, userId));
+      await tx.delete(journalEntries).where(eq(journalEntries.userId, userId));
       await tx.delete(userPreferences).where(eq(userPreferences.userId, userId));
 
       await tx.delete(publicChallengeParticipants).where(

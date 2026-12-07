@@ -135,6 +135,11 @@ export interface WorkspaceBackup {
   taskEvents?: WorkspaceTaskEventBackup[];
   calendarEvents?: WorkspaceCalendarEventBackup[];
   journalEntries?: WorkspaceJournalEntryBackup[];
+  goals?: WorkspaceGoalBackup[];
+  goalMilestones?: WorkspaceGoalMilestoneBackup[];
+  goalLinks?: WorkspaceGoalLinkBackup[];
+  goalProgressEntries?: WorkspaceGoalProgressBackup[];
+  focusSessions?: WorkspaceFocusSessionBackup[];
 }
 
 export interface WorkspaceJournalEntryBackup {
@@ -145,6 +150,63 @@ export interface WorkspaceJournalEntryBackup {
   tags: string[];
   source: "manual" | "weekly_review";
   sourceWeekStart: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceGoalBackup {
+  id: string;
+  title: string;
+  description: string | null;
+  targetValue: number | null;
+  currentValue: number;
+  unit: string | null;
+  status: "active" | "completed" | "archived";
+  startDate: string | null;
+  targetDate: string | null;
+  completedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface WorkspaceGoalMilestoneBackup {
+  id: string;
+  goalId: string;
+  title: string;
+  dueDate: string | null;
+  completedAt: string | null;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface WorkspaceGoalLinkBackup {
+  id: string;
+  goalId: string;
+  entityType: "habit" | "task" | "finance" | "journal";
+  entityId: string;
+  label: string | null;
+  createdAt: string;
+}
+export interface WorkspaceGoalProgressBackup {
+  id: string;
+  goalId: string;
+  value: number;
+  note: string | null;
+  recordedOn: string;
+  createdAt: string;
+}
+
+export interface WorkspaceFocusSessionBackup {
+  id: string;
+  status: "running" | "paused" | "completed" | "cancelled";
+  kind: "focus" | "break";
+  label: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number;
+  linkedEntityType: "task" | "habit" | "goal" | null;
+  linkedEntityId: string | null;
+  note: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -163,6 +225,11 @@ export function buildWorkspaceBackup(input: {
   taskEvents?: WorkspaceTaskEventBackup[];
   calendarEvents?: WorkspaceCalendarEventBackup[];
   journalEntries?: WorkspaceJournalEntryBackup[];
+  goals?: WorkspaceGoalBackup[];
+  goalMilestones?: WorkspaceGoalMilestoneBackup[];
+  goalLinks?: WorkspaceGoalLinkBackup[];
+  goalProgressEntries?: WorkspaceGoalProgressBackup[];
+  focusSessions?: WorkspaceFocusSessionBackup[];
 }): WorkspaceBackup {
   return {
     format: WORKSPACE_BACKUP_FORMAT,
@@ -190,6 +257,11 @@ export function buildWorkspaceBackup(input: {
     taskEvents: input.taskEvents ?? [],
     calendarEvents: input.calendarEvents ?? [],
     journalEntries: input.journalEntries ?? [],
+    goals: input.goals ?? [],
+    goalMilestones: input.goalMilestones ?? [],
+    goalLinks: input.goalLinks ?? [],
+    goalProgressEntries: input.goalProgressEntries ?? [],
+    focusSessions: input.focusSessions ?? [],
   };
 }
 
@@ -275,6 +347,62 @@ const calendarEventBackupSchema = z.object({
   timezone: z.string().min(1).max(120).default("UTC"),
   color: z.string().max(32).nullable().default(null),
   archivedAt: isoSchema.nullable().default(null),
+  createdAt: isoSchema,
+  updatedAt: isoSchema,
+});
+
+const goalBackupSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(160),
+  description: z.string().max(2000).nullable().default(null),
+  targetValue: z.number().int().min(0).max(100000000).nullable().default(null),
+  currentValue: z.number().int().min(0).max(100000000).default(0),
+  unit: z.string().max(40).nullable().default(null),
+  status: z.enum(["active","completed","archived"]).default("active"),
+  startDate: dateSchema.nullable().default(null),
+  targetDate: dateSchema.nullable().default(null),
+  completedAt: isoSchema.nullable().default(null),
+  reviewNote: z.string().max(2000).nullable().default(null),
+  createdAt: isoSchema,
+  updatedAt: isoSchema,
+});
+const goalMilestoneBackupSchema = z.object({
+  id: z.string().min(1),
+  goalId: z.string().min(1),
+  title: z.string().min(1).max(160),
+  dueDate: dateSchema.nullable().default(null),
+  completedAt: isoSchema.nullable().default(null),
+  position: z.number().int().default(0),
+  createdAt: isoSchema,
+  updatedAt: isoSchema,
+});
+const goalLinkBackupSchema = z.object({
+  id: z.string().min(1),
+  goalId: z.string().min(1),
+  entityType: z.enum(["habit","task","finance","journal"]),
+  entityId: z.string().min(1).max(128),
+  label: z.string().max(160).nullable().default(null),
+  createdAt: isoSchema,
+});
+const goalProgressBackupSchema = z.object({
+  id: z.string().min(1),
+  goalId: z.string().min(1),
+  value: z.number().int().min(0).max(100000000),
+  note: z.string().max(500).nullable().default(null),
+  recordedOn: dateSchema,
+  createdAt: isoSchema,
+});
+const focusSessionBackupSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(["running","paused","completed","cancelled"]),
+  kind: z.enum(["focus","break"]).default("focus"),
+  label: z.string().max(160).nullable().default(null),
+  startedAt: isoSchema,
+  endedAt: isoSchema.nullable().default(null),
+  durationSeconds: z.number().int().min(0).default(0),
+  linkedEntityType: z.enum(["task","habit","goal"]).nullable().default(null),
+  linkedEntityId: z.string().min(1).max(128).nullable().default(null),
+  note: z.string().max(2000).nullable().default(null),
   createdAt: isoSchema,
   updatedAt: isoSchema,
 });
@@ -383,6 +511,11 @@ export const workspaceBackupSchema = z.object({
     createdAt: isoSchema,
     updatedAt: isoSchema,
   })).optional(),
+  goals: z.array(goalBackupSchema).optional(),
+  goalMilestones: z.array(goalMilestoneBackupSchema).optional(),
+  goalLinks: z.array(goalLinkBackupSchema).optional(),
+  goalProgressEntries: z.array(goalProgressBackupSchema).optional(),
+  focusSessions: z.array(focusSessionBackupSchema).optional(),
 });
 
 export type WorkspaceBackupInput = z.infer<typeof workspaceBackupSchema>;
@@ -506,6 +639,53 @@ export function validateBackupIntegrity(backup: WorkspaceBackupInput): string[] 
   for (const event of backup.calendarEvents ?? []) {
     if (eventIds.has(event.id)) { issues.push("Backup contains duplicate calendar event ids."); break; }
     eventIds.add(event.id);
+  }
+
+  const journalIds = new Set<string>();
+  for (const entry of backup.journalEntries ?? []) {
+    if (journalIds.has(entry.id)) { issues.push("Backup contains duplicate journal entry ids."); break; }
+    journalIds.add(entry.id);
+  }
+
+  const goalIds = new Set<string>();
+  for (const goal of backup.goals ?? []) {
+    if (goalIds.has(goal.id)) { issues.push("Backup contains duplicate goal ids."); break; }
+    goalIds.add(goal.id);
+  }
+  const milestoneIds = new Set<string>();
+  for (const m of backup.goalMilestones ?? []) {
+    if (milestoneIds.has(m.id)) { issues.push("Backup contains duplicate goal milestone ids."); break; }
+    milestoneIds.add(m.id);
+    if (!goalIds.has(m.goalId)) { issues.push("Backup contains a goal milestone for an unknown goal."); break; }
+  }
+  const progressIds = new Set<string>();
+  for (const p of backup.goalProgressEntries ?? []) {
+    if (progressIds.has(p.id)) { issues.push("Backup contains duplicate goal progress ids."); break; }
+    progressIds.add(p.id);
+    if (!goalIds.has(p.goalId)) { issues.push("Backup contains goal progress for an unknown goal."); break; }
+  }
+  const linkIds = new Set<string>();
+  for (const l of backup.goalLinks ?? []) {
+    if (linkIds.has(l.id)) { issues.push("Backup contains duplicate goal link ids."); break; }
+    linkIds.add(l.id);
+    if (!goalIds.has(l.goalId)) { issues.push("Backup contains a goal link for an unknown goal."); break; }
+    // Validate references when the referenced section is present in this backup.
+    if (l.entityType === "habit" && !habitIds.has(l.entityId)) { issues.push("Backup contains a goal link to an unknown habit."); break; }
+    if (l.entityType === "task" && backup.tasks !== undefined && !taskIds.has(l.entityId)) { issues.push("Backup contains a goal link to an unknown task."); break; }
+    if (l.entityType === "journal" && backup.journalEntries !== undefined && !journalIds.has(l.entityId)) { issues.push("Backup contains a goal link to an unknown journal entry."); break; }
+    // finance links are validated as non-empty by schema; finance IDs are internal to finance backup.
+  }
+
+  const focusIds = new Set<string>();
+  for (const s of backup.focusSessions ?? []) {
+    if (focusIds.has(s.id)) { issues.push("Backup contains duplicate focus session ids."); break; }
+    focusIds.add(s.id);
+    if ((s.linkedEntityType && !s.linkedEntityId) || (!s.linkedEntityType && s.linkedEntityId)) {
+      issues.push("Backup contains a focus session with an invalid link."); break;
+    }
+    if (s.linkedEntityType === "habit" && s.linkedEntityId && !habitIds.has(s.linkedEntityId)) { issues.push("Backup contains a focus session linked to an unknown habit."); break; }
+    if (s.linkedEntityType === "task" && backup.tasks !== undefined && s.linkedEntityId && !taskIds.has(s.linkedEntityId)) { issues.push("Backup contains a focus session linked to an unknown task."); break; }
+    if (s.linkedEntityType === "goal" && backup.goals !== undefined && s.linkedEntityId && !goalIds.has(s.linkedEntityId)) { issues.push("Backup contains a focus session linked to an unknown goal."); break; }
   }
 
   return issues;

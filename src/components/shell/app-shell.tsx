@@ -20,6 +20,8 @@ import {
   NotebookPen,
   Settings,
   ShieldCheck,
+  Target,
+  Timer,
   Users,
   WalletCards,
 } from "lucide-react";
@@ -42,6 +44,9 @@ const NAV = [
   { href: "/app/tasks", label: "Tasks", icon: ListTodo },
   { href: "/app/planner", label: "Planner", icon: CalendarDays },
   { href: "/app/journal", label: "Journal", icon: NotebookPen },
+  { href: "/app/goals", label: "Goals", icon: Target },
+  { href: "/app/focus", label: "Focus", icon: Timer },
+  { href: "/app/insights", label: "Insights", icon: BarChart3 },
   { href: "/app/habits", label: "Habits", icon: ListChecks },
   { href: "/app/today", label: "Today", icon: CalendarCheck2 },
   { href: "/app/grid", label: "Grid", icon: Grid3X3 },

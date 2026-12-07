@@ -766,3 +766,72 @@ export const importWeeklyJournalSchema = z.object({
 
 export type CreateJournalEntryInput = z.infer<typeof createJournalEntrySchema>;
 export type UpdateJournalEntryInput = z.infer<typeof updateJournalEntrySchema>;
+
+// --- Goals ------------------------------------------------------------------
+
+export const createGoalSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(2000).nullable().optional(),
+  targetValue: z.number().int().min(0).max(100000000).nullable().optional(),
+  currentValue: z.number().int().min(0).max(100000000).optional(),
+  unit: z.string().trim().max(40).nullable().optional(),
+  startDate: dateSchema.nullable().optional(),
+  targetDate: dateSchema.nullable().optional(),
+  reviewNote: z.string().trim().max(2000).nullable().optional(),
+}).strict();
+
+export const updateGoalSchema = z.object({
+  title: z.string().trim().min(1).max(160).optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
+  targetValue: z.number().int().min(0).max(100000000).nullable().optional(),
+  currentValue: z.number().int().min(0).max(100000000).optional(),
+  unit: z.string().trim().max(40).nullable().optional(),
+  status: z.enum(["active","completed","archived"]).optional(),
+  startDate: dateSchema.nullable().optional(),
+  targetDate: dateSchema.nullable().optional(),
+  reviewNote: z.string().trim().max(2000).nullable().optional(),
+}).strict().refine((v)=>Object.keys(v).length>0,"No changes supplied.");
+
+export const createGoalProgressSchema = z.object({
+  value: z.number().int().min(0).max(100000000),
+  note: z.string().trim().max(500).nullable().optional(),
+  recordedOn: dateSchema,
+}).strict();
+
+export const createGoalMilestoneSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  dueDate: dateSchema.nullable().optional(),
+}).strict();
+
+export const updateGoalMilestoneSchema = z.object({
+  title: z.string().trim().min(1).max(160).optional(),
+  dueDate: dateSchema.nullable().optional(),
+  completed: z.boolean().optional(),
+}).strict().refine((v)=>Object.keys(v).length>0,"No changes supplied.");
+
+export const createGoalLinkSchema = z.object({
+  entityType: z.enum(["habit","task","finance","journal"]),
+  entityId: z.string().trim().min(1).max(128),
+  label: z.string().trim().max(160).nullable().optional(),
+}).strict();
+
+
+// --- Focus sessions ---------------------------------------------------------
+
+export const createFocusSessionSchema = z.object({
+  kind: z.enum(["focus","break"]).default("focus"),
+  label: z.string().trim().max(160).nullable().optional(),
+  linkedEntityType: z.enum(["task","habit","goal"]).nullable().optional(),
+  linkedEntityId: z.string().trim().min(1).max(128).nullable().optional(),
+  note: z.string().trim().max(2000).nullable().optional(),
+}).strict().refine((v) => !(v.linkedEntityType && !v.linkedEntityId) && !(!v.linkedEntityType && v.linkedEntityId), {
+  message: "Linked entity type and id must be provided together.",
+});
+
+export const focusSessionActionSchema = z.object({
+  action: z.enum(["pause","resume","complete","cancel"]),
+  note: z.string().trim().max(2000).nullable().optional(),
+}).strict();
+
+export type CreateFocusSessionInput = z.infer<typeof createFocusSessionSchema>;
+export type FocusSessionActionInput = z.infer<typeof focusSessionActionSchema>;
