@@ -297,7 +297,6 @@
   border-style: dashed;
   background: var(--status-excused-surface);
   color: var(--status-excused-foreground);
-  cursor: not-allowed;
 }
 
 .gridExcused:hover {

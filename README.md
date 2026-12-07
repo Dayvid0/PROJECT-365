@@ -36,6 +36,10 @@ Status meaning in the grid:
   exception, not as partial progress
 - `◐` partial, where partial tracking is explicitly supported
 
+Open a cell to save a status, count, or timer and an optional note. For a habit
+with several check-ins per day, choose which check-in to edit. A day is complete
+only when all scheduled check-ins are complete.
+
 ## Quick start
 
 ```bash

@@ -56,7 +56,7 @@ export function WorkspaceOfflineBridge() {
         const weekEnd = addDays(weekStart, 6);
         for (const day of [weekStart, weekEnd]) reads.add(`/api/workspace/logs?month=${day.slice(0, 7)}`);
       } else if (pathname === "/app/grid") {
-        reads.add(`/api/workspace/logs?month=${toMonthString(new Date())}`);
+        reads.add(`/api/workspace/logs?month=${localDateForInstant(new Date(), timezone ?? "UTC", 0).slice(0, 7)}`);
       } else if (pathname === "/app") {
         reads.add(`/api/workspace/snapshots/${toMonthString(new Date())}`);
       } else if (pathname === "/app/analytics" || pathname.startsWith("/app/habits/")) {

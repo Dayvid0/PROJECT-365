@@ -309,40 +309,6 @@
   margin-top: 1.5rem;
 }
 
-.group {
-  margin-top: 1.75rem;
-}
-
-.groupHead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
-}
-
-.groupTitle {
-  margin: 0.3rem 0 0;
-  font-family: var(--font-newsreader), Georgia, serif;
-  font-size: 1.125rem;
-  font-weight: 500;
-  letter-spacing: -0.03em;
-}
-
-.groupDescription {
-  margin: 0.2rem 0 0;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-}
-
-.habitList {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .bottomGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;

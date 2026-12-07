@@ -136,6 +136,10 @@ export interface HabitLog {
   editedAt?: string | null;
 }
 
+/** A check-in edit changes only the supplied fields; null explicitly clears a field. */
+export type HabitLogEdit = Pick<HabitLog, "habitId" | "date" | "occurrence" | "updatedAt"> &
+  Partial<Pick<HabitLog, "status" | "value" | "unit" | "note" | "source" | "startedAt" | "endedAt">>;
+
 export interface ScheduledOpportunity {
   habitId: string;
   date: string;

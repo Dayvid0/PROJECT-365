@@ -32,7 +32,7 @@ function ConnectivityBridge() {
       try {
         while (canFlush()) {
           const pending = store.getState().pendingLogs.slice(0, 50);
-          await writeCheckIns(userId, pending.map(({ log }) => log));
+          await writeCheckIns(userId, pending.map(({ edit, log }) => edit ?? log));
           if (disposed || store.getState().userId !== userId) break;
           store.getState().removeLogs(userId, pending);
           saved += pending.length;

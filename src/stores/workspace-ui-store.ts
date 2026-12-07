@@ -2,13 +2,14 @@
 
 import { create } from "zustand";
 import { logKey } from "@/domain/calculations";
-import type { HabitLog } from "@/domain/types";
+import type { HabitLog, HabitLogEdit } from "@/domain/types";
 
 export const WORKSPACE_QUEUE_KEY = "daymark-offline-check-ins-v2";
 
 interface QueuedCheckIn {
   revision: string;
   log: HabitLog;
+  edit?: HabitLogEdit; // Older queues stored just the log.
 }
 
 interface SavedQueue {
@@ -24,7 +25,7 @@ interface WorkspaceUIState {
   setIsOnline: (isOnline: boolean) => void;
   setWorkspace: (userId: string) => void;
   setFlushPaused: (userId: string, paused: boolean) => void;
-  enqueueLogs: (userId: string, logs: HabitLog[]) => boolean;
+  enqueueLogs: (userId: string, updates: { edit: HabitLogEdit; log: HabitLog }[]) => boolean;
   removeLogs: (userId: string, saved: QueuedCheckIn[]) => void;
   clearPending: (userId: string, deactivate?: boolean) => void;
 }
@@ -64,12 +65,16 @@ export const useWorkspaceUIStore = create<WorkspaceUIState>()((set, get) => ({
   setFlushPaused: (userId, flushPaused) => {
     if (get().userId === userId) set({ flushPaused });
   },
-  enqueueLogs: (userId, logs) => {
+  enqueueLogs: (userId, updates) => {
     if (get().userId !== userId || get().flushPaused) return false;
     const queue = storedQueue();
     if (queue && queue.userId !== userId) return false;
     const latest = new Map((queue?.entries ?? []).map((entry) => [logKey(entry.log), entry]));
-    for (const log of logs) latest.set(logKey(log), { revision: crypto.randomUUID(), log });
+    for (const { edit, log } of updates) {
+      const key = logKey(edit);
+      const previous = latest.get(key);
+      latest.set(key, { revision: crypto.randomUUID(), log, edit: { ...(previous?.edit ?? previous?.log), ...edit } });
+    }
     const pendingLogs = [...latest.values()];
     if (!saveQueue(userId, pendingLogs)) return false;
     set({ pendingLogs });

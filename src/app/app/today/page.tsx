@@ -12,12 +12,11 @@ import {
   Sun,
 } from "lucide-react";
 import { InAppReminders } from "@/components/today/in-app-reminders";
-import { TodayHabitCard } from "@/components/today/today-habit-card";
+import { gridDayAnchor } from "@/components/habits/grid-check-in";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { dedupeLogs, formatPercent } from "@/domain/calculations";
+import { dedupeLogs, formatPercent, logKey } from "@/domain/calculations";
 import { getDailyConquestAreas, getDailyConquestScore } from "@/domain/conquest";
 import { DailyConquestPanel } from "@/components/conquest/daily-conquest";
 import { DailyReflectionJournal } from "@/components/reflection/daily-reflection-journal";
@@ -25,11 +24,10 @@ import {
   addDays,
   localDateForInstant,
   scheduledOpportunitiesForRange,
-  scheduleVersionForDate,
   startOfWeekDate,
+  summarizeOpportunities,
   weekdayOf,
 } from "@/domain/schedule";
-import type { HabitLog } from "@/domain/types";
 import { getCategoryFallback, getImagesByCategory } from "@/lib/image-library";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
@@ -39,14 +37,7 @@ import {
 } from "@/lib/hooks/use-quote-favorites";
 import { pickFallbackQuote } from "@/lib/quotes/fallback";
 import { quoteSeed } from "@/lib/quotes/seed";
-import {
-  useCreateException,
-  useDeleteException,
-  useDeleteLog,
-  useHabits,
-  useLogs,
-  useUpsertLogs,
-} from "@/lib/hooks/use-workspace";
+import { useHabits, useLogs } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import styles from "./today.module.css";
 
@@ -61,7 +52,7 @@ export default function TodayPage() {
   return (
     <div className={styles.page}>
       <h1 className={styles.title}>Today</h1>
-      <p className={styles.subtitle} role="status">Loading today&apos;s habits…</p>
+      <p className={styles.subtitle} role="status">Loading today&apos;s overview…</p>
     </div>
   );
 }
@@ -71,104 +62,46 @@ function TodaySchedule({ now }: { now: number }) {
   const { habits, schedules, exceptions, user, isLoading: bootstrapLoading, isError: bootstrapError } = useHabits(userId);
   const [manualDate, setManualDate] = useState<string | null>(null);
 
-  // Account timezone decides which calendar day the list represents. Until
+  // Account timezone decides which calendar day the overview represents. Until
   // the profile loads, fall back to the browser's UTC calendar date.
   const accountToday = localDateForInstant(new Date(now), user?.timezone ?? "UTC", 0);
   const date = manualDate ?? accountToday;
+  const gridHref = `/app/grid#${gridDayAnchor(date)}`;
 
   const month = date.slice(0, 7);
   const { logs, isLoading: monthLoading, isError: monthError } = useLogs(userId, month);
   const weekStart = startOfWeekDate(date, user?.weekStartsOn ?? 1);
   const weekEnd = addDays(weekStart, 6);
   const adjacentMonth = [weekStart.slice(0, 7), weekEnd.slice(0, 7)].find((item) => item !== month);
-  const { logs: adjacentLogs, isLoading: adjacentLoading } = useLogs(
+  const { logs: adjacentLogs, isLoading: adjacentLoading, isError: adjacentError } = useLogs(
     userId,
     adjacentMonth ?? month,
     Boolean(adjacentMonth)
   );
-  const upsertLogs = useUpsertLogs(userId);
-  const deleteLog = useDeleteLog(userId);
-  const createException = useCreateException(userId);
-  const deleteException = useDeleteException(userId);
 
-  const items = habits
-    .filter((habit) => habit.isActive)
-    .map((habit) => {
-      // Expand per habit so versioned cadences stay isolated.
-      const opportunities = scheduledOpportunitiesForRange(
-        schedules,
-        exceptions,
-        date,
-        date,
-        habit.id
-      );
-      const exception = exceptions.find(
-        (item) => item.habitId === habit.id && item.startDate <= date && date <= item.endDate
-      );
-      const habitLogs = logs.filter((log) => log.habitId === habit.id && log.date === date);
-      const schedule = scheduleVersionForDate(
-        schedules.filter((item) => item.habitId === habit.id),
-        date
-      );
-      const completed = opportunities.filter((opportunity) =>
-        habitLogs.some(
-          (log) =>
-            (log.occurrence ?? 1) === opportunity.occurrence && (log.status ?? 0) >= 1
-        )
-      ).length;
-
-      return {
-        habit,
-        opportunities,
-        exception,
-        habitLogs,
-        schedule,
-        completed,
-        done: opportunities.length > 0 && completed === opportunities.length,
-      };
-    });
-
-  const due = items.filter((item) => item.opportunities.length > 0 && !item.done);
-  const complete = items.filter((item) => item.opportunities.length > 0 && item.done);
-
-  const total = items.reduce((sum, item) => sum + item.opportunities.length, 0);
-  const earned = items.reduce((sum, item) => sum + item.completed, 0);
+  const activeIds = new Set(habits.filter((habit) => habit.isActive).map(({ id }) => id));
+  const activeSchedules = schedules.filter(({ habitId }) => activeIds.has(habitId));
+  const due = scheduledOpportunitiesForRange(activeSchedules, exceptions, date, date);
+  const { scheduled: total, completed: earned } = summarizeOpportunities(logs, due);
   const loading = bootstrapLoading || monthLoading;
   const unavailable = bootstrapError || monthError;
   const progress = total ? earned / total : 0;
-  const allDoneForToday = due.length === 0 && complete.length > 0;
+  const allDoneForToday = !loading && !unavailable && total > 0 && earned === total;
 
   // Week dots are derived from saved logs only; a rest day is never a miss.
   // A Monday–Sunday week can cross a month boundary, so the adjacent month's
   // logs are read from the same query cache the check-in controls write to.
   const weekLogs = adjacentMonth ? dedupeLogs([...logs, ...adjacentLogs]) : logs;
-  const weekLoading = monthLoading || (adjacentMonth ? adjacentLoading : false);
-  const activeHabits = habits.filter((habit) => habit.isActive);
+  const weekLoading = bootstrapLoading || monthLoading || (Boolean(adjacentMonth) && adjacentLoading);
+  const weekUnavailable = bootstrapError || monthError || (Boolean(adjacentMonth) && adjacentError);
+  const weekLogsByKey = new Map(weekLogs.map((log) => [logKey(log), log]));
   const week = Array.from({ length: 7 }, (_, index) => {
     const day = addDays(weekStart, index);
-    const potential = activeHabits.flatMap((habit) =>
-      scheduledOpportunitiesForRange(schedules, [], day, day, habit.id)
-    );
-    const opportunities = activeHabits.flatMap((habit) =>
-      scheduledOpportunitiesForRange(schedules, exceptions, day, day, habit.id)
-    );
-    const dayLogs = weekLogs.filter((log) => log.date === day);
-    const completed = opportunities.filter((opportunity) =>
-      dayLogs.some(
-        (log) =>
-          log.habitId === opportunity.habitId &&
-          (log.occurrence ?? 1) === opportunity.occurrence &&
-          (log.status ?? 0) >= 1
-      )
-    ).length;
-    const logged = opportunities.filter((opportunity) =>
-      dayLogs.some(
-        (log) =>
-          log.habitId === opportunity.habitId &&
-          (log.occurrence ?? 1) === opportunity.occurrence &&
-          (log.status ?? 0) > 0
-      )
-    ).length;
+    const potential = scheduledOpportunitiesForRange(activeSchedules, [], day, day);
+    const opportunities = scheduledOpportunitiesForRange(activeSchedules, exceptions, day, day);
+    const statuses = opportunities.map((opportunity) => weekLogsByKey.get(logKey(opportunity))?.status);
+    const completed = statuses.filter((status) => status === 1).length;
+    const logged = statuses.filter((status) => status === 1 || status === 0.5).length;
     // A rest day is a day that would have had opportunities but every one of
     // them is excused. A day with nothing scheduled at all is simply blank.
     const resting = potential.length > 0 && opportunities.length === 0;
@@ -178,7 +111,9 @@ function TodaySchedule({ now }: { now: number }) {
       day: "numeric",
       timeZone: "UTC",
     });
-    const detail = weekLoading
+    const detail = weekUnavailable
+      ? "Check-ins unavailable"
+      : weekLoading
       ? "Loading check-ins"
       : opportunities.length === 0
         ? resting
@@ -188,22 +123,21 @@ function TodaySchedule({ now }: { now: number }) {
           ? `${completed} of ${opportunities.length} opportunities complete`
           : logged > 0
             ? `Progress saved on ${logged} of ${opportunities.length} opportunities`
-            : "Not logged yet";
+            : statuses.includes(0) ? "Miss recorded" : "Not logged yet";
 
     return {
       day,
       label: `${dayLabel} — ${detail}`,
-      complete: !weekLoading && opportunities.length > 0 && completed === opportunities.length,
-      partial: !weekLoading && logged > 0 && completed < opportunities.length,
-      rest: !weekLoading && resting && opportunities.length === 0,
+      complete: !weekLoading && !weekUnavailable && opportunities.length > 0 && completed === opportunities.length,
+      partial: !weekLoading && !weekUnavailable && logged > 0 && completed < opportunities.length,
+      rest: !weekLoading && !weekUnavailable && resting,
       today: day === date,
     };
   });
 
-  const conquestLogs = adjacentMonth ? dedupeLogs([...logs, ...adjacentLogs]) : logs;
   const conquest = getDailyConquestScore({
     habits,
-    logs: conquestLogs,
+    logs: weekLogs,
     schedules,
     exceptions,
     date,
@@ -241,71 +175,6 @@ function TodaySchedule({ now }: { now: number }) {
   const thoughtImage =
     thoughtImages[Number(date.replaceAll("-", "")) % thoughtImages.length] ??
     getCategoryFallback("movement");
-
-  const save = async (logsToSave: HabitLog[]): Promise<void> => {
-    await upsertLogs.mutateAsync({ month, logs: logsToSave });
-  };
-  const undo = async (habitId: string, habitLogs: HabitLog[]): Promise<void> => {
-    await Promise.all(
-      habitLogs.map((log) =>
-        deleteLog.mutateAsync({
-          month,
-          habitId,
-          date: log.date,
-          occurrence: log.occurrence ?? 1,
-        })
-      )
-    );
-  };
-
-  const renderGroup = (
-    title: string,
-    description: string | undefined,
-    group: typeof items
-  ) =>
-    group.length ? (
-      <section className={styles.group} aria-label={title}>
-        <div className={styles.groupHead}>
-          <div>
-            <h2 className={styles.groupTitle}>{title}</h2>
-            {description ? (
-              <p className={styles.groupDescription}>{description}</p>
-            ) : null}
-          </div>
-        </div>
-        <ul className={styles.habitList}>
-          {group.map((item) => (
-            <TodayHabitCard
-              key={item.habit.id}
-              habit={item.habit}
-              date={date}
-              opportunities={item.opportunities}
-              logs={item.habitLogs}
-              schedule={item.schedule}
-              exception={item.exception}
-              onSave={save}
-              onUndo={() => undo(item.habit.id, item.habitLogs)}
-              onSkip={async () => {
-                await createException.mutateAsync({
-                  habitId: item.habit.id,
-                  startDate: date,
-                  endDate: date,
-                  kind: "skip",
-                  reason: "Skipped from Today",
-                });
-              }}
-              onUnskip={
-                item.exception
-                  ? async () => {
-                      await deleteException.mutateAsync(item.exception!.id);
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </ul>
-      </section>
-    ) : null;
 
   return (
     <div className={styles.page}>
@@ -346,7 +215,7 @@ function TodaySchedule({ now }: { now: number }) {
             </Button>
           </div>
           <Button asChild size="lg" className={styles.openGrid}>
-            <WorkspaceLink href="/app/grid">
+            <WorkspaceLink href={gridHref}>
               <Grid3X3 aria-hidden="true" /> Open grid
             </WorkspaceLink>
           </Button>
@@ -413,13 +282,13 @@ function TodaySchedule({ now }: { now: number }) {
           {formatPercent(progress)}
         </span>
         <p className={styles.progressNote}>
-          {bootstrapError || monthError
+          {unavailable
             ? "Schedule or check-ins unavailable for this date"
-            : bootstrapLoading || monthLoading
+            : loading
             ? "Loading the schedule and check-ins…"
             : total
               ? `${earned} of ${total} scheduled opportunities complete`
-              : "No check-ins due on this date"}
+              : "Nothing scheduled for this date"}
         </p>
       </div>
 
@@ -442,21 +311,6 @@ function TodaySchedule({ now }: { now: number }) {
       ) : null}
 
       {date === accountToday ? <div className={styles.reminders}><InAppReminders /></div> : null}
-
-      {bootstrapError || monthError ? (
-        <Card><CardContent role="status">This date could not be loaded. Reconnect to open dates not saved on this device.</CardContent></Card>
-      ) : bootstrapLoading || monthLoading ? (
-        <Card className="animate-pulse" role="status">
-          <CardContent className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
-            Loading today&apos;s habits…
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          {renderGroup("Due today", undefined, due)}
-          {renderGroup("Complete", "Already done. Nothing left to prove today.", complete)}
-        </>
-      )}
 
       <DailyReflectionJournal
         key={date}
@@ -501,7 +355,7 @@ function TodaySchedule({ now }: { now: number }) {
       </div>
 
       <div className={styles.footerLinks}>
-        <WorkspaceLink href="/app/grid">
+        <WorkspaceLink href={gridHref}>
           <CalendarDays className="size-3.5" /> Monthly grid
         </WorkspaceLink>
         <span>·</span>

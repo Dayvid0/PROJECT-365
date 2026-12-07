@@ -18,8 +18,8 @@ Living reference for what the product currently includes. Update this file when 
 ## Habits & tracking
 
 - **Habit management** — Create/edit/archive habits with category/color/schedule-related settings. (Live)
-- **Today view** — Daily due/complete view, check-ins, in-app reminders, week context. (Live)
-- **Grid view** — Monthly habit grid with status cycling, excused-day handling, month navigation, and weeks aligned to the user's week start (Monday or Sunday). (Live)
+- **Today view** — Completion summary, Daily Conquest, the week strip, reflection, reminders, and a Grid link that opens the selected date. The habit checklist is not repeated here. (Live)
+- **Grid view** — Open a monthly cell to edit an individual check-in, including partial progress, count or timer values, and notes. Check-ins can queue offline. Excusing a day or removing a saved check-in needs a connection. Weeks follow the user's Monday or Sunday start. (Live)
 - **Habit detail** — Per-habit history/progress view, including a 12-month heatmap over real days. (Live)
 - **Week start preference** — Onboarding and Settings let each user choose Monday or Sunday as the first day of the week; grids, Today week strip, and heatmaps align to it while months may start on any weekday. (Live)
 - **Schedule-aware tracking** — Scheduled opportunities, exceptions (including excused/skip), completion rules, and streak calculations. (Live)
@@ -74,10 +74,9 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-07: Today no longer duplicates the habit checklist. Grid cells open a per-occurrence editor, and Today links to the selected date. Excusing a day removes only plain misses; removing the excuse brings back any saved notes or progress.
 - 2026-12-07: Owner usage dashboard adds a period summary, clear empty states, and section navigation. Usage still starts at opt-in and has no backfill.
 - 2026-12-06: User-configurable week start: onboarding and Settings choose Monday or Sunday; habit grid, Today week strip, and habit heatmap align whole weeks to that start (months may begin mid-week with adjacent-month days rendered muted).
-- 2026-12-06: Grid cells now cycle through a real excused state: tapping a missed day creates a one-day `skip` exception and clears the failed check-in; tapping an excused day removes the exception and returns it to “no log”. Copy/ARIA updated to match.
-- 2026-12-06: Removed the repeated “scheduled opportunities for this date” subtitle under Today’s Due today group; the habit list carries the context.
 - 2026-12-03: Dashboard/reflection/reading front-end preview added (`/app/preview`).
 - 2026-12-05: Backend plumbing added for daily reflections and reading hub (migration `0015`, APIs/hooks, preview sync). Reading habit-log sync requires linking a book to a real habit.
 - 2026-12-03: Grid excused-cell UX fixed; finance opening balances editable; clipboard fallback; streak grace for unlogged-today; week-dot rest detection; workbook import duplicate-name normalization; cron secret production hardening.

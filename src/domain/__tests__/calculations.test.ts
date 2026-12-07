@@ -3,7 +3,6 @@ import { format } from "date-fns";
 import {
   buildMonthlySnapshot,
   currentStreak,
-  cycleStatus,
   dedupeLogs,
   formatPercent,
   getMonthDayGrid,
@@ -63,15 +62,6 @@ function schedule(
     ...overrides,
   };
 }
-
-describe("status cycling", () => {
-  it("cycles no-log → complete → partial → missed → complete", () => {
-    expect(cycleStatus(undefined)).toBe(1);
-    expect(cycleStatus(1)).toBe(0.5);
-    expect(cycleStatus(0.5)).toBe(0);
-    expect(cycleStatus(0)).toBe(1);
-  });
-});
 
 describe("rates and streaks", () => {
   it("counts only logged days when no schedule is supplied", () => {

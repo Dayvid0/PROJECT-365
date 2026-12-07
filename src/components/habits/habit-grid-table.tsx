@@ -1,11 +1,12 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { format } from "date-fns";
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
-import { getMonthDayGrid, logKey } from "@/domain/calculations";
+import { getMonthDayGrid } from "@/domain/calculations";
 import { isExceptionDate, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
-import { nextGridCellAction } from "@/components/habits/grid-cell-action";
+import { CHECK_IN_STATUS_LABEL, gridDayAnchor, gridDayStatus } from "@/components/habits/grid-check-in";
 import type { WeekStart } from "@/domain/types";
 import type {
   Habit,
@@ -46,9 +47,8 @@ export function HabitGridTable({
   logs,
   schedules,
   exceptions,
-  onCellTap,
-  onExcuse,
-  onRemoveException,
+  selectedDate,
+  onOpenCell,
 }: {
   month: string;
   weekStartsOn?: WeekStart;
@@ -56,18 +56,20 @@ export function HabitGridTable({
   logs: HabitLog[];
   schedules: HabitSchedule[];
   exceptions: ScheduleException[];
-  onCellTap: (habitId: string, date: string, next: HabitStatus) => void;
-  onExcuse: (habitId: string, date: string) => void;
-  onRemoveException?: (exceptionId: string) => void;
+  selectedDate?: string;
+  onOpenCell: (habitId: string, date: string, trigger: HTMLButtonElement) => void;
 }) {
+  const selectedDay = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    selectedDay.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [month, selectedDate]);
+
   const weeks = getMonthDayGrid(month, weekStartsOn);
   const monthDays = weeks.flat().filter((day) => format(day, "yyyy-MM") === month);
   const firstMonthDay = monthDays[0];
   const lastMonthDay = monthDays[monthDays.length - 1];
   const monthStart = firstMonthDay ? format(firstMonthDay, "yyyy-MM-dd") : `${month}-01`;
   const monthEnd = lastMonthDay ? format(lastMonthDay, "yyyy-MM-dd") : `${month}-31`;
-  const byKey = new Map(logs.map((log) => [logKey(log), log]));
-  const getLog = (habitId: string, date: string) => byKey.get(`${date}_${habitId}_1`);
   const shownHabits = new Set(habits.map(({ id }) => id));
   const opportunities = scheduledOpportunitiesForRange(
     schedules.filter(({ habitId }) => shownHabits.has(habitId)), exceptions, monthStart, monthEnd
@@ -82,7 +84,7 @@ export function HabitGridTable({
   const overallRate = opportunities.length ? summarizeOpportunities(logs, opportunities).completionRate : null;
 
   return (
-    <div className={cn("overflow-x-auto rounded-lg border border-border bg-card", styles.gridFrame)}>
+    <div className={cn("overflow-x-auto scroll-pl-40 rounded-lg border border-border bg-card", styles.gridFrame)}>
       <div className="min-w-max">
         <div className={cn("flex border-b border-border", styles.gridHead)}>
           <div className={cn("sticky left-0 z-10 w-40 shrink-0 border-r border-border bg-card px-3 py-2 text-xs font-semibold", styles.gridLabel)}>
@@ -97,12 +99,21 @@ export function HabitGridTable({
                 Week {index + 1}
               </span>
               <div className="flex">
-                {week.map((day) => (
-                  <div key={day.toISOString()} className="w-11 text-center">
-                    <div className="text-[11px] font-semibold tabular">{format(day, "d")}</div>
-                    <div className="text-[9px] text-muted-foreground">{format(day, "EEE").charAt(0)}</div>
-                  </div>
-                ))}
+                {week.map((day) => {
+                  const date = format(day, "yyyy-MM-dd");
+                  const selected = date === selectedDate;
+                  return (
+                    <div
+                      key={date}
+                      ref={selected ? selectedDay : undefined}
+                      id={gridDayAnchor(date)}
+                      className={cn("w-11 text-center", selected && "rounded bg-accent text-foreground")}
+                    >
+                      <div className="text-[11px] font-semibold tabular">{format(day, "d")}</div>
+                      <div className="text-[9px] text-muted-foreground">{format(day, "EEE").charAt(0)}</div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -114,6 +125,18 @@ export function HabitGridTable({
           const habitExceptions = exceptions.filter((exception) => exception.habitId === habit.id);
           const scheduled = opportunities.filter(({ habitId }) => habitId === habit.id);
           const rate = scheduled.length ? summarizeOpportunities(habitLogs, scheduled).completionRate : null;
+          const logsByDate = new Map<string, HabitLog[]>();
+          for (const log of habitLogs) {
+            const list = logsByDate.get(log.date) ?? [];
+            list.push(log);
+            logsByDate.set(log.date, list);
+          }
+          const occurrencesByDate = new Map<string, number[]>();
+          for (const { date, occurrence } of scheduled) {
+            const list = occurrencesByDate.get(date) ?? [];
+            list.push(occurrence);
+            occurrencesByDate.set(date, list);
+          }
           return (
             <div key={habit.id} className="flex border-b border-border last:border-b-0">
               <Link
@@ -132,22 +155,6 @@ export function HabitGridTable({
                   {week.map((day) => {
                     const date = format(day, "yyyy-MM-dd");
                     const inMonth = format(day, "yyyy-MM") === month;
-                    const log = inMonth ? getLog(habit.id, date) : undefined;
-                    const excused = inMonth && isExceptionDate(habitExceptions, date);
-                    const exception = excused
-                      ? habitExceptions.find((item) => item.startDate <= date && date <= item.endDate)
-                      : undefined;
-                    const action = nextGridCellAction({ excused, status: log?.status });
-                    const shownIcon = statusIcon(log?.status);
-                    const nextLabel =
-                      action.type === "cycle"
-                        ? statusIcon(action.status)
-                        : action.type === "excuse"
-                          ? "excused — not counted"
-                          : "no log";
-                    const label = excused
-                      ? `${habit.name} on ${format(day, "MMM d")}: excused — tap to remove the exception`
-                      : `${habit.name} on ${format(day, "MMM d")}: ${shownIcon} (tap for ${nextLabel})`;
                     if (!inMonth) {
                       return (
                         <div
@@ -161,35 +168,31 @@ export function HabitGridTable({
                         </div>
                       );
                     }
+                    const dayLogs = logsByDate.get(date) ?? [];
+                    const occurrences = occurrencesByDate.get(date) ?? [];
+                    const excused = isExceptionDate(habitExceptions, date);
+                    const status = gridDayStatus(occurrences, dayLogs);
+                    const statusLabel = excused ? "Excused — not counted" : status === undefined
+                      ? occurrences.length ? "No log" : "Not scheduled" : CHECK_IN_STATUS_LABEL[status];
+                    const detail = excused || occurrences.length < 2 ? "" :
+                      ` · ${dayLogs.filter((log) => log.status === 1 && occurrences.includes(log.occurrence ?? 1)).length} of ${occurrences.length} complete`;
+                    const label = `${habit.name} on ${format(day, "MMM d")}: ${statusLabel}${detail}`;
                     return (
                       <button
                         key={date}
                         type="button"
-                        disabled={excused && !onRemoveException}
-                        onClick={() => {
-                          if (action.type === "remove-exception") {
-                            if (exception && onRemoveException) onRemoveException(exception.id);
-                            return;
-                          }
-                          if (action.type === "excuse") {
-                            onExcuse(habit.id, date);
-                            return;
-                          }
-                          onCellTap(habit.id, date, action.status);
-                        }}
+                        onClick={(event) => onOpenCell(habit.id, date, event.currentTarget)}
                         aria-label={label}
-                        title={
-                          excused
-                            ? `${format(day, "MMM d")} · excused — tap to remove the exception`
-                            : `${format(day, "MMM d")} · ${shownIcon} · tap for ${nextLabel}`
-                        }
+                        aria-haspopup="dialog"
+                        title={label}
                         className={cn(
                           "m-0.5 flex size-10 shrink-0 items-center justify-center rounded border text-[13px] font-bold transition-transform focus-visible:outline-2 focus-visible:outline-ring",
                           styles.gridCell,
-                          excused ? styles.gridExcused : statusTone(log?.status)
+                          excused ? styles.gridExcused : statusTone(status),
+                          date === selectedDate && "outline-1 -outline-offset-1 outline-ring"
                         )}
                       >
-                        {excused ? <TriangleAlert className="size-4" aria-hidden="true" /> : shownIcon}
+                        {excused ? <TriangleAlert className="size-4" aria-hidden="true" /> : <span aria-hidden="true">{statusIcon(status)}</span>}
                       </button>
                     );
                   })}

@@ -9,8 +9,10 @@ import type {
   BootstrapData,
   Habit,
   HabitLog,
+  HabitLogEdit,
   HabitReminder,
   MonthlySnapshot,
+  ScheduleException,
   UserProfile,
   WeekStart,
 } from "@/domain/types";
@@ -38,7 +40,7 @@ interface SnapshotResponse {
 
 export interface UpsertVariables {
   month: string;
-  logs: HabitLog[];
+  updates: { edit: HabitLogEdit; log: HabitLog }[];
 }
 
 export function useBootstrap(userId: string) {
@@ -113,7 +115,7 @@ export function scopedRequest(userId: string): RequestInit {
   return { cache: "no-store", headers: { [WORKSPACE_SCOPE_HEADER]: userId } };
 }
 
-export function writeCheckIns(userId: string, logs: HabitLog[]) {
+export function writeCheckIns(userId: string, logs: HabitLogEdit[]) {
   return apiFetch<{ saved: number }>("/api/workspace/logs", {
     ...scopedRequest(userId), method: "PUT", body: JSON.stringify(logs),
   });
@@ -180,33 +182,34 @@ export function useUpdateHabit(userId: string) {
 export function useUpsertLogs(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ logs }: UpsertVariables) => {
+    networkMode: "always",
+    mutationFn: async ({ updates }: UpsertVariables) => {
       const state = useWorkspaceUIStore.getState();
       if (state.userId !== userId || state.flushPaused) throw new Error("Reload Daymark to save to this workspace.");
       if (!state.pendingLogs.length) {
         try {
-          await writeCheckIns(userId, logs);
+          await writeCheckIns(userId, updates.map(({ edit }) => edit));
           return { queued: false };
         } catch (error) {
           if (!(error instanceof TypeError || (error instanceof WorkspaceHttpError && error.code === "OFFLINE"))) throw error;
         }
       }
-      if (!state.enqueueLogs(userId, logs)) throw new Error("This device could not store the check-in. Reconnect and try again.");
+      if (!state.enqueueLogs(userId, updates)) throw new Error("This device could not store the check-in. Reconnect and try again.");
       return { queued: true };
     },
-    onMutate: async ({ month, logs }) => {
+    onMutate: async ({ month, updates }) => {
       const key = workspaceKeys.logs(userId, month);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<LogsResponse>(key);
       queryClient.setQueryData<LogsResponse>(key, {
-        logs: dedupeLogs([...(previous?.logs ?? []), ...logs]),
+        logs: dedupeLogs([...(previous?.logs ?? []), ...updates.map(({ log }) => log)]),
       });
       return { previous, month };
     },
-    onError: (error, { month, logs }, context) => {
+    onError: (error, { month, updates }, context) => {
       const previous = context?.previous?.logs ?? [];
       queryClient.setQueryData<LogsResponse>(workspaceKeys.logs(userId, month), (current) => {
-        const rejected = new Set(logs.map((log) => `${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`));
+        const rejected = new Set(updates.map(({ log }) => `${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`));
         return { logs: dedupeLogs([...previous, ...(current?.logs ?? []).filter((log) =>
           !rejected.has(`${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`))]) };
       });
@@ -238,35 +241,41 @@ export interface DeleteLogVariables {
   habitId: string;
   date: string;
   occurrence?: number;
-  /** Suppress the success/error toast when another action already explains the change. */
-  silent?: boolean;
+}
+
+function assertCheckInsSynced(userId: string, habitId: string, date: string) {
+  const state = useWorkspaceUIStore.getState();
+  if (state.userId !== userId || state.flushPaused) throw new Error("Reload Daymark to change this workspace.");
+  if (state.pendingLogs.some(({ log }) => log.habitId === habitId && log.date === date)) {
+    throw new Error("Wait for the check-ins for this day to sync, then try again.");
+  }
 }
 
 export function useDeleteLog(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ habitId, date, occurrence }: DeleteLogVariables) =>
-      apiFetch<{ deleted: boolean }>(
+    mutationFn: ({ habitId, date, occurrence }: DeleteLogVariables) => {
+      assertCheckInsSynced(userId, habitId, date);
+      return apiFetch<{ deleted: boolean }>(
         `/api/workspace/logs?habitId=${encodeURIComponent(habitId)}&date=${encodeURIComponent(date)}&occurrence=${occurrence ?? 1}`,
         { ...scopedRequest(userId), method: "DELETE" }
-      ),
-    onSuccess: (_result, variables) => {
-      void queryClient.invalidateQueries({
-        queryKey: workspaceKeys.logs(userId, variables.month),
+      );
+    },
+    onSuccess: async (_result, variables) => {
+      const { month, habitId, date, occurrence = 1 } = variables;
+      const key = workspaceKeys.logs(userId, month);
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<LogsResponse>(key, (data) => data && {
+        logs: data.logs.filter((log) => !(log.habitId === habitId && log.date === date && (log.occurrence ?? 1) === occurrence)),
       });
       void queryClient.invalidateQueries({
-        queryKey: workspaceKeys.snapshot(userId, variables.month),
+        queryKey: workspaceKeys.snapshot(userId, month),
       });
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.analytics(userId, 12) });
-      if (!variables.silent) {
-        toast.success("Check-in removed", { description: "That day is pending again." });
-      }
+      toast.success("Check-in removed");
+      await queryClient.invalidateQueries({ queryKey: key });
     },
-    onError: (error, variables) => {
-      if (!variables.silent) {
-        toast.error("Could not remove check-in", { description: errorMessage(error) });
-      }
-    },
+    onError: (error) => toast.error("Could not remove check-in", { description: errorMessage(error) }),
   });
 }
 
@@ -342,16 +351,28 @@ export function useCreateScheduleVersion(userId: string) {
 export function useCreateException(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: ScheduleExceptionInput & { habitId: string }) => {
-      const { habitId, ...exception } = input;
-      return apiFetch<{ exception: unknown }>("/api/workspace/exceptions", {
+    mutationFn: (input: ScheduleExceptionInput & { habitId: string; clearBareMisses?: boolean }) => {
+      const { habitId, clearBareMisses, ...exception } = input;
+      if (clearBareMisses) assertCheckInsSynced(userId, habitId, exception.startDate);
+      return apiFetch<{ exception: ScheduleException }>("/api/workspace/exceptions", {
+        ...scopedRequest(userId),
         method: "POST",
-        body: JSON.stringify({ habitId, exception }),
+        body: JSON.stringify({ habitId, exception, clearBareMisses }),
       });
     },
-    onSuccess: () => {
+    onSuccess: async ({ exception }, { startDate, clearBareMisses }) => {
+      const key = workspaceKeys.bootstrap(userId);
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<BootstrapData>(key, (data) => data && {
+        ...data, exceptions: [...data.exceptions.filter(({ id }) => id !== exception.id), exception],
+      });
       invalidateWorkspaceAnalytics(queryClient, userId);
-      toast.success("Break saved");
+      toast.success(clearBareMisses ? "Day excused" : "Break saved");
+      if (clearBareMisses) {
+        const month = startDate.slice(0, 7);
+        void queryClient.invalidateQueries({ queryKey: workspaceKeys.snapshot(userId, month) });
+        await queryClient.invalidateQueries({ queryKey: workspaceKeys.logs(userId, month) });
+      }
     },
     onError: (error) => toast.error("Could not save break", { description: errorMessage(error) }),
   });
@@ -360,12 +381,19 @@ export function useCreateException(userId: string) {
 export function useDeleteException(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
+    mutationFn: ({ id }: { id: string; date: string }) =>
       apiFetch<{ deleted: boolean }>(`/api/workspace/exceptions?id=${encodeURIComponent(id)}`, {
+        ...scopedRequest(userId),
         method: "DELETE",
       }),
-    onSuccess: () => {
+    onSuccess: async (_result, { id, date }) => {
+      const key = workspaceKeys.bootstrap(userId);
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<BootstrapData>(key, (data) => data && {
+        ...data, exceptions: data.exceptions.filter((exception) => exception.id !== id),
+      });
       invalidateWorkspaceAnalytics(queryClient, userId);
+      void queryClient.invalidateQueries({ queryKey: workspaceKeys.snapshot(userId, date.slice(0, 7)) });
       toast.success("Break removed");
     },
     onError: (error) => toast.error("Could not remove break", { description: errorMessage(error) }),

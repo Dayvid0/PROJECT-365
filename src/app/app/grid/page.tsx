@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Grid3X3, ShieldCheck, TriangleAlert } from "lucide-react";
+import { gridDateFromHash } from "@/components/habits/grid-check-in";
+import { GridCheckInDialog } from "@/components/habits/grid-check-in-dialog";
 import { HabitGridTable } from "@/components/habits/habit-grid-table";
 import { MonthNav } from "@/components/habits/month-nav";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
@@ -15,16 +17,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { toMonthString } from "@/domain/calculations";
-import type { HabitStatus, WeekStart } from "@/domain/types";
-import {
-  useHabits,
-  useLogs,
-  useUpsertLogs,
-  useCreateException,
-  useDeleteException,
-  useDeleteLog,
-} from "@/lib/hooks/use-workspace";
+import { localDateForInstant } from "@/domain/schedule";
+import type { WeekStart } from "@/domain/types";
+import { useExternalClock } from "@/lib/hooks/use-external-clock";
+import { useHabits, useLogs } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 
 const LEGEND = [
@@ -35,49 +31,26 @@ const LEGEND = [
   { icon: "–", label: "No log", tone: styles.swatchNone },
 ] as const;
 
+function subscribeToHash(listener: () => void) {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
+
 export default function GridPage() {
   const userId = useWorkspaceUserId();
-  const [month, setMonth] = useState(() => toMonthString(new Date()));
+  const [manualMonth, setManualMonth] = useState<string>();
+  const [cell, setCell] = useState<{ habitId: string; date: string } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const { user, habits, schedules, exceptions, isLoading, isError, refetch } = useHabits(userId);
   const weekStartsOn: WeekStart = user?.weekStartsOn ?? 1;
-  const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month);
-  const upsertLogs = useUpsertLogs(userId);
-  const createException = useCreateException(userId);
-  const deleteException = useDeleteException(userId);
-  const deleteLog = useDeleteLog(userId);
-
-  const handleRemoveException = (exceptionId: string) => {
-    void deleteException.mutateAsync(exceptionId);
-  };
-
-  /**
-   * Excusing a missed day creates a one-day skip exception. The failed check-in
-   * is cleared so that removing the excuse returns the cell to "no log" and the
-   * cell cycle stays walkable.
-   */
-  const handleExcuse = async (habitId: string, date: string) => {
-    try {
-      await createException.mutateAsync({
-        habitId,
-        startDate: date,
-        endDate: date,
-        kind: "skip",
-        reason: "Excused from the habit grid",
-      });
-    } catch {
-      return;
-    }
-
-    const hasLog = logs.some(
-      (log) => log.habitId === habitId && log.date === date && (log.occurrence ?? 1) === 1
-    );
-    if (!hasLog) return;
-    try {
-      await deleteLog.mutateAsync({ month, habitId, date, occurrence: 1, silent: true });
-    } catch {
-      // The exception already excuses the day; a leftover check-in does not count.
-    }
-  };
+  // Fragments keep the same cacheable Grid route when opening a date from Today.
+  const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash, () => "");
+  const selectedDate = gridDateFromHash(hash);
+  const now = useExternalClock(60_000);
+  const today = now === null || !user ? undefined : localDateForInstant(new Date(now), user.timezone, 0);
+  const month = manualMonth ?? (selectedDate ?? today)?.slice(0, 7) ?? "";
+  const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month, Boolean(month));
 
   const activeHabits = habits.filter((habit) => habit.isActive);
   const monthHabits = activeHabits.filter((habit) =>
@@ -89,27 +62,20 @@ export default function GridPage() {
     ) || logs.some((log) => log.habitId === habit.id && log.date.startsWith(`${month}-`))
   );
 
-  const handleCellTap = (habitId: string, date: string, status: HabitStatus) => {
-    upsertLogs.mutate({
-      month,
-      logs: [{ habitId, date, status, updatedAt: new Date().toISOString() }],
-    });
-  };
+  const selectedHabit = cell?.date.startsWith(month) ? monthHabits.find(({ id }) => id === cell.habitId) : undefined;
 
   return (
     <div className={cn("space-y-5", styles.page)}>
       <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
         <div>
           <span className={styles.eyebrow}>MONTH BY MONTH · YOUR GRID</span>
-          <h1 className={styles.title}>Habit grid</h1>
+          <h1 ref={heading} tabIndex={-1} className={styles.title}>Habit grid</h1>
           <p className={styles.subtitle}>
-            Every square is a real day; filled squares come from saved check-ins. Tap a cell to
-            cycle: done → partial → missed → excused. Tap an excused day to clear it. Excused days
-            don&apos;t count toward scores.
+            Open any cell to record a check-in, log a count or timer, or add a note. Excused days don&apos;t count toward scores.
           </p>
         </div>
         <div className={styles.actions}>
-          <MonthNav month={month} onChange={setMonth} />
+          {month && <MonthNav month={month} onChange={setManualMonth} />}
         </div>
       </div>
 
@@ -121,10 +87,10 @@ export default function GridPage() {
           </CardHeader>
           <CardContent className="flex gap-2">
             <Button onClick={() => void refetch()}>Retry habits</Button>
-            <Button variant="outline" onClick={() => void refetchLogs()}>Retry logs</Button>
+            {month && <Button variant="outline" onClick={() => void refetchLogs()}>Retry logs</Button>}
           </CardContent>
         </Card>
-      ) : isLoading || logsLoading ? (
+      ) : isLoading || logsLoading || !month ? (
         <Card className="animate-pulse"><CardContent className="h-96" /></Card>
       ) : activeHabits.length === 0 ? (
         <Card className="border-border bg-card">
@@ -156,9 +122,11 @@ export default function GridPage() {
             logs={logs}
             schedules={schedules}
             exceptions={exceptions}
-            onCellTap={handleCellTap}
-            onExcuse={handleExcuse}
-            onRemoveException={handleRemoveException}
+            selectedDate={(selectedDate ?? today)?.startsWith(month) ? selectedDate ?? today : undefined}
+            onOpenCell={(habitId, date, trigger) => {
+              opener.current = trigger;
+              setCell({ habitId, date });
+            }}
           />
           <div className={styles.legend} aria-label="Grid legend">
             {LEGEND.map((item) => (
@@ -169,7 +137,7 @@ export default function GridPage() {
             ))}
           </div>
           <p className="text-center text-[11px] text-muted-foreground">
-            Changes are saved immediately. If you&apos;re offline, they queue and sync on reconnect.
+            Saved check-ins queue on this device when offline and sync on reconnect.
           </p>
           <p className={styles.privacyNote}>
             <ShieldCheck className="size-4" aria-hidden="true" />
@@ -180,6 +148,12 @@ export default function GridPage() {
           </p>
         </>
       )}
+      <GridCheckInDialog
+        userId={userId}
+        selection={cell && selectedHabit ? { habit: selectedHabit, date: cell.date } : null}
+        logs={logs} schedules={schedules} exceptions={exceptions}
+        opener={opener} fallbackFocus={heading} onClose={() => setCell(null)}
+      />
     </div>
   );
 }

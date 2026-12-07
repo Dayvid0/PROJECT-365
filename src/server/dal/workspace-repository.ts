@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, isNull, lte, max, or, sql } from "drizzle-orm";
 import { ulid } from "ulidx";
-import { resolveStatus, buildMonthlySnapshot, shiftMonth } from "@/domain/calculations";
+import { resolveStatus, buildMonthlySnapshot, logKey, shiftMonth } from "@/domain/calculations";
 import {
   addDays,
   localDateForInstant,
@@ -723,28 +723,53 @@ export const workspaceRepository = {
   async createException(
     userId: string,
     habitId: string,
-    input: ScheduleExceptionInput
+    input: ScheduleExceptionInput,
+    clearBareMisses = false
   ): Promise<ScheduleException> {
-    const owned = await db
-      .select({ id: habits.id })
-      .from(habits)
-      .where(and(eq(habits.id, habitId), eq(habits.userId, userId)))
-      .limit(1);
-    if (!owned.length) throw new NotFoundError("Habit not found.");
+    if (clearBareMisses && (input.kind !== "skip" || input.startDate !== input.endDate)) {
+      throw new ValidationError("Only a one-day excuse can clear missed check-ins.");
+    }
 
-    const values = {
-      id: ulid(),
-      userId,
-      habitId,
-      startDate: input.startDate,
-      endDate: input.endDate,
-      kind: input.kind,
-      reason: input.reason ?? null,
-      createdAt: new Date(),
-    };
-    await db.insert(habitScheduleExceptions).values(values);
-    await deleteAllSnapshots(userId);
-    return toException(values);
+    return db.transaction(async (tx) => {
+      const [owned] = await tx
+        .select({ id: habits.id })
+        .from(habits)
+        .where(and(eq(habits.id, habitId), eq(habits.userId, userId)))
+        .limit(1);
+      if (!owned) throw new NotFoundError("Habit not found.");
+
+      if (clearBareMisses) {
+        const [existing] = await tx.select().from(habitScheduleExceptions).where(and(
+          eq(habitScheduleExceptions.userId, userId),
+          eq(habitScheduleExceptions.habitId, habitId),
+          lte(habitScheduleExceptions.startDate, input.startDate),
+          gte(habitScheduleExceptions.endDate, input.endDate),
+        )).limit(1);
+        if (existing) return toException(existing);
+
+        // Only a plain miss is disposable. A saved note, count, timer, or linked
+        // check-in is still there when the user puts the day back on the schedule.
+        await tx.delete(habitLogs).where(and(
+          eq(habitLogs.userId, userId),
+          eq(habitLogs.habitId, habitId),
+          eq(habitLogs.date, input.startDate),
+          eq(habitLogs.status, 0),
+          inArray(habitLogs.source, ["manual", "import"]),
+          isNull(habitLogs.value),
+          isNull(habitLogs.unit),
+          or(isNull(habitLogs.note), eq(habitLogs.note, "")),
+          isNull(habitLogs.startedAt),
+          isNull(habitLogs.endedAt),
+        ));
+      }
+
+      const [exception] = await tx.insert(habitScheduleExceptions).values({
+        userId, habitId, ...input, reason: input.reason ?? null,
+      }).returning();
+      if (!exception) throw new Error("Exception insert returned no row.");
+      await deleteAllSnapshots(userId, tx);
+      return toException(exception);
+    });
   },
 
   async deleteException(userId: string, exceptionId: string): Promise<void> {
@@ -777,55 +802,54 @@ export const workspaceRepository = {
       }
       const owned = new Map(ownedRows.map((row) => [row.id, toHabit(row)]));
 
-      const ids = logs.map((log) => logId(userId, log.habitId, log.date, log.occurrence ?? 1));
-      const existingRows = ids.length
-        ? await tx
-            .select({ id: habitLogs.id, status: habitLogs.status, createdAt: habitLogs.createdAt })
-            .from(habitLogs)
-            .where(inArray(habitLogs.id, ids))
-        : [];
-      const previous = new Map(existingRows.map((row) => [row.id, row]));
-      const now = new Date();
+      // Merge repeated edits to an occurrence and update it by its natural key:
+      // older/imported rows don't necessarily have today's generated ID.
+      const byKey = new Map<string, UpsertLogsInput[number]>();
+      for (const log of logs) byKey.set(logKey(log), { ...byKey.get(logKey(log)), ...log });
+      const writes = [...byKey.values()];
       const newlyCompleted = new Set<string>();
+      const now = new Date();
 
-      await tx
-        .insert(habitLogs)
-        .values(
-          logs.map((log) => {
-            const id = logId(userId, log.habitId, log.date, log.occurrence ?? 1);
+      for (let index = 0; index < writes.length; index += 50) {
+        const batch = writes.slice(index, index + 50);
+        const keys = batch.map(({ habitId, date, occurrence }) => sql`(${habitId}, ${date}, ${occurrence ?? 1})`);
+        const existing = await tx.select().from(habitLogs).where(and(
+          eq(habitLogs.userId, userId),
+          sql`(${habitLogs.habitId}, ${habitLogs.date}, ${habitLogs.occurrence}) IN (VALUES ${sql.join(keys, sql`, `)})`,
+        ));
+        const previous = new Map(existing.map((row) => [logKey(row), row]));
+        await tx.insert(habitLogs).values(
+          batch.map((log) => {
+            const occurrence = log.occurrence ?? 1;
+            const before = previous.get(logKey(log));
+            const id = before?.id ?? logId(userId, log.habitId, log.date, occurrence);
             const habit = owned.get(log.habitId)!;
-            const before = previous.get(id);
-            const previousCreatedAt = before?.createdAt;
-            const status = resolveStatus(habit, log.status, log.value);
-            if (
-              status === 1 &&
-              before?.status !== 1 &&
-              (log.source === "manual" || log.source === "timer")
-            )
+            const status = resolveStatus(habit, log.status ?? (log.value === undefined ? before?.status as HabitLog["status"] | undefined : undefined), log.value);
+            const editSource = log.source ?? "manual";
+            if (status === 1 && before?.status !== 1 && (editSource === "manual" || editSource === "timer")) {
               newlyCompleted.add(id);
-            else newlyCompleted.delete(id);
+            }
             return {
               id,
               userId,
               habitId: log.habitId,
               date: log.date,
               status,
-              occurrence: log.occurrence ?? 1,
-              value: log.value ?? null,
-              unit: log.unit ?? null,
-              note: log.note ?? null,
-              source: log.source ?? "manual",
-              startedAt: log.startedAt ? new Date(log.startedAt) : null,
-              endedAt: log.endedAt ? new Date(log.endedAt) : null,
-              createdAt: log.createdAt ? new Date(log.createdAt) : (previousCreatedAt ?? now),
-              updatedAt: new Date(log.updatedAt || now.toISOString()),
-              editedAt: previousCreatedAt ? now : log.editedAt ? new Date(log.editedAt) : null,
+              occurrence,
+              value: log.value === undefined ? before?.value ?? null : log.value,
+              unit: log.unit === undefined ? before?.unit ?? null : log.unit,
+              note: log.note === undefined ? before?.note ?? null : log.note,
+              source: log.source ?? before?.source ?? "manual",
+              startedAt: log.startedAt === undefined ? before?.startedAt ?? null : log.startedAt ? new Date(log.startedAt) : null,
+              endedAt: log.endedAt === undefined ? before?.endedAt ?? null : log.endedAt ? new Date(log.endedAt) : null,
+              createdAt: before?.createdAt ?? (log.createdAt ? new Date(log.createdAt) : now),
+              updatedAt: new Date(log.updatedAt),
+              editedAt: before ? now : log.editedAt ? new Date(log.editedAt) : null,
               isSkip: false,
               plannedBreak: false,
             };
           })
-        )
-        .onConflictDoUpdate({
+        ).onConflictDoUpdate({
           target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
           set: {
             status: sql`excluded.status`,
@@ -840,6 +864,7 @@ export const workspaceRepository = {
             editedAt: sql`excluded.edited_at`,
           },
         });
+      }
 
       await deleteSnapshots(userId, [...new Set(logs.map((log) => log.date.slice(0, 7)))], tx);
       return newlyCompleted.size;

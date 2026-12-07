@@ -32,16 +32,6 @@ export const STATUS = {
   MISSED: 0 as HabitStatus,
 };
 
-export const STATUS_CYCLE: readonly HabitStatus[] = [1, 0.5, 0];
-
-/** undefined/no-log → 1 → 0.5 → 0 → 1 */
-export function cycleStatus(current: HabitStatus | undefined): HabitStatus {
-  if (current === undefined || current === null) return 1;
-  if (current === 1) return 0.5;
-  if (current === 0.5) return 0;
-  return 1;
-}
-
 /** Legacy average over logged days. Pass scheduled dates for schedule-aware rates. */
 export function habitCompletionRate(logs: HabitLog[], scheduledDates?: string[]): number {
   if (!scheduledDates) {
