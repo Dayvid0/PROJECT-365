@@ -47,6 +47,7 @@ import type {
 import { db, type DbExecutor } from "@/server/db";
 import {
   accounts,
+  calendarEvents,
   circleChallengeParticipants,
   circleChallenges,
   circleComments,
@@ -73,6 +74,9 @@ import {
   safetyReports,
   sessions,
   shareGrants,
+  taskEvents,
+  taskRecurrenceRules,
+  tasks,
   userPreferences,
   users,
   verifications,
@@ -1138,7 +1142,7 @@ export const workspaceRepository = {
   },
 
   async getWorkspaceBackup(userId: string) {
-    const [profile, habitList, scheduleList, exceptionList, logList, reminderList, noteRows, finance] =
+    const [profile, habitList, scheduleList, exceptionList, logList, reminderList, noteRows, finance, taskRuleRows, taskRows, taskEventRows, calendarEventRows] =
       await Promise.all([
         getProfile(userId),
         listHabits(userId),
@@ -1155,6 +1159,10 @@ export const workspaceRepository = {
           .from(weeklyReviews)
           .where(eq(weeklyReviews.userId, userId)),
         financeRepository.exportData(userId),
+        db.select().from(taskRecurrenceRules).where(eq(taskRecurrenceRules.userId, userId)),
+        db.select().from(tasks).where(eq(tasks.userId, userId)),
+        db.select().from(taskEvents).where(eq(taskEvents.userId, userId)),
+        db.select().from(calendarEvents).where(eq(calendarEvents.userId, userId)),
       ]);
     return buildWorkspaceBackup({
       profile,
@@ -1169,6 +1177,76 @@ export const workspaceRepository = {
         updatedAt: row.updatedAt.toISOString(),
       })),
       finance,
+      taskRecurrenceRules: taskRuleRows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        notes: row.notes,
+        priority: row.priority,
+        energy: row.energy,
+        startMinute: row.startMinute,
+        endMinute: row.endMinute,
+        timezone: row.timezone,
+        dueOffsetDays: row.dueOffsetDays,
+        frequency: row.frequency,
+        interval: row.interval,
+        weekdays: row.weekdays ?? [],
+        dayOfMonth: row.dayOfMonth,
+        startsOn: row.startsOn,
+        endsOn: row.endsOn,
+        maxOccurrences: row.maxOccurrences,
+        tags: row.tags ?? [],
+        isActive: row.isActive,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      tasks: taskRows.map((row) => ({
+        id: row.id,
+        parentTaskId: row.parentTaskId,
+        title: row.title,
+        notes: row.notes,
+        status: row.status,
+        priority: row.priority,
+        energy: row.energy,
+        dueOn: row.dueOn,
+        scheduledOn: row.scheduledOn,
+        startMinute: row.startMinute,
+        endMinute: row.endMinute,
+        timezone: row.timezone,
+        recurrenceRuleId: row.recurrenceRuleId,
+        occurrenceOn: row.occurrenceOn,
+        tags: row.tags ?? [],
+        position: row.position,
+        completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+        cancelledAt: row.cancelledAt ? row.cancelledAt.toISOString() : null,
+        archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      taskEvents: taskEventRows.map((row) => ({
+        id: row.id,
+        taskId: row.taskId,
+        kind: row.kind,
+        fromValue: row.fromValue,
+        toValue: row.toValue,
+        occurredAt: row.occurredAt.toISOString(),
+        createdAt: row.createdAt.toISOString(),
+      })),
+      calendarEvents: calendarEventRows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        description: row.description,
+        location: row.location,
+        startDate: row.startDate,
+        endDate: row.endDate,
+        startMinute: row.startMinute,
+        endMinute: row.endMinute,
+        isAllDay: row.isAllDay,
+        timezone: row.timezone,
+        color: row.color,
+        archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
     });
   },
 
@@ -1189,6 +1267,14 @@ export const workspaceRepository = {
       await tx.delete(monthlySnapshots).where(eq(monthlySnapshots.userId, userId));
       await tx.delete(weeklyReviews).where(eq(weeklyReviews.userId, userId));
       await tx.delete(habits).where(eq(habits.userId, userId));
+
+      const hasTaskSections = backup.taskRecurrenceRules !== undefined || backup.tasks !== undefined || backup.taskEvents !== undefined || backup.calendarEvents !== undefined;
+      if (hasTaskSections) {
+        await tx.delete(taskEvents).where(eq(taskEvents.userId, userId));
+        await tx.delete(tasks).where(eq(tasks.userId, userId));
+        await tx.delete(taskRecurrenceRules).where(eq(taskRecurrenceRules.userId, userId));
+        await tx.delete(calendarEvents).where(eq(calendarEvents.userId, userId));
+      }
 
       const habitIdMap = new Map<string, string>();
       await insertInBatches(backup.habits, async (batch) => {
@@ -1329,6 +1415,124 @@ export const workspaceRepository = {
         })
         .where(eq(userPreferences.userId, userId));
 
+      if (hasTaskSections) {
+        const taskRuleIdMap = new Map<string, string>();
+        await insertInBatches(backup.taskRecurrenceRules ?? [], async (batch) => {
+          await tx.insert(taskRecurrenceRules).values(batch.map((rule) => {
+            const id = ulid();
+            taskRuleIdMap.set(rule.id, id);
+            return {
+              id,
+              userId,
+              title: rule.title,
+              notes: rule.notes,
+              priority: rule.priority,
+              energy: rule.energy,
+              startMinute: rule.startMinute,
+              endMinute: rule.endMinute,
+              timezone: rule.timezone,
+              dueOffsetDays: rule.dueOffsetDays,
+              frequency: rule.frequency,
+              interval: rule.interval,
+              weekdays: rule.weekdays ?? [],
+              dayOfMonth: rule.dayOfMonth,
+              startsOn: rule.startsOn,
+              endsOn: rule.endsOn,
+              maxOccurrences: rule.maxOccurrences,
+              tags: rule.tags ?? [],
+              isActive: rule.isActive,
+              createdAt: new Date(rule.createdAt),
+              updatedAt: new Date(rule.updatedAt),
+            };
+          }));
+        });
+
+        const taskIdMap = new Map<string, string>();
+        // Insert parent tasks first, then children.
+        const orderedTasks = [...(backup.tasks ?? [])].sort((a, b) => {
+          if (a.parentTaskId === null && b.parentTaskId !== null) return -1;
+          if (a.parentTaskId !== null && b.parentTaskId === null) return 1;
+          return a.createdAt.localeCompare(b.createdAt);
+        });
+        await insertInBatches(orderedTasks, async (batch) => {
+          await tx.insert(tasks).values(batch.map((task) => {
+            const id = ulid();
+            taskIdMap.set(task.id, id);
+            const mappedParent = task.parentTaskId ? taskIdMap.get(task.parentTaskId) ?? null : null;
+            const mappedRule = task.recurrenceRuleId ? taskRuleIdMap.get(task.recurrenceRuleId) ?? null : null;
+            if (task.parentTaskId && !mappedParent) {
+              throw new ValidationError("Backup contains a task with an unknown parent task.");
+            }
+            if (task.recurrenceRuleId && !mappedRule) {
+              throw new ValidationError("Backup contains a task with an unknown recurrence rule.");
+            }
+            return {
+              id,
+              userId,
+              parentTaskId: mappedParent,
+              title: task.title,
+              notes: task.notes,
+              status: task.status,
+              priority: task.priority,
+              energy: task.energy,
+              dueOn: task.dueOn,
+              scheduledOn: task.scheduledOn,
+              startMinute: task.startMinute,
+              endMinute: task.endMinute,
+              timezone: task.timezone,
+              recurrenceRuleId: mappedRule,
+              occurrenceOn: task.occurrenceOn,
+              tags: task.tags ?? [],
+              position: task.position ?? 0,
+              completedAt: task.completedAt ? new Date(task.completedAt) : null,
+              cancelledAt: task.cancelledAt ? new Date(task.cancelledAt) : null,
+              archivedAt: task.archivedAt ? new Date(task.archivedAt) : null,
+              createdAt: new Date(task.createdAt),
+              updatedAt: new Date(task.updatedAt),
+            };
+          }));
+        });
+
+        await insertInBatches(backup.taskEvents ?? [], async (batch) => {
+          await tx.insert(taskEvents).values(batch.map((event) => {
+            const mappedTaskId = taskIdMap.get(event.taskId);
+            if (!mappedTaskId) {
+              throw new ValidationError("Backup contains a task event for an unknown task.");
+            }
+            return {
+              id: ulid(),
+              userId,
+              taskId: mappedTaskId,
+              kind: event.kind,
+              fromValue: event.fromValue,
+              toValue: event.toValue,
+              occurredAt: new Date(event.occurredAt),
+              createdAt: new Date(event.createdAt),
+            };
+          }));
+        });
+
+        await insertInBatches(backup.calendarEvents ?? [], async (batch) => {
+          await tx.insert(calendarEvents).values(batch.map((event) => ({
+            id: ulid(),
+            userId,
+            title: event.title,
+            description: event.description,
+            location: event.location,
+            startDate: event.startDate,
+            endDate: event.endDate,
+            startMinute: event.startMinute,
+            endMinute: event.endMinute,
+            isAllDay: event.isAllDay,
+            timezone: event.timezone,
+            color: event.color,
+            archivedAt: event.archivedAt ? new Date(event.archivedAt) : null,
+            createdAt: new Date(event.createdAt),
+            updatedAt: new Date(event.updatedAt),
+          })));
+        });
+      }
+
       if (backup.finance) {
         await financeRepository.restoreData(userId, backup.finance, tx);
       }
@@ -1353,6 +1557,10 @@ export const workspaceRepository = {
       await tx.delete(habitScheduleVersions).where(eq(habitScheduleVersions.userId, userId));
       await tx.delete(monthlySnapshots).where(eq(monthlySnapshots.userId, userId));
       await tx.delete(weeklyReviews).where(eq(weeklyReviews.userId, userId));
+      await tx.delete(taskEvents).where(eq(taskEvents.userId, userId));
+      await tx.delete(tasks).where(eq(tasks.userId, userId));
+      await tx.delete(taskRecurrenceRules).where(eq(taskRecurrenceRules.userId, userId));
+      await tx.delete(calendarEvents).where(eq(calendarEvents.userId, userId));
       await tx.delete(userPreferences).where(eq(userPreferences.userId, userId));
 
       await tx.delete(publicChallengeParticipants).where(

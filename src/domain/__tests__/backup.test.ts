@@ -196,7 +196,50 @@ describe("workspace backup", () => {
   });
 });
 
-describe("validateBackupIntegrity", () => {
+  it("accepts v3 backups with task and calendar sections", () => {
+    const backup = backupFixture({
+      taskRecurrenceRules: [{
+        id: "rule-1", title: "Daily", notes: null, priority: "medium", energy: "medium",
+        startMinute: null, endMinute: null, timezone: "UTC", dueOffsetDays: null,
+        frequency: "daily", interval: 1, weekdays: [], dayOfMonth: null,
+        startsOn: "2026-12-01", endsOn: null, maxOccurrences: null, tags: [], isActive: true,
+        createdAt, updatedAt: createdAt,
+      }],
+      tasks: [{
+        id: "task-1", parentTaskId: null, title: "Task", notes: null, status: "pending",
+        priority: "medium", energy: "medium", dueOn: null, scheduledOn: "2026-12-01",
+        startMinute: null, endMinute: null, timezone: "UTC", recurrenceRuleId: "rule-1",
+        occurrenceOn: "2026-12-01", tags: [], position: 0, completedAt: null, cancelledAt: null,
+        archivedAt: null, createdAt, updatedAt: createdAt,
+      }],
+      taskEvents: [{
+        id: "evt-1", taskId: "task-1", kind: "created", fromValue: null, toValue: "pending",
+        occurredAt: createdAt, createdAt,
+      }],
+      calendarEvents: [{
+        id: "cal-1", title: "Meeting", description: null, location: null,
+        startDate: "2026-12-01", endDate: "2026-12-01", startMinute: 540, endMinute: 600,
+        isAllDay: false, timezone: "UTC", color: null, archivedAt: null, createdAt, updatedAt: createdAt,
+      }],
+    });
+    const parsed = parse(JSON.parse(JSON.stringify(backup)));
+    expect(parsed.version).toBe(3);
+    expect(parsed.tasks).toHaveLength(1);
+    expect(parsed.calendarEvents).toHaveLength(1);
+  });
+
+  it("restores older backups without task/planner sections", () => {
+    const backup = backupFixture();
+    const legacy = { ...backup, version: 2 as const };
+    delete (legacy as Record<string, unknown>).taskRecurrenceRules;
+    delete (legacy as Record<string, unknown>).tasks;
+    delete (legacy as Record<string, unknown>).taskEvents;
+    delete (legacy as Record<string, unknown>).calendarEvents;
+    const parsed = parse(legacy);
+    expect(parsed.taskRecurrenceRules).toBeUndefined();
+    expect(parsed.tasks).toBeUndefined();
+    expect(parsed.calendarEvents).toBeUndefined();
+  });
   it("accepts a coherent backup", () => {
     expect(validateBackupIntegrity(parse(backupFixture()))).toEqual([]);
   });
@@ -227,4 +270,35 @@ describe("validateBackupIntegrity", () => {
       "Backup contains duplicate weekly reflections."
     );
   });
-});
+
+  it("catches broken task/calendar references and duplicates", () => {
+    const base = parse(backupFixture({
+      taskRecurrenceRules: [{
+        id: "rule-1", title: "Daily", notes: null, priority: "medium", energy: "medium",
+        startMinute: null, endMinute: null, timezone: "UTC", dueOffsetDays: null,
+        frequency: "daily", interval: 1, weekdays: [], dayOfMonth: null,
+        startsOn: "2026-12-01", endsOn: null, maxOccurrences: null, tags: [], isActive: true,
+        createdAt, updatedAt: createdAt,
+      }],
+      tasks: [{
+        id: "task-1", parentTaskId: null, title: "Task", notes: null, status: "pending",
+        priority: "medium", energy: "medium", dueOn: null, scheduledOn: "2026-12-01",
+        startMinute: null, endMinute: null, timezone: "UTC", recurrenceRuleId: "rule-1",
+        occurrenceOn: "2026-12-01", tags: [], position: 0, completedAt: null, cancelledAt: null,
+        archivedAt: null, createdAt, updatedAt: createdAt,
+      }],
+      taskEvents: [{
+        id: "evt-1", taskId: "task-1", kind: "created", fromValue: null, toValue: "pending",
+        occurredAt: createdAt, createdAt,
+      }],
+    }));
+    expect(validateBackupIntegrity({ ...base, tasks: [{ ...base.tasks![0]!, recurrenceRuleId: "missing" }] })).toContain(
+      "Backup contains a task with an unknown recurrence rule."
+    );
+    expect(validateBackupIntegrity({ ...base, taskEvents: [{ ...base.taskEvents![0]!, taskId: "missing" }] })).toContain(
+      "Backup contains a task event for an unknown task."
+    );
+    expect(validateBackupIntegrity({ ...base, tasks: [{ ...base.tasks![0]!, parentTaskId: "task-1" }] })).toContain(
+      "Backup contains a task that references itself as parent."
+    );
+  });

@@ -6,6 +6,11 @@ import {
   HABIT_KINDS,
   SCHEDULE_EXCEPTION_KINDS,
   STREAK_POLICIES,
+  TASK_ENERGIES,
+  TASK_EVENT_KINDS,
+  TASK_PRIORITIES,
+  TASK_RECURRENCE_FREQUENCIES,
+  TASK_STATUSES,
 } from "@/lib/constants";
 import { financeBackupSchema, validateFinanceBackupIntegrity, type FinanceBackupInput } from "./finance/backup";
 import type {
@@ -18,7 +23,87 @@ import type {
 } from "./types";
 
 export const WORKSPACE_BACKUP_FORMAT = "project365-workspace";
-export const WORKSPACE_BACKUP_VERSION = 2;
+export const WORKSPACE_BACKUP_VERSION = 3;
+
+export interface WorkspaceWeeklyNote {
+  weekStart: string;
+  note: string | null;
+  updatedAt: string;
+}
+
+export interface WorkspaceTaskBackup {
+  id: string;
+  parentTaskId: string | null;
+  title: string;
+  notes: string | null;
+  status: (typeof TASK_STATUSES)[number];
+  priority: (typeof TASK_PRIORITIES)[number];
+  energy: (typeof TASK_ENERGIES)[number];
+  dueOn: string | null;
+  scheduledOn: string | null;
+  startMinute: number | null;
+  endMinute: number | null;
+  timezone: string;
+  recurrenceRuleId: string | null;
+  occurrenceOn: string | null;
+  tags: string[];
+  position: number;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceTaskRecurrenceRuleBackup {
+  id: string;
+  title: string;
+  notes: string | null;
+  priority: (typeof TASK_PRIORITIES)[number];
+  energy: (typeof TASK_ENERGIES)[number];
+  startMinute: number | null;
+  endMinute: number | null;
+  timezone: string;
+  dueOffsetDays: number | null;
+  frequency: (typeof TASK_RECURRENCE_FREQUENCIES)[number];
+  interval: number;
+  weekdays: number[];
+  dayOfMonth: number | null;
+  startsOn: string;
+  endsOn: string | null;
+  maxOccurrences: number | null;
+  tags: string[];
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceTaskEventBackup {
+  id: string;
+  taskId: string;
+  kind: (typeof TASK_EVENT_KINDS)[number];
+  fromValue: string | null;
+  toValue: string | null;
+  occurredAt: string;
+  createdAt: string;
+}
+
+export interface WorkspaceCalendarEventBackup {
+  id: string;
+  title: string;
+  description: string | null;
+  location: string | null;
+  startDate: string;
+  endDate: string;
+  startMinute: number | null;
+  endMinute: number | null;
+  isAllDay: boolean;
+  timezone: string;
+  color: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface WorkspaceBackup {
   format: typeof WORKSPACE_BACKUP_FORMAT;
@@ -44,12 +129,11 @@ export interface WorkspaceBackup {
   weeklyNotes: WorkspaceWeeklyNote[];
   /** Private finance records. Null means an older backup without finance data. */
   finance: FinanceBackupInput | null;
-}
-
-export interface WorkspaceWeeklyNote {
-  weekStart: string;
-  note: string | null;
-  updatedAt: string;
+  /** Phase 1 task/planner records. Absent in older backups. */
+  taskRecurrenceRules?: WorkspaceTaskRecurrenceRuleBackup[];
+  tasks?: WorkspaceTaskBackup[];
+  taskEvents?: WorkspaceTaskEventBackup[];
+  calendarEvents?: WorkspaceCalendarEventBackup[];
 }
 
 export function buildWorkspaceBackup(input: {
@@ -61,6 +145,10 @@ export function buildWorkspaceBackup(input: {
   reminders: HabitReminder[];
   weeklyNotes: WorkspaceWeeklyNote[];
   finance?: FinanceBackupInput | null;
+  taskRecurrenceRules?: WorkspaceTaskRecurrenceRuleBackup[];
+  tasks?: WorkspaceTaskBackup[];
+  taskEvents?: WorkspaceTaskEventBackup[];
+  calendarEvents?: WorkspaceCalendarEventBackup[];
 }): WorkspaceBackup {
   return {
     format: WORKSPACE_BACKUP_FORMAT,
@@ -83,6 +171,10 @@ export function buildWorkspaceBackup(input: {
     reminders: input.reminders,
     weeklyNotes: input.weeklyNotes,
     finance: input.finance ?? null,
+    taskRecurrenceRules: input.taskRecurrenceRules ?? [],
+    tasks: input.tasks ?? [],
+    taskEvents: input.taskEvents ?? [],
+    calendarEvents: input.calendarEvents ?? [],
   };
 }
 
@@ -91,9 +183,90 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const weekdaysSchema = z.array(z.number().int().min(0).max(6)).max(7).default([]);
 
+const taskStatusSchema = z.enum(TASK_STATUSES);
+const taskPrioritySchema = z.enum(TASK_PRIORITIES);
+const taskEnergySchema = z.enum(TASK_ENERGIES);
+const taskRecurrenceFrequencySchema = z.enum(TASK_RECURRENCE_FREQUENCIES);
+const taskEventKindSchema = z.enum(TASK_EVENT_KINDS);
+const minuteSchema = z.number().int().min(0).max(1439).nullable().default(null);
+
+const taskRecurrenceRuleBackupSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(160),
+  notes: z.string().max(4000).nullable().default(null),
+  priority: taskPrioritySchema.default("medium"),
+  energy: taskEnergySchema.default("medium"),
+  startMinute: minuteSchema,
+  endMinute: minuteSchema,
+  timezone: z.string().min(1).max(120).default("UTC"),
+  dueOffsetDays: z.number().int().min(-3650).max(3650).nullable().default(null),
+  frequency: taskRecurrenceFrequencySchema,
+  interval: z.number().int().min(1).max(365).default(1),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  dayOfMonth: z.number().int().min(1).max(31).nullable().default(null),
+  startsOn: dateSchema,
+  endsOn: dateSchema.nullable().default(null),
+  maxOccurrences: z.number().int().min(1).max(365).nullable().default(null),
+  tags: z.array(z.string().min(1).max(40)).max(12).default([]),
+  isActive: z.boolean().default(true),
+  createdAt: isoSchema,
+  updatedAt: isoSchema,
+});
+
+const taskBackupSchema = z.object({
+  id: z.string().min(1),
+  parentTaskId: z.string().min(1).nullable().default(null),
+  title: z.string().min(1).max(160),
+  notes: z.string().max(4000).nullable().default(null),
+  status: taskStatusSchema.default("pending"),
+  priority: taskPrioritySchema.default("medium"),
+  energy: taskEnergySchema.default("medium"),
+  dueOn: dateSchema.nullable().default(null),
+  scheduledOn: dateSchema.nullable().default(null),
+  startMinute: minuteSchema,
+  endMinute: minuteSchema,
+  timezone: z.string().min(1).max(120).default("UTC"),
+  recurrenceRuleId: z.string().min(1).nullable().default(null),
+  occurrenceOn: dateSchema.nullable().default(null),
+  tags: z.array(z.string().min(1).max(40)).max(12).default([]),
+  position: z.number().int().default(0),
+  completedAt: isoSchema.nullable().default(null),
+  cancelledAt: isoSchema.nullable().default(null),
+  archivedAt: isoSchema.nullable().default(null),
+  createdAt: isoSchema,
+  updatedAt: isoSchema,
+});
+
+const taskEventBackupSchema = z.object({
+  id: z.string().min(1),
+  taskId: z.string().min(1),
+  kind: taskEventKindSchema,
+  fromValue: z.string().nullable().default(null),
+  toValue: z.string().nullable().default(null),
+  occurredAt: isoSchema,
+  createdAt: isoSchema,
+});
+
+const calendarEventBackupSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(160),
+  description: z.string().max(2000).nullable().default(null),
+  location: z.string().max(200).nullable().default(null),
+  startDate: dateSchema,
+  endDate: dateSchema,
+  startMinute: minuteSchema,
+  endMinute: minuteSchema,
+  isAllDay: z.boolean().default(false),
+  timezone: z.string().min(1).max(120).default("UTC"),
+  color: z.string().max(32).nullable().default(null),
+  archivedAt: isoSchema.nullable().default(null),
+  createdAt: isoSchema,
+  updatedAt: isoSchema,
+});
+
 export const workspaceBackupSchema = z.object({
   format: z.literal(WORKSPACE_BACKUP_FORMAT),
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exportedAt: isoSchema,
   profile: z.object({
     timezone: z.string().min(1).max(120),
@@ -180,6 +353,10 @@ export const workspaceBackupSchema = z.object({
     updatedAt: isoSchema,
   })).default([]),
   finance: financeBackupSchema.nullable().default(null),
+  taskRecurrenceRules: z.array(taskRecurrenceRuleBackupSchema).optional(),
+  tasks: z.array(taskBackupSchema).optional(),
+  taskEvents: z.array(taskEventBackupSchema).optional(),
+  calendarEvents: z.array(calendarEventBackupSchema).optional(),
 });
 
 export type WorkspaceBackupInput = z.infer<typeof workspaceBackupSchema>;
@@ -251,5 +428,59 @@ export function validateBackupIntegrity(backup: WorkspaceBackupInput): string[] 
   if (backup.finance) {
     issues.push(...validateFinanceBackupIntegrity(backup.finance));
   }
+
+  const ruleIds = new Set<string>();
+  for (const rule of backup.taskRecurrenceRules ?? []) {
+    if (ruleIds.has(rule.id)) { issues.push("Backup contains duplicate task recurrence rule ids."); break; }
+    ruleIds.add(rule.id);
+  }
+
+  const taskIds = new Set<string>();
+  for (const task of backup.tasks ?? []) {
+    if (taskIds.has(task.id)) { issues.push("Backup contains duplicate task ids."); break; }
+    taskIds.add(task.id);
+  }
+  for (const task of backup.tasks ?? []) {
+    if (task.parentTaskId && !taskIds.has(task.parentTaskId)) {
+      issues.push("Backup contains a task with an unknown parent task.");
+      break;
+    }
+    if (task.parentTaskId && task.parentTaskId === task.id) {
+      issues.push("Backup contains a task that references itself as parent.");
+      break;
+    }
+    if (task.recurrenceRuleId && !ruleIds.has(task.recurrenceRuleId)) {
+      issues.push("Backup contains a task with an unknown recurrence rule.");
+      break;
+    }
+  }
+  // one-level depth check
+  const taskById = new Map((backup.tasks ?? []).map((task) => [task.id, task]));
+  for (const task of backup.tasks ?? []) {
+    if (task.parentTaskId) {
+      const parent = taskById.get(task.parentTaskId);
+      if (parent?.parentTaskId) {
+        issues.push("Backup contains nested subtasks deeper than one level.");
+        break;
+      }
+    }
+  }
+
+  const taskEventIds = new Set<string>();
+  for (const event of backup.taskEvents ?? []) {
+    if (taskEventIds.has(event.id)) { issues.push("Backup contains duplicate task event ids."); break; }
+    taskEventIds.add(event.id);
+    if (!taskIds.has(event.taskId)) {
+      issues.push("Backup contains a task event for an unknown task.");
+      break;
+    }
+  }
+
+  const eventIds = new Set<string>();
+  for (const event of backup.calendarEvents ?? []) {
+    if (eventIds.has(event.id)) { issues.push("Backup contains duplicate calendar event ids."); break; }
+    eventIds.add(event.id);
+  }
+
   return issues;
 }

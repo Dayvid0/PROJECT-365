@@ -15,6 +15,13 @@ Living reference for what the product currently includes. Update this file when 
 - **PWA/offline support** — Installable web app, service worker, offline page/workspace caching behavior, workspace sync bridge. (Live)
 - **Private-by-default workspace** — Habits, logs, reminders, notes, and sharing records are scoped to the signed-in user. (Live)
 
+## Tasks & planner (Phase 1 MVP)
+
+- **Tasks** — Create/edit/complete/reopen/cancel/archive tasks with priority, energy, due date, scheduled date/time, tags, and one-level subtasks. Task detail shows activity history. (Live)
+- **Task recurrence** — Daily/weekly/monthly recurrence rules materialize real task occurrences (idempotent, 12-month horizon). Rule updates preserve completed/user-modified occurrences; ending a rule stops future untouched occurrences. (Live)
+- **Planner** — Month/week/day calendar view with URL state, task/event rendering, habit projections (read-only), task reschedule action, and one-off event create/edit/archive. (Live; drag/drop reschedule not yet implemented)
+- **Overview (`/app`)** — Unified daily overview with today/overdue tasks, habit progress, next-7-days timeline, and links to Analytics/Finance. (Live)
+
 ## Habits & tracking
 
 - **Habit management** — Create/edit/archive habits with category/color/schedule-related settings. (Live)
@@ -62,18 +69,19 @@ Living reference for what the product currently includes. Update this file when 
 ## Data & settings
 
 - **Settings** — Profile/preferences/theme/notification settings, calendar week-start preference, data/export/import controls. (Live)
-- **Workspace backup/restore** — JSON export/import for workspace data (includes finance; daily reflection/reading backup coverage may need expansion). (Live)
+- **Workspace backup/restore** — JSON export/import for workspace data (includes finance, tasks, task recurrence rules/events, calendar events; daily reflection/reading backup coverage may need expansion). (Live)
 - **Privacy page** — Privacy information. (Live)
 
 ## Developer/ops notes
 
 - **Owner usage dashboard (`/usage-dashboard`)** — Owner-only registered-account directory and opt-in browser usage reports. The selected period shows a summary and separate states for missing data, disabled collection, and reporting errors. Accounts are not joined to browser observations. (Live, owner-gated; collection requires `DAYMARK_OWNER_ID` and `DAYMARK_USAGE_ENABLED`.)
 - **DB migrations** — Run `corepack pnpm db:migrate` against the target DB. If the app already added `user_preferences.week_starts_on`, the command verifies that it matches migration `0017` before recording the migration, without changing saved preferences.
-- **Cron** — Vercel cron configured for push sweep (`vercel.json`).
+- **Cron** — Vercel cron configured for push sweep and task-recurrence maintenance (`vercel.json`; `/api/cron/recurrence` secured by `CRON_SECRET`).
 - **Preview routes** — `/app/preview` and `/app/preview/reading` are intentional, reversible concept surfaces.
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-07: Phase 1 MVP adds Tasks (`/app/tasks`), Planner (`/app/planner`), and a unified Overview (`/app`) with task/recurrence APIs, calendar events, habit-projection planner reads, recurrence cron, and backup v3 support for task/planner records.
 - 2026-12-07: Weekly Review adds a parchment journal with one optional prompt per page, explicit local saves, and reduced-motion support.
 - 2026-12-07: Today no longer duplicates the habit checklist. Grid cells open a per-occurrence editor, and Today links to the selected date. Excusing a day removes only plain misses; removing the excuse brings back any saved notes or progress.
 - 2026-12-07: Owner usage dashboard adds a period summary, clear empty states, and section navigation. Usage still starts at opt-in and has no backfill.
