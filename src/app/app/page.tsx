@@ -1,246 +1,135 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { RefreshCw, ShieldCheck } from "lucide-react";
-import { toast } from "sonner";
-import { monthLabel, MonthNav } from "@/components/habits/month-nav";
+import { CalendarDays, CheckCircle2, Circle, ListTodo, TrendingUp } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
-import styles from "@/components/tracking/tracking.module.css";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { format } from "date-fns";
-import { formatPercent, toMonthString } from "@/domain/calculations";
-import { getDailyConquestAreas, getDailyConquestScore } from "@/domain/conquest";
-import { DailyConquestPanel } from "@/components/conquest/daily-conquest";
-import { apiFetch, errorMessage } from "@/lib/api";
-import { useHabits, useLogs, useSnapshot } from "@/lib/hooks/use-workspace";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useOverview } from "@/lib/hooks/use-overview";
+import { useUpdateTask } from "@/lib/hooks/use-tasks";
 import { cn } from "@/lib/utils";
+import styles from "@/components/tracking/tracking.module.css";
 
-export default function DashboardPage() {
+function localDateKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function unavailable(value: unknown): value is { unavailable: true } {
+  return Boolean(value && typeof value === "object" && "unavailable" in (value as Record<string, unknown>));
+}
+
+export default function OverviewPage() {
   const userId = useWorkspaceUserId();
-  const queryClient = useQueryClient();
-  const [month, setMonth] = useState(() => toMonthString(new Date()));
-  const [refreshing, setRefreshing] = useState(false);
-  const { data: snapshot, isLoading, isError, refetch } = useSnapshot(userId, month);
-  const { habits, schedules, exceptions, isLoading: habitsLoading, isError: habitsError } = useHabits(userId);
-  const localToday = format(new Date(), "yyyy-MM-dd");
-  const isCurrentMonth = toMonthString(new Date()) === month;
-  const conquestDate = isCurrentMonth ? localToday : `${month}-01`;
-  const { logs, isLoading: logsLoading, isError: logsError } = useLogs(userId, month);
-  const showConquest = isCurrentMonth && !habitsLoading && !habitsError && !logsLoading && !logsError;
-  const conquest = getDailyConquestScore({
-    habits,
-    logs,
-    schedules,
-    exceptions,
-    date: conquestDate,
-  });
+  const today = localDateKey();
+  const { data, isLoading, isError, refetch } = useOverview(userId, today);
+  const updateTask = useUpdateTask(userId);
 
-  const refreshSnapshot = async () => {
-    setRefreshing(true);
-    try {
-      await apiFetch(`/api/workspace/snapshots/${encodeURIComponent(month)}`, {
-        method: "DELETE",
-      });
-      await refetch();
-      toast.success("Dashboard refreshed");
-    } catch (error) {
-      toast.error("Could not refresh", { description: errorMessage(error) });
-    } finally {
-      setRefreshing(false);
-      void queryClient.invalidateQueries();
-    }
-  };
-
-  const weekly = snapshot
-    ? [
-        { label: "W1", value: +(snapshot.weeklyAverages.week1 * 100).toFixed(1) },
-        { label: "W2", value: +(snapshot.weeklyAverages.week2 * 100).toFixed(1) },
-        { label: "W3", value: +(snapshot.weeklyAverages.week3 * 100).toFixed(1) },
-        { label: "W4", value: +(snapshot.weeklyAverages.week4 * 100).toFixed(1) },
-      ]
-    : [];
-
-  const rate = snapshot?.completionRate ?? 0;
-  const circumference = 2 * Math.PI * 66;
+  async function toggleTask(taskId: string, status: string) {
+    await updateTask.mutateAsync({ taskId, action: status === "completed" ? "reopen" : "complete" });
+  }
 
   return (
     <div className={cn("space-y-6", styles.page)}>
       <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
         <div>
-          <span className={styles.eyebrow}>YOUR PRACTICE · OVERVIEW</span>
-          <h1 className={styles.title}>Dashboard</h1>
-          <p className={styles.subtitle}>{monthLabel(month)} at a glance</p>
+          <span className={styles.eyebrow}>OVERVIEW</span>
+          <h1 className={styles.title}>Today</h1>
+          <p className={styles.subtitle}>{today} · Your day at a glance.</p>
         </div>
-        <div className={cn("flex items-center gap-2", styles.actions)}>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/app/preview">New concept</Link>
-          </Button>
-          <MonthNav month={month} onChange={setMonth} />
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8"
-            aria-label="Refresh snapshot"
-            onClick={refreshSnapshot}
-            disabled={refreshing}
-          >
-            <RefreshCw className={refreshing ? "size-4 animate-spin" : "size-4"} />
-          </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild><Link href="/app/planner">Planner</Link></Button>
+          <Button asChild><Link href="/app/tasks">Tasks</Link></Button>
         </div>
       </div>
 
-      {isError ? (
-        <Card className="border-destructive/40">
-          <CardHeader>
-            <CardTitle>Could not load this month</CardTitle>
-            <CardDescription>Check your connection and try again.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={() => void refetch()}>Retry</Button>
-          </CardContent>
-        </Card>
-      ) : isLoading ? (
-        <Card className="animate-pulse">
-          <CardContent className="h-64" />
-        </Card>
+      {isLoading ? <div className="h-64 animate-pulse rounded-lg bg-muted" /> : isError || !data ? (
+        <Card className="border-border bg-card"><CardContent className="py-6 space-y-3"><p className="text-sm text-destructive">Could not load overview.</p><Button variant="outline" onClick={() => void refetch()}>Retry</Button></CardContent></Card>
       ) : (
-        <>
-          {showConquest ? (
-            <DailyConquestPanel areas={getDailyConquestAreas(conquest)} nextHabitOrder={habits.length} />
-          ) : null}
-          <Card className="border-border bg-card">
-            <CardContent className="flex flex-col items-center gap-3 py-8">
-              <svg viewBox="0 0 160 160" className="size-40" role="img" aria-label={`${formatPercent(rate)} monthly completion`}>
-                <circle cx="80" cy="80" r="66" fill="none" stroke="var(--border)" strokeWidth="12" />
-                <circle
-                  cx="80"
-                  cy="80"
-                  r="66"
-                  fill="none"
-                  stroke="var(--primary)"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeDasharray={`${rate * circumference} ${circumference}`}
-                  transform="rotate(-90 80 80)"
-                />
-                <text x="80" y="78" textAnchor="middle" className="fill-foreground text-3xl font-extrabold tabular">
-                  {(rate * 100).toFixed(1)}
-                </text>
-                <text x="80" y="98" textAnchor="middle" className="fill-muted-foreground text-xs font-semibold">
-                  % complete
-                </text>
-              </svg>
-              <p className="text-sm font-medium text-muted-foreground">Monthly completion</p>
-            </CardContent>
-          </Card>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Card className={cn("border-[color-mix(in_srgb,#22C55E_50%,var(--border))] bg-card", styles.stat)}>
-              <CardHeader className="pb-2">
-                <CardDescription className={styles.statLabel}>Best habit</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="truncate text-lg font-bold text-[color:var(--color-complete)]">
-                  {snapshot?.bestHabit?.name ?? "—"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {snapshot?.bestHabit ? formatPercent(snapshot.bestHabit.score) : "No logs yet"}
-                </p>
-              </CardContent>
-            </Card>
-            <Card className={cn("border-[color-mix(in_srgb,#F59E0B_50%,var(--border))] bg-card", styles.stat)}>
-              <CardHeader className="pb-2">
-                <CardDescription className={styles.statLabel}>Focus habit</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="truncate text-lg font-bold text-[color:var(--color-partial)]">
-                  {snapshot?.worstHabit?.name ?? "—"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {snapshot?.worstHabit ? formatPercent(snapshot.worstHabit.score) : "No logs yet"}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
+        <div className="grid gap-4 lg:grid-cols-2">
           <Card className="border-border bg-card">
             <CardHeader>
-              <CardTitle>Weekly averages</CardTitle>
-              <CardDescription>Based on days you actually logged.</CardDescription>
+              <CardTitle className="flex items-center gap-2"><ListTodo className="size-4" /> Tasks</CardTitle>
+              <CardDescription>Today and overdue tasks.</CardDescription>
             </CardHeader>
-            <CardContent>
-              {weekly.some((item) => item.value > 0) ? (
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                    <BarChart data={weekly} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="label" tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                      <Tooltip formatter={(value) => `${value}%`} />
-                      <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <div className="py-10 text-center text-sm text-muted-foreground">
-                  No data for this month yet.{" "}
-                  <Link href="/app/grid" className="font-semibold text-primary hover:underline">
-                    Fill in the grid
-                  </Link>
-                  .
-                </div>
+            <CardContent className="space-y-3">
+              {unavailable(data.tasks) ? <p className="text-sm text-muted-foreground">Tasks unavailable.</p> : (
+                <>
+                  {data.tasks.overdue.length === 0 && data.tasks.today.length === 0 ? <p className="text-sm text-muted-foreground">No tasks due today.</p> : null}
+                  {data.tasks.overdue.slice(0, 5).map((task) => (
+                    <div key={task.id} className="flex items-center gap-3">
+                      <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`Complete ${task.title}`} onClick={() => void toggleTask(task.id, task.status)}>
+                        {task.status === "completed" ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4" />}
+                      </button>
+                      <div className="min-w-0 flex-1"><Link href={`/app/tasks/${task.id}`} className="block truncate text-sm hover:underline">{task.title}</Link><p className="text-[11px] text-destructive">Overdue · {task.dueOn ?? task.scheduledOn}</p></div>
+                    </div>
+                  ))}
+                  {data.tasks.today.slice(0, 8).map((task) => (
+                    <div key={task.id} className="flex items-center gap-3">
+                      <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={task.status === "completed" ? `Reopen ${task.title}` : `Complete ${task.title}`} onClick={() => void toggleTask(task.id, task.status)}>
+                        {task.status === "completed" ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4" />}
+                      </button>
+                      <div className="min-w-0 flex-1"><Link href={`/app/tasks/${task.id}`} className={cn("block truncate text-sm hover:underline", task.status === "completed" && "text-muted-foreground line-through")}>{task.title}</Link></div>
+                      <Badge variant="secondary" className="capitalize">{task.priority}</Badge>
+                    </div>
+                  ))}
+                  <p className="text-xs text-muted-foreground">{data.tasks.completedToday} completed today.</p>
+                </>
               )}
             </CardContent>
           </Card>
 
-          <div className="grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-card py-4 text-center">
-            <div>
-              <p className="text-lg font-extrabold tabular text-[color:var(--color-complete)]">
-                {formatPercent(snapshot?.completionRate ?? 0)}
-              </p>
-              <p className="text-[11px] text-muted-foreground">Completion</p>
-            </div>
-            <div>
-              <p className="text-lg font-extrabold tabular text-[color:var(--color-missed)]">
-                {formatPercent(snapshot?.failureRate ?? 0)}
-              </p>
-              <p className="text-[11px] text-muted-foreground">Not yet complete</p>
-            </div>
-            <div>
-              <p className="text-lg font-extrabold tabular text-primary">
-                {habits.filter((habit) => habit.isActive).length}
-              </p>
-              <p className="text-[11px] text-muted-foreground">Active habits</p>
-            </div>
-          </div>
+          <Card className="border-border bg-card">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><CheckCircle2 className="size-4" /> Habits</CardTitle>
+              <CardDescription>Today&apos;s habit progress.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {unavailable(data.habits) ? <p className="text-sm text-muted-foreground">Habits unavailable.</p> : (
+                <>
+                  <div className="text-3xl font-semibold">{data.habits.completed}/{data.habits.scheduled}</div>
+                  <p className="text-sm text-muted-foreground">scheduled opportunities completed today{data.habits.partial > 0 ? ` (${data.habits.partial} partial)` : ""}.</p>
+                  <div className="flex gap-2"><Button variant="outline" asChild><Link href="/app/today">Open Today</Link></Button><Button variant="outline" asChild><Link href="/app/habits">Habits</Link></Button></div>
+                </>
+              )}
+            </CardContent>
+          </Card>
 
-          <p className={styles.privacyNote}>
-            <ShieldCheck className="size-4" aria-hidden="true" />
-            <span>
-              <strong>Private by default.</strong> These numbers come only from your own saved
-              check-ins. Nothing here is public unless you choose to share through an invite-only
-              Circle.
-            </span>
-          </p>
-        </>
+          <Card className="border-border bg-card">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><CalendarDays className="size-4" /> Timeline</CardTitle>
+              <CardDescription>Next 7 days from the planner.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {unavailable(data.planner) ? <p className="text-sm text-muted-foreground">Planner unavailable.</p> : (
+                <>
+                  {[...data.planner.today, ...data.planner.next7Days].slice(0, 10).map((item) => (
+                    <div key={item.key} className="flex items-center justify-between gap-3 text-sm border-b border-border py-1.5 last:border-b-0">
+                      <div className="min-w-0"><p className="truncate font-medium">{item.title}</p><p className="text-[11px] text-muted-foreground capitalize">{item.kind} · {item.date}</p></div>
+                    </div>
+                  ))}
+                  {[...(!unavailable(data.planner) ? data.planner.today : []), ...(!unavailable(data.planner) ? data.planner.next7Days : [])].length === 0 ? <p className="text-sm text-muted-foreground">Nothing scheduled in the next 7 days.</p> : null}
+                  <Button variant="outline" asChild><Link href="/app/planner">Open planner</Link></Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-border bg-card">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><TrendingUp className="size-4" /> Progress & finance</CardTitle>
+              <CardDescription>Detailed analytics and finance stay in their dedicated areas.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-muted-foreground">Month summary and detailed charts are available in Analytics. Finance summaries are available in Finance.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" asChild><Link href="/app/analytics">Analytics</Link></Button>
+                <Button variant="outline" asChild><Link href="/app/finance">Finance</Link></Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );

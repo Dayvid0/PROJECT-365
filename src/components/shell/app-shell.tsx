@@ -6,6 +6,7 @@ import {
   BarChart3,
   Bell,
   CalendarCheck2,
+  CalendarDays,
   ChevronRight,
   CloudOff,
   Compass,
@@ -14,6 +15,7 @@ import {
   Images,
   LayoutDashboard,
   ListChecks,
+  ListTodo,
   LogOut,
   Settings,
   ShieldCheck,
@@ -35,16 +37,18 @@ import { cn } from "@/lib/utils";
 import styles from "./app-shell.module.css";
 
 const NAV = [
+  { href: "/app", label: "Overview", icon: LayoutDashboard },
+  { href: "/app/tasks", label: "Tasks", icon: ListTodo },
+  { href: "/app/planner", label: "Planner", icon: CalendarDays },
+  { href: "/app/habits", label: "Habits", icon: ListChecks },
   { href: "/app/today", label: "Today", icon: CalendarCheck2 },
   { href: "/app/grid", label: "Grid", icon: Grid3X3 },
-  { href: "/app/notifications", label: "Notifications", icon: Bell },
-  { href: "/app", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/app/habits", label: "Habits", icon: ListChecks },
   { href: "/app/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/app/finance", label: "Finance", icon: WalletCards },
   { href: "/app/accountability", label: "Accountability", icon: HeartHandshake },
   { href: "/app/circles", label: "Circles", icon: Users },
   { href: "/app/discover", label: "Discover", icon: Compass },
+  { href: "/app/notifications", label: "Notifications", icon: Bell },
   { href: "/app/library", label: "Library", icon: Images },
   { href: "/app/settings", label: "Settings", icon: Settings },
 ] as const;
