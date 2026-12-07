@@ -134,6 +134,16 @@ describe("private usage reports", () => {
       await client.execute("ALTER TABLE simulated_outage RENAME TO platform_events");
     }
   });
+
+  it("shows measured visits without implying that every section has observations", async () => {
+    await payload(landing(), await optIn());
+    authAs(owner);
+    const html = renderToStaticMarkup(await page({ range: "7" }));
+    expect(html).toContain("1 browser · 1 visit");
+    expect(html).toContain("View trend as a table");
+    expect(html).toContain("No feature actions recorded in this period yet.");
+    expect(html).toContain("No visitors are eligible for a retention measurement yet.");
+  });
 });
 
 describe("owner account directory", () => {

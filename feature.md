@@ -66,12 +66,14 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Developer/ops notes
 
+- **Owner usage dashboard (`/usage-dashboard`)** — Owner-only registered-account directory and opt-in browser usage reports. The selected period shows a summary and separate states for missing data, disabled collection, and reporting errors. Accounts are not joined to browser observations. (Live, owner-gated; collection requires `DAYMARK_OWNER_ID` and `DAYMARK_USAGE_ENABLED`.)
 - **DB migrations** — Drizzle migrations in `drizzle/`; run with `corepack pnpm db:migrate` against the target DB. Migration `0017` adds `user_preferences.week_starts_on`; the repository self-heals the additive column on first use when the journal has not caught up.
 - **Cron** — Vercel cron configured for push sweep (`vercel.json`).
 - **Preview routes** — `/app/preview` and `/app/preview/reading` are intentional, reversible concept surfaces.
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-07: Owner usage dashboard adds a period summary, clear empty states, and section navigation. Usage still starts at opt-in and has no backfill.
 - 2026-12-06: User-configurable week start: onboarding and Settings choose Monday or Sunday; habit grid, Today week strip, and habit heatmap align whole weeks to that start (months may begin mid-week with adjacent-month days rendered muted).
 - 2026-12-06: Grid cells now cycle through a real excused state: tapping a missed day creates a one-day `skip` exception and clears the failed check-in; tapping an excused day removes the exception and returns it to “no log”. Copy/ARIA updated to match.
 - 2026-12-06: Removed the repeated “scheduled opportunities for this date” subtitle under Today’s Due today group; the habit list carries the context.

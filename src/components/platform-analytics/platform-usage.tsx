@@ -34,6 +34,7 @@ import { AccountDirectory } from "./account-directory";
 import s from "./platform-usage.module.css";
 
 const number = (n?: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
+const count = (value: number, noun: string) => `${number(value)} ${noun}${value === 1 ? "" : "s"}`;
 const rate = (part?: number, total?: number) =>
   !total || part == null
     ? "—"
@@ -154,7 +155,7 @@ function VisitTrend({ data }: { data?: UsageReport }) {
           <path className={s.peopleLine} d={path("visitors")} />
           {plotted.map((p) => (
             <circle key={p.from} className={s.point} cx={p.x} cy={y(p.visits!)} r="3.5">
-              <title>{`${p.from} to ${p.through}: ${p.visits} visits, ${p.visitors} browsers`}</title>
+              <title>{`${p.from} to ${p.through}: ${count(p.visits!, "visit")}, ${count(p.visitors!, "browser")}`}</title>
             </circle>
           ))}
         </svg>
@@ -220,8 +221,8 @@ function Bar({
 const sections = [
   ["overview", "Overview", BarChart3],
   ["users", "Users", Users],
-  ["engagement", "Return visits", Activity],
-  ["events", "Feature use", Zap],
+  ["engagement", "Engagement", Activity],
+  ["events", "Features", Zap],
   ["measurement", "Measurement", ShieldCheck],
 ] as const;
 
@@ -235,6 +236,7 @@ export function PlatformUsage({
   directory: RegisteredUsers;
 }) {
   const d = report.state === "ready" && report.data.oldest !== null ? report.data : undefined;
+  const landingVisits = d?.funnel[0] ?? 0;
   const through = utcDay(w.lastDay);
   const usersPage = directory.state === "ready" && directory.page > 1 && directory.page <= directory.pages
     ? directory.page
@@ -285,7 +287,7 @@ export function PlatformUsage({
       note: "Visits ÷ unique browsers",
     },
   ];
-  const classified = d?.devices.reduce((total, v) => total + v.count, 0);
+  const classified = d?.devices.reduce((total, v) => total + v.count, 0) ?? 0;
   return (
     <div className={s.shell}>
       <a className={s.skip} href="#overview">
@@ -354,6 +356,13 @@ export function PlatformUsage({
             <CalendarDays size={14} /> {utcDay(w.start)} — {through} UTC
             {w.end < w.lastDay + DAY && " · Today is still in progress"}
           </p>
+          {d ? (
+            <p className={s.dateLine}>
+              <Activity size={14} /> {count(d.visitors, "browser")} · {count(d.visits, "visit")}
+              {d.visitors > 0 && ` · ${rate(d.returning, d.visitors)} returning`}
+              {d.duration !== null && ` · mean ${duration(d.duration)}`}
+            </p>
+          ) : null}
           <section className={s.kpis} aria-label="Usage overview">
             {kpis.map(({ label, value, note, icon: Icon }) => (
               <article key={label} className={s.card}>
@@ -410,15 +419,21 @@ export function PlatformUsage({
                 title="Visits per browser"
                 detail="Share of measured browsers in this period."
               />
-              <div className={s.bars}>
-                {FREQUENCY_LABELS.map((label, i) => (
-                  <Bar key={label} label={label} value={d?.frequency[i]} total={d?.visitors} />
-                ))}
-              </div>
-              <p className={s.inset}>
-                <b>{duration(d?.duration)}</b> mean observed duration · {number(d?.timedVisits)}{" "}
-                measurable visits
-              </p>
+              {d && d.visits > 0 ? (
+                <>
+                  <div className={s.bars}>
+                    {FREQUENCY_LABELS.map((label, i) => (
+                      <Bar key={label} label={label} value={d?.frequency[i]} total={d?.visitors} />
+                    ))}
+                  </div>
+                  <p className={s.inset}>
+                    <b>{duration(d?.duration)}</b> mean observed duration · {number(d?.timedVisits)}{" "}
+                    measurable visits
+                  </p>
+                </>
+              ) : (
+                <p className={s.empty}>No visits recorded in this period yet.</p>
+              )}
             </article>
           </section>
           <section className={s.secondary} aria-label="Retention and audience">
@@ -428,35 +443,41 @@ export function PlatformUsage({
                 title="Do visitors come back?"
                 detail="Browsers first observed in the selected period, returning on the exact UTC day."
               />
-              <table>
-                <thead>
-                  <tr>
-                    <th>After</th>
-                    <th>Returned</th>
-                    <th>Eligible</th>
-                    <th>Rate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[1, 7, 30].map((day, i) => {
-                    const r = d?.retention[i];
-                    return (
-                      <tr key={day}>
-                        <th>Day {day}</th>
-                        <td>{number(r && r.eligible > 0 ? r.returned : null)}</td>
-                        <td>{number(r?.eligible)}</td>
-                        <td>
-                          <span className={s.cell}>{rate(r?.returned, r?.eligible)}</span>
-                        </td>
+              {d?.retention.some(({ eligible }) => eligible > 0) ? (
+                <>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>After</th>
+                        <th>Returned</th>
+                        <th>Eligible</th>
+                        <th>Rate</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className={s.hint}>
-                Only fully elapsed return days are eligible. A dash means the rate cannot yet be
-                measured.
-              </p>
+                    </thead>
+                    <tbody>
+                      {[1, 7, 30].map((day, i) => {
+                        const r = d.retention[i];
+                        return (
+                          <tr key={day}>
+                            <th>Day {day}</th>
+                            <td>{number(r && r.eligible > 0 ? r.returned : null)}</td>
+                            <td>{number(r?.eligible)}</td>
+                            <td>
+                              <span className={s.cell}>{rate(r?.returned, r?.eligible)}</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <p className={s.hint}>
+                    Only fully elapsed return days are eligible. A dash means the rate cannot yet be
+                    measured.
+                  </p>
+                </>
+              ) : (
+                <p className={s.empty}>No visitors are eligible for a retention measurement yet.</p>
+              )}
             </article>
             <article className={s.card}>
               <Heading
@@ -465,22 +486,28 @@ export function PlatformUsage({
                 detail="First observed screen width per visit in range."
                 extra={<MonitorSmartphone size={20} />}
               />
-              <div className={s.bars}>
-                {["Compact · under 768px", "Medium · 768–1023px", "Wide · 1024px and up"].map(
-                  (label, i) => (
-                    <Bar
-                      key={label}
-                      label={label}
-                      value={d?.devices[i]?.count}
-                      total={classified}
-                    />
-                  )
-                )}
-              </div>
-              <p className={s.hint}>
-                {number(classified)} classified visits. Screen width is not device identity. Traffic
-                sources are not collected.
-              </p>
+              {d && classified > 0 ? (
+                <>
+                  <div className={s.bars}>
+                    {["Compact · under 768px", "Medium · 768–1023px", "Wide · 1024px and up"].map(
+                      (label, i) => (
+                        <Bar
+                          key={label}
+                          label={label}
+                          value={d?.devices[i]?.count}
+                          total={classified}
+                        />
+                      )
+                    )}
+                  </div>
+                  <p className={s.hint}>
+                    {count(classified, "classified visit")}. Screen width is not device identity. Traffic
+                    sources are not collected.
+                  </p>
+                </>
+              ) : (
+                <p className={s.empty}>No audience observations in this period yet.</p>
+              )}
             </article>
           </section>
           <article id="events" className={s.card}>
@@ -489,30 +516,34 @@ export function PlatformUsage({
               title="Which features get used?"
               detail="Successful actions and the number of distinct browsers that used each feature."
             />
-            <table className={s.events}>
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Events</th>
-                  <th>Browsers</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(ACTION_LABELS).map(([name, [label, detail]]) => {
-                  const a = d?.actions.find((a) => a.name === name);
-                  return (
-                    <tr key={name}>
-                      <th>
-                        {label}
-                        <small>{detail}</small>
-                      </th>
-                      <td>{number(a?.count)}</td>
-                      <td>{number(a?.reach)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            {d?.actions.some(({ count }) => count > 0) ? (
+              <table className={s.events}>
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Events</th>
+                    <th>Browsers</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.actions.map(({ name, count, reach }) => {
+                    const [label, detail] = ACTION_LABELS[name];
+                    return (
+                      <tr key={name}>
+                        <th>
+                          {label}
+                          <small>{detail}</small>
+                        </th>
+                        <td>{number(count)}</td>
+                        <td>{number(reach)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <p className={s.empty}>No feature actions recorded in this period yet.</p>
+            )}
           </article>
           <article className={s.card}>
             <Heading
@@ -521,25 +552,29 @@ export function PlatformUsage({
               detail="Browsers completing each step in order during this period. Drop-off is measured from the preceding step."
               extra={<Footprints size={20} />}
             />
-            <div className={s.funnel}>
-              {FUNNEL_STEPS.map((label, i) => {
-                const previous = d?.funnel[i - 1],
-                  reached = d?.funnel[i];
-                return (
-                  <div key={label}>
-                    <Bar label={label} value={reached} total={d?.funnel[0]} byCount />
-                    {i > 0 && (
-                      <p className={s.hint}>
-                        {previous && reached != null
-                          ? `${number(previous - reached)} (${rate(previous - reached, previous)})`
-                          : "—"}{" "}
-                        drop-off
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            {d && landingVisits > 0 ? (
+              <div className={s.funnel}>
+                {FUNNEL_STEPS.map((label, i) => {
+                  const previous = d.funnel[i - 1],
+                    reached = d.funnel[i];
+                  return (
+                    <div key={label}>
+                      <Bar label={label} value={reached} total={landingVisits} byCount />
+                      {i > 0 && (
+                        <p className={s.hint}>
+                          {previous && reached != null
+                            ? `${number(previous - reached)} (${rate(previous - reached, previous)})`
+                            : "—"}{" "}
+                          drop-off
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className={s.empty}>No opted-in landing visits in this period yet.</p>
+            )}
             <p className={s.hint}>
               Browsers that skip the landing page or opt in later do not enter this sequence. An
               unfinished step does not tell us why someone left.
