@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getDailyConquestScore, getConquestStreak } from "./conquest";
+import { getConquestStreak, getDailyConquestAreas, getDailyConquestScore } from "./conquest";
 import type { Habit, HabitLog, HabitSchedule } from "./types";
 
 function habit(overrides: Partial<Habit> & Pick<Habit, "id" | "name" | "category">): Habit {
@@ -77,6 +77,58 @@ describe("Daily Conquest", () => {
     expect(score.pillars.find((p) => p.pillar === "physical")?.hasProgress).toBe(true);
     expect(score.pillars.find((p) => p.pillar === "mental")?.hasProgress).toBe(true);
     expect(score.pillars.find((p) => p.pillar === "financial")?.hasProgress).toBe(false);
+    expect(getDailyConquestAreas(score).map(({ id, habitsDone, habitsTotal }) => [id, habitsDone, habitsTotal])).toEqual([
+      ["physical", 1, 1],
+      ["mental", 0, 1],
+      ["financial", 0, 1],
+      ["spiritual", 0, 1],
+    ]);
+  });
+
+  it("counts each scheduled habit once and requires all its scheduled occurrences", () => {
+    const date = "2026-03-10";
+    const habits = [
+      habit({ id: "water", name: "Drink water", category: "health" }),
+      habit({ id: "walk", name: "Walk", category: "health" }),
+      habit({ id: "read", name: "Read", category: "learning" }),
+      habit({ id: "study", name: "Study", category: "learning" }),
+      habit({ id: "journal", name: "Journal", category: "mindset", isActive: false }),
+    ];
+    const schedules = [
+      schedule({ id: "old-water", habitId: "water", effectiveTo: "2026-03-09" }),
+      schedule({ id: "new-water", habitId: "water", version: 2, effectiveFrom: date, timesPerDay: 2 }),
+      schedule({ id: "daily-walk", habitId: "walk" }),
+      schedule({ id: "daily-read", habitId: "read" }),
+      schedule({ id: "weekly-study", habitId: "study", cadence: "weekly", weekdays: [1] }),
+      schedule({ id: "daily-journal", habitId: "journal" }),
+    ];
+    const logs = [
+      log({ habitId: "water", date, status: 1, occurrence: undefined }),
+      log({ habitId: "water", date, occurrence: 2, status: 0.5 }),
+      log({ habitId: "water", date, occurrence: 3, status: 1 }),
+      log({ habitId: "water", date: "2026-03-09", occurrence: 2, status: 1 }),
+      log({ habitId: "walk", date, status: 1 }),
+      log({ habitId: "read", date, status: 1 }),
+      log({ habitId: "study", date, status: 1 }),
+      log({ habitId: "journal", date, status: 1 }),
+    ];
+    const args = {
+      habits, schedules, logs, date,
+      exceptions: [{
+        id: "read-skip", habitId: "read", startDate: date, endDate: date,
+        kind: "skip" as const, reason: null, createdAt: `${date}T00:00:00Z`,
+      }],
+    };
+    const areas = getDailyConquestAreas(getDailyConquestScore(args));
+    expect(areas.map(({ habitsDone, habitsTotal }) => [habitsDone, habitsTotal])).toEqual([
+      [1, 2], [0, 0], [0, 0], [0, 0],
+    ]);
+
+    const updated = getDailyConquestAreas(getDailyConquestScore({
+      ...args,
+      logs: [...logs, log({ habitId: "water", date, occurrence: 2, status: 1 })],
+    }));
+    expect(updated[0]).toMatchObject({ habitsDone: 2, habitsTotal: 2 });
   });
 
   it("counts a day as conquered when all scheduled pillars have progress", () => {

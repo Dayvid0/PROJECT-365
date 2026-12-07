@@ -18,7 +18,7 @@ import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { dedupeLogs, formatPercent } from "@/domain/calculations";
-import { getDailyConquestScore } from "@/domain/conquest";
+import { getDailyConquestAreas, getDailyConquestScore } from "@/domain/conquest";
 import { DailyConquestPanel } from "@/components/conquest/daily-conquest";
 import { DailyReflectionJournal } from "@/components/reflection/daily-reflection-journal";
 import {
@@ -133,6 +133,8 @@ function TodaySchedule({ now }: { now: number }) {
 
   const total = items.reduce((sum, item) => sum + item.opportunities.length, 0);
   const earned = items.reduce((sum, item) => sum + item.completed, 0);
+  const loading = bootstrapLoading || monthLoading;
+  const unavailable = bootstrapError || monthError;
   const progress = total ? earned / total : 0;
   const allDoneForToday = due.length === 0 && complete.length > 0;
 
@@ -435,7 +437,9 @@ function TodaySchedule({ now }: { now: number }) {
         </div>
       )}
 
-      <DailyConquestPanel score={conquest} />
+      {!loading && !unavailable ? (
+        <DailyConquestPanel areas={getDailyConquestAreas(conquest)} nextHabitOrder={habits.length} />
+      ) : null}
 
       {date === accountToday ? <div className={styles.reminders}><InAppReminders /></div> : null}
 

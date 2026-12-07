@@ -1,8 +1,19 @@
+import { logKey } from "./calculations";
 import type { Habit, HabitCategory, HabitLog, HabitSchedule, ProgressSummary, ScheduleException } from "./types";
 import { addDays, scheduledOpportunitiesForRange, summarizeOpportunities } from "./schedule";
 
 export const CONQUEST_PILLARS = ["physical", "mental", "financial", "spiritual"] as const;
 export type ConquestPillar = (typeof CONQUEST_PILLARS)[number];
+
+export type AreaId = ConquestPillar;
+
+export interface Area {
+  id: AreaId;
+  name: string;
+  description: string;
+  habitsDone: number;
+  habitsTotal: number;
+}
 
 export interface ConquestPillarMeta {
   id: ConquestPillar;
@@ -54,6 +65,9 @@ export interface PillarDayProgress {
   description: string;
   habitIds: string[];
   summary: ProgressSummary;
+  /** Distinct scheduled habits, done only when all their occurrences are complete. */
+  habitsTotal: number;
+  habitsDone: number;
   /** Any recorded progress (complete or partial) counts as meaningful progress. */
   hasProgress: boolean;
   /** All scheduled opportunities were completed. */
@@ -114,12 +128,23 @@ export function summarizePillarDay(args: {
   const hasProgress = summary.completed > 0 || summary.partial > 0;
   const isComplete = summary.scheduled > 0 && summary.missed === 0 && summary.partial === 0 && summary.completed === summary.scheduled;
 
+  const statusByOpportunity = new Map(relevantLogs.map((log) => [logKey(log), log.status]));
+  const scheduledHabits = new Set(opportunities.map(({ habitId }) => habitId));
+  const doneHabits = new Set(scheduledHabits);
+  for (const opportunity of opportunities) {
+    if (statusByOpportunity.get(logKey(opportunity)) !== 1) {
+      doneHabits.delete(opportunity.habitId);
+    }
+  }
+
   return {
     pillar,
     label: meta.label,
     description: meta.description,
     habitIds: pillarHabits.map((habit) => habit.id),
     summary,
+    habitsDone: doneHabits.size,
+    habitsTotal: scheduledHabits.size,
     hasProgress,
     isComplete,
     isEmpty: summary.scheduled === 0,
@@ -152,6 +177,16 @@ export function getDailyConquestScore(args: {
     isConquered,
     score: won / total,
   };
+}
+
+export function getDailyConquestAreas({ pillars }: DailyConquestScore): Area[] {
+  return pillars.map(({ pillar, label, description, habitsDone, habitsTotal }) => ({
+    id: pillar,
+    name: label,
+    description,
+    habitsDone,
+    habitsTotal,
+  }));
 }
 
 export function getDailyConquestScoresForRange(args: {
@@ -239,4 +274,3 @@ export function getConquestStreak(args: {
 
   return { current, best: Math.max(best, current), totalConquered };
 }
-

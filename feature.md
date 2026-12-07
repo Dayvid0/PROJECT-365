@@ -23,6 +23,7 @@ Living reference for what the product currently includes. Update this file when 
 - **Habit detail** — Per-habit history/progress view, including a 12-month heatmap over real days. (Live)
 - **Week start preference** — Onboarding and Settings let each user choose Monday or Sunday as the first day of the week; grids, Today week strip, and heatmaps align to it while months may start on any weekday. (Live)
 - **Schedule-aware tracking** — Scheduled opportunities, exceptions (including excused/skip), completion rules, and streak calculations. (Live)
+- **Daily Conquest** — Dashboard and Today show scheduled and fully completed habits in four areas, with a win for each area with a completed habit and a category-prefilled Add habit action when none are scheduled. Conquest history and streaks still count partial check-ins as progress. (Live)
 - **Workbook import** — Import habits/check-ins from PROJECT 365 `.xlsx` workbook. (Live)
 
 ## Analytics & reflection
@@ -84,7 +85,7 @@ Living reference for what the product currently includes. Update this file when 
 ## Daily Conquest (foundation, 2026-12-05)
 - Derived domain model: `src/domain/conquest.ts` computes 4 daily pillars (Physical/Mental/Financial/Spiritual) from existing habits/logs/schedules/exceptions (no schema change).
 - Default pillar mapping (customizable later): Physical=`health`, Mental=`learning`, Financial=`work`, Spiritual=`mindset`.
-- `DailyConquestPanel` (`src/components/conquest/daily-conquest.tsx`) shows daily score (wins/4), per-pillar progress/status/ring, and calm visual states.
+- `DailyConquestPanel` (`src/components/conquest/daily-conquest.tsx`) shows wins out of four, rounded habit completion by area, and segmented progress bars that become continuous above 12 habits.
 - Integrated into `/app/today` and `/app` dashboard (current month/day).
 - Conquest streak helper (`getConquestStreak`) added with tests; UI streak display is deferred until full-history log loading is wired to avoid misleading numbers.
 - Tests: `src/domain/conquest.test.ts` (pillar mapping, 2/4 win, conquered day, unscheduled day, streak grace).
