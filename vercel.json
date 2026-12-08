@@ -1,6 +1,10 @@
 {
   "git": {
-    "deploymentEnabled": { "wp10-2-remediation": false }
+    "deploymentEnabled": {
+      "main": false,
+      "web-app": false,
+      "wp10-2-remediation": false
+    }
   },
   "crons": [
     { "path": "/api/cron/push", "schedule": "0 0 * * *" },
