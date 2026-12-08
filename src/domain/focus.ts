@@ -35,3 +35,15 @@ export function elapsedFocusSeconds(session: Pick<FocusSession, "status" | "star
   const extra = Math.max(0, Math.floor((now.getTime() - started) / 1000));
   return Math.max(0, session.durationSeconds) + extra;
 }
+
+/** Focus-work time semantics: count focus sessions (not breaks) that were not cancelled.
+ * Running/paused contribute elapsed/persisted duration; completed contributes persisted duration.
+ */
+export function isCountedFocusWorkSession(session: Pick<FocusSession, "kind" | "status">): boolean {
+  return session.kind === "focus" && session.status !== "cancelled";
+}
+
+export function focusWorkSeconds(session: Pick<FocusSession, "kind" | "status" | "startedAt" | "durationSeconds">, now: Date): number {
+  if (!isCountedFocusWorkSession(session)) return 0;
+  return elapsedFocusSeconds(session, now);
+}

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Archive, CheckCircle2, Circle, Plus, Search } from "lucide-react";
+import { Archive, CalendarDays, CheckCircle2, Circle, Plus, Search, Timer } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { Badge } from "@/components/ui/badge";
@@ -222,6 +222,12 @@ export function TasksClient() {
           </div>
         </div>
         <Badge variant="secondary" className="hidden sm:inline-flex capitalize">{task.priority}</Badge>
+        <Button variant="ghost" size="icon" aria-label={`Start focus for ${task.title}`} asChild>
+          <Link href={`/app/focus?linkedEntityType=task&linkedEntityId=${encodeURIComponent(task.id)}&label=${encodeURIComponent(task.title)}`}><Timer className="size-4" /></Link>
+        </Button>
+        <Button variant="ghost" size="icon" aria-label={`Plan ${task.title}`} asChild>
+          <Link href={`/app/planner?view=day&date=${encodeURIComponent(task.scheduledOn ?? task.dueOn ?? today)}`}><CalendarDays className="size-4" /></Link>
+        </Button>
         <Button variant="ghost" size="sm" onClick={() => openEdit(task)}>Edit</Button>
         <Button variant="ghost" size="icon" aria-label={`Archive ${task.title}`} onClick={() => void archiveTask.mutateAsync(task.id)}><Archive className="size-4" /></Button>
       </div>

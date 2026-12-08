@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { ulid } from "ulidx";
-import { elapsedFocusSeconds, type FocusSession, type FocusSummary } from "@/domain/focus";
+import { elapsedFocusSeconds, isCountedFocusWorkSession, type FocusSession, type FocusSummary } from "@/domain/focus";
 import { db } from "@/server/db";
 import { focusSessions, goals, habits, tasks, type FocusSessionRow } from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
@@ -116,7 +116,7 @@ export class FocusRepository {
     let completedToday = 0;
     let completedThisWeek = 0;
     for (const s of sessions) {
-      if (s.kind !== "focus") continue;
+      if (!isCountedFocusWorkSession(s)) continue; // focus kind, excludes breaks/cancelled
       const secs = elapsedFocusSeconds(s, now);
       // Attribute time to the session's end date when available, else start date.
       const anchorDate = (s.endedAt ?? s.startedAt).slice(0, 10);

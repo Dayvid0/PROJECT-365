@@ -212,6 +212,7 @@ export function PlannerClient() {
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {item.kind === "task" ? <Button variant="ghost" size="sm" onClick={() => void rescheduleTask(item.taskId)}>Move</Button> : null}
+            {item.kind === "task" ? <Link href={`/app/focus?linkedEntityType=task&linkedEntityId=${encodeURIComponent(item.taskId)}&label=${encodeURIComponent(item.title)}`} className="text-muted-foreground hover:text-foreground underline">Focus</Link> : null}
             {item.kind === "task" ? <Link href={`/app/tasks/${item.taskId}`} className="text-muted-foreground hover:text-foreground underline">Open</Link> : null}
             {item.kind === "event" ? <Button variant="ghost" size="sm" onClick={() => openEditEvent(item)}>Edit</Button> : null}
             {item.kind === "habit" ? <Link href="/app/habits" className="text-muted-foreground hover:text-foreground underline">Open</Link> : null}

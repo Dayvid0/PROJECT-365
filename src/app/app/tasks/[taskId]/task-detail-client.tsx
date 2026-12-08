@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Circle } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Circle, Timer } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,22 @@ import type { Task, TaskEvent } from "@/domain/tasks";
 import { apiFetch } from "@/lib/api";
 import { scopedRequest } from "@/lib/hooks/use-workspace";
 import { useArchiveTask, useCreateTask, useTask, useTasks, useUpdateTask } from "@/lib/hooks/use-tasks";
+import { elapsedFocusSeconds, focusWorkSeconds } from "@/domain/focus";
+import { useFocus } from "@/lib/hooks/use-focus";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
+
+function localDateKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function fmtFocusSeconds(total: number): string {
+  const s = Math.max(0, Math.floor(total));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
 
 export function TaskDetailClient({ taskId }: { taskId: string }) {
   const userId = useWorkspaceUserId();
@@ -30,6 +44,16 @@ export function TaskDetailClient({ taskId }: { taskId: string }) {
   const createTask = useCreateTask(userId);
   const archiveTask = useArchiveTask(userId);
   const [subtaskTitle, setSubtaskTitle] = useState("");
+  const focus = useFocus(userId);
+  const linkedFocusSessions = (focus.data?.sessions ?? []).filter((s) => s.linkedEntityType === "task" && s.linkedEntityId === taskId);
+  const hasRunningLinked = linkedFocusSessions.some((s) => s.status === "running" && s.kind === "focus");
+  const [focusNow, setFocusNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!hasRunningLinked) return;
+    const t = setInterval(() => setFocusNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, [hasRunningLinked]);
+  const focusSeconds = linkedFocusSessions.reduce((sum, s) => sum + focusWorkSeconds(s, hasRunningLinked ? focusNow : new Date()), 0);
 
   if (isLoading) return <div className="h-64 animate-pulse rounded-lg bg-muted" />;
   if (isError || !task) return <p className="text-sm text-destructive">Could not load task.</p>;
@@ -59,9 +83,15 @@ export function TaskDetailClient({ taskId }: { taskId: string }) {
             <h1 className={styles.title}>{task.title}</h1>
             <p className={styles.subtitle}>{task.notes || "No notes."}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void updateTask.mutateAsync({ taskId: task.id, action: task.status === "completed" ? "reopen" : "complete" })}>
               {task.status === "completed" ? "Reopen" : "Complete"}
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href={`/app/focus?linkedEntityType=task&linkedEntityId=${encodeURIComponent(task.id)}&label=${encodeURIComponent(task.title)}`}><Timer className="size-4" /> Start focus</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href={`/app/planner?view=day&date=${encodeURIComponent(task.scheduledOn ?? task.dueOn ?? localDateKey())}`}><CalendarDays className="size-4" /> Plan</Link>
             </Button>
             <Button variant="outline" onClick={() => void archiveTask.mutateAsync(task.id)}>Archive</Button>
           </div>
@@ -82,6 +112,37 @@ export function TaskDetailClient({ taskId }: { taskId: string }) {
           <div><span className="text-muted-foreground">Time:</span> {task.startMinute != null ? `${String(Math.floor(task.startMinute / 60)).padStart(2, "0")}:${String(task.startMinute % 60).padStart(2, "0")}` : "—"}{task.endMinute != null ? `–${String(Math.floor(task.endMinute / 60)).padStart(2, "0")}:${String(task.endMinute % 60).padStart(2, "0")}` : ""}</div>
           <div className="sm:col-span-2 flex flex-wrap gap-2">{task.tags.length ? task.tags.map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>) : <span className="text-muted-foreground">No tags</span>}</div>
           {task.recurrenceRuleId ? <div className="sm:col-span-2 text-muted-foreground">Part of a recurring series (rule: {task.recurrenceRuleId}).</div> : null}
+        </CardContent>
+      </Card>
+
+      <Card className="border-border bg-card">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Timer className="size-4" /> Focus</CardTitle>
+          <CardDescription>Focused work time on this task (excludes breaks/cancelled). Sessions do not auto-complete tasks.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-2xl font-semibold">{fmtFocusSeconds(focusSeconds)}</p>
+              <p className="text-xs text-muted-foreground">{linkedFocusSessions.length} linked session{linkedFocusSessions.length === 1 ? "" : "s"}</p>
+            </div>
+            <Button variant="outline" asChild>
+              <Link href={`/app/focus?linkedEntityType=task&linkedEntityId=${encodeURIComponent(task.id)}&label=${encodeURIComponent(task.title)}`}><Timer className="size-4" /> Start focus</Link>
+            </Button>
+          </div>
+          {linkedFocusSessions.length > 0 ? (
+            <div className="space-y-2">
+              {linkedFocusSessions.slice(0, 5).map((s) => (
+                <div key={s.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{s.label || (s.kind === "break" ? "Break" : "Focus session")}</p>
+                    <p className="text-[11px] text-muted-foreground">{new Date(s.startedAt).toLocaleString()} · {s.status}</p>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{fmtFocusSeconds(elapsedFocusSeconds(s, hasRunningLinked ? focusNow : new Date()))}{s.kind === "break" ? " (break)" : ""}{s.status === "cancelled" ? " (cancelled)" : ""}</span>
+                </div>
+              ))}
+            </div>
+          ) : <p className="text-sm text-muted-foreground">No focus sessions linked to this task yet.</p>}
         </CardContent>
       </Card>
 

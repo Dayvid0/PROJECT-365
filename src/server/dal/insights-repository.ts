@@ -64,7 +64,7 @@ export class InsightsRepository {
       db.select().from(goalMilestones).where(eq(goalMilestones.userId, userId)),
       db.select({ id: journalEntries.id }).from(journalEntries).where(and(eq(journalEntries.userId, userId), gte(journalEntries.entryDate, from), lte(journalEntries.entryDate, to))),
       db.select({ id: readingSessions.id }).from(readingSessions).where(and(eq(readingSessions.userId, userId), gte(readingSessions.date, from), lte(readingSessions.date, to))),
-      db.select().from(focusSessions).where(and(eq(focusSessions.userId, userId), eq(focusSessions.status, "completed"))),
+      db.select().from(focusSessions).where(and(eq(focusSessions.userId, userId), eq(focusSessions.status, "completed"), eq(focusSessions.kind, "focus"))),
       workspaceRepository.getSnapshot(userId, month).catch(() => null),
       financeRepository.getSummary(userId).catch(() => null),
     ]);
