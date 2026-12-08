@@ -1,6 +1,7 @@
 import type { Task } from "./tasks";
 import type { PlannerItem } from "./planner";
 import type { FinanceSummary } from "./finance/types";
+import type { FocusSession } from "./focus";
 
 export interface OverviewTaskSection {
   today: Task[];
@@ -25,6 +26,10 @@ export interface OverviewFinanceSection {
   summary: FinanceSummary;
 }
 
+export interface OverviewFocusSection {
+  active: FocusSession | null;
+}
+
 export interface OverviewResponse {
   date: string;
   timezone: string;
@@ -32,5 +37,6 @@ export interface OverviewResponse {
   habits: OverviewSection<OverviewHabitsSection>;
   planner: OverviewSection<OverviewPlannerSection>;
   finance: OverviewSection<OverviewFinanceSection>;
+  focus: OverviewSection<OverviewFocusSection>;
   generatedAt: string;
 }

@@ -1,6 +1,7 @@
 import type { OverviewFinanceSection, OverviewResponse, OverviewSection, OverviewHabitsSection, OverviewPlannerSection, OverviewTaskSection } from "@/domain/overview";
 import { scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
 import { financeRepository } from "@/server/dal/finance-repository";
+import { focusRepository } from "@/server/dal/focus-repository";
 import { plannerRepository } from "@/server/dal/planner-repository";
 import { taskRepository } from "@/server/dal/task-repository";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
@@ -20,7 +21,7 @@ export class OverviewRepository {
     const profile = await workspaceRepository.getProfile(userId).catch(() => null);
     const timezone = profile?.timezone ?? "UTC";
 
-    const [tasksSection, habitsSection, plannerSection, financeSection] = await Promise.all([
+    const [tasksSection, habitsSection, plannerSection, financeSection, focusSection] = await Promise.all([
       (async (): Promise<OverviewSection<OverviewTaskSection>> => {
         try {
           const [todayList, overdueList] = await Promise.all([
@@ -78,9 +79,17 @@ export class OverviewRepository {
           return unavailable<OverviewFinanceSection>();
         }
       })(),
+      (async (): Promise<OverviewSection<{ active: import("@/domain/focus").FocusSession | null }>> => {
+        try {
+          const active = await focusRepository.getActive(userId);
+          return { active };
+        } catch {
+          return unavailable<{ active: import("@/domain/focus").FocusSession | null }>();
+        }
+      })(),
     ]);
 
-    return { date, timezone, tasks: tasksSection, habits: habitsSection, planner: plannerSection, finance: financeSection, generatedAt: new Date().toISOString() };
+    return { date, timezone, tasks: tasksSection, habits: habitsSection, planner: plannerSection, finance: financeSection, focus: focusSection, generatedAt: new Date().toISOString() };
   }
 }
 
