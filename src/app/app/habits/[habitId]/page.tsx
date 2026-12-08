@@ -42,6 +42,7 @@ import {
   useUpsertReminder,
 } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
+import { HabitsSectionNav } from "@/components/habits/habits-section-nav";
 
 const STATUS_TONE: Record<HabitStatus | "none", string | undefined> = {
   1: styles.gridDone,
@@ -200,6 +201,8 @@ export default function HabitDetailPage() {
 
   if (!habit) {
     return (
+      <div className={cn("space-y-6", styles.page)}>
+        <HabitsSectionNav />
       <Card className="mx-auto max-w-lg border-border bg-card">
         <CardHeader>
           <CardTitle>Habit not found</CardTitle>
@@ -209,6 +212,7 @@ export default function HabitDetailPage() {
           <Button asChild><Link href="/app/habits">Back to habits</Link></Button>
         </CardContent>
       </Card>
+      </div>
     );
   }
 
@@ -235,6 +239,7 @@ export default function HabitDetailPage() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
+      <HabitsSectionNav />
       <Button variant="ghost" size="sm" asChild>
         <Link href="/app/habits"><ArrowLeft className="size-4" /> Back to habits</Link>
       </Button>

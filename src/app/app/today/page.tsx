@@ -39,6 +39,7 @@ import { pickFallbackQuote } from "@/lib/quotes/fallback";
 import { quoteSeed } from "@/lib/quotes/seed";
 import { useHabits, useLogs } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
+import { HabitsSectionNav } from "@/components/habits/habits-section-nav";
 import styles from "./today.module.css";
 
 const WEEKDAY_ABBREVIATIONS = ["S", "M", "T", "W", "T", "F", "S"] as const;
@@ -51,6 +52,7 @@ export default function TodayPage() {
 
   return (
     <div className={styles.page}>
+      <HabitsSectionNav />
       <h1 className={styles.title}>Today</h1>
       <p className={styles.subtitle} role="status">Loading today&apos;s overview…</p>
     </div>
@@ -178,6 +180,7 @@ function TodaySchedule({ now }: { now: number }) {
 
   return (
     <div className={styles.page}>
+      <HabitsSectionNav />
       <div className={styles.pageHead}>
         <div>
           <span className={styles.eyebrow}>YOUR PRACTICE</span>

@@ -22,6 +22,7 @@ import type { WeekStart } from "@/domain/types";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import { useHabits, useLogs } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
+import { HabitsSectionNav } from "@/components/habits/habits-section-nav";
 
 const LEGEND = [
   { icon: "✔", label: "Done", tone: styles.swatchDone },
@@ -66,6 +67,7 @@ export default function GridPage() {
 
   return (
     <div className={cn("space-y-5", styles.page)}>
+      <HabitsSectionNav />
       <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
         <div>
           <span className={styles.eyebrow}>MONTH BY MONTH · YOUR GRID</span>

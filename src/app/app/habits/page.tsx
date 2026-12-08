@@ -28,6 +28,7 @@ import { HABIT_CATEGORIES } from "@/lib/constants";
 import { useHabits, useUpdateHabit } from "@/lib/hooks/use-workspace";
 import type { Habit, HabitCategory } from "@/domain/types";
 import { cn } from "@/lib/utils";
+import { HabitsSectionNav } from "@/components/habits/habits-section-nav";
 
 type StatusFilter = "all" | "active" | "archived";
 
@@ -95,6 +96,7 @@ export default function HabitsPage() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
+      <HabitsSectionNav />
       <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
         <div>
           <span className={styles.eyebrow}>SHAPE YOUR ROUTINE</span>
