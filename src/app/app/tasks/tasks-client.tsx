@@ -17,6 +17,7 @@ import { TASK_ENERGIES, TASK_PRIORITIES, TASK_STATUSES } from "@/lib/constants";
 import { useArchiveTask, useCreateRecurrenceRule, useCreateTask, useTasks, useUpdateTask } from "@/lib/hooks/use-tasks";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
+import { PageHeader } from "@/components/ui/page-header";
 
 const subscribeNoop = () => () => {};
 function localDateKey(): string {
@@ -246,14 +247,12 @@ export function TasksClient() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
-      <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
-        <div>
-          <span className={styles.eyebrow}>GET THINGS DONE</span>
-          <h1 className={styles.title}>Tasks</h1>
-          <p className={styles.subtitle}>Tasks are actions you complete. Habits track consistency over time.</p>
-        </div>
-        <Button onClick={openCreate}><Plus className="size-4" /> Add task</Button>
-      </div>
+      <PageHeader
+        eyebrow="GET THINGS DONE"
+        title="Tasks"
+        description="Tasks are actions you complete. Habits track consistency over time."
+        actions={<Button onClick={openCreate}><Plus className="size-4" /> Add task</Button>}
+      />
 
       <div className="space-y-3">
         <div className={cn("flex items-center gap-2", styles.actions)}>

@@ -16,6 +16,7 @@ import { useAddGoalLink, useAddGoalProgress, useAddMilestone, useCreateGoal, use
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
+import { PageHeader } from "@/components/ui/page-header";
 
 function localDate(): string {
   const d = new Date();
@@ -82,14 +83,12 @@ export default function GoalsPage() {
   return (
     <div className={cn("space-y-6", styles.page)}>
       <GrowSectionNav />
-      <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
-        <div>
-          <span className={styles.eyebrow}>GOALS</span>
-          <h1 className={styles.title}>Goals</h1>
-          <p className={styles.subtitle}>Personal goals with measurable progress. Linked work stays in its own module (no duplicate tasks/habits/finance records).</p>
-        </div>
-        <Button onClick={openNew}><Plus className="size-4" /> New goal</Button>
-      </div>
+      <PageHeader
+        eyebrow="GOALS"
+        title="Goals"
+        description="Personal goals with measurable progress. Linked work stays in its own module (no duplicate tasks/habits/finance records)."
+        actions={<Button onClick={openNew}><Plus className="size-4" /> New goal</Button>}
+      />
 
       {isLoading ? <div className="h-48 animate-pulse rounded-lg bg-muted" /> : isError ? <p className="text-sm text-destructive">Could not load goals.</p> : goals.length === 0 ? (
         <Card className="border-border bg-card"><CardContent className="py-10 text-center"><Target className="mx-auto mb-3 size-8 text-muted-foreground" /><p className="text-sm text-muted-foreground">No goals yet. Create one to start tracking progress.</p></CardContent></Card>

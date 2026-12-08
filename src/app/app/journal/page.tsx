@@ -14,6 +14,7 @@ import type { JournalEntry } from "@/domain/journal";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
+import { PageHeader } from "@/components/ui/page-header";
 
 function localDate(): string {
   const d = new Date();
@@ -58,14 +59,12 @@ export default function JournalPage() {
   return (
     <div className={cn("space-y-6", styles.page)}>
       <GrowSectionNav />
-      <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
-        <div>
-          <span className={styles.eyebrow}>PRIVATE JOURNAL</span>
-          <h1 className={styles.title}>Journal</h1>
-          <p className={styles.subtitle}>Private entries. Nothing here is shared.</p>
-        </div>
-        <Button onClick={openNew}><Plus className="size-4" /> New entry</Button>
-      </div>
+      <PageHeader
+        eyebrow="PRIVATE JOURNAL"
+        title="Journal"
+        description="Private entries. Nothing here is shared."
+        actions={<Button onClick={openNew}><Plus className="size-4" /> New entry</Button>}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Input aria-label="Search journal" placeholder="Search entries" value={q} onChange={(e) => setQ(e.target.value)} />

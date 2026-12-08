@@ -16,6 +16,7 @@ import { useFocus, useFocusAction, useStartFocus } from "@/lib/hooks/use-focus";
 import { scopedRequest } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
+import { PageHeader } from "@/components/ui/page-header";
 
 function fmtSeconds(total: number): string {
   const s = Math.max(0, Math.floor(total));
@@ -95,13 +96,11 @@ export default function FocusPage() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
-      <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
-        <div>
-          <span className={styles.eyebrow}>FOCUS</span>
-          <h1 className={styles.title}>Focus sessions</h1>
-          <p className={styles.subtitle}>Track actual focus time. Sessions are separate from habit timers and do not auto-complete tasks or habits.</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="FOCUS"
+        title="Focus sessions"
+        description="Track actual focus time. Sessions are separate from habit timers and do not auto-complete tasks or habits."
+      />
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="border-border bg-card"><CardHeader className="pb-2"><CardDescription>Today (focus)</CardDescription><CardTitle className="text-2xl">{fmtSeconds(summary?.todaySeconds ?? 0)}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{summary?.completedToday ?? 0} completed session(s)</CardContent></Card>
