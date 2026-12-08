@@ -11,11 +11,11 @@ export function useGoals(userId: string) {
 }
 export function useCreateGoal(userId: string) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (input: Record<string, unknown>) => apiFetch<{ goal: Goal }>("/api/workspace/goals", { method: "POST", body: JSON.stringify(input) }), onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.goals(userId) }); toast.success("Goal created"); }, onError: (e) => toast.error(errorMessage(e)) });
+  return useMutation({ networkMode: "always", mutationFn: (input: Record<string, unknown>) => apiFetch<{ goal: Goal }>("/api/workspace/goals", { method: "POST", body: JSON.stringify(input) }), onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.goals(userId) }); toast.success("Goal created"); }, onError: (e) => toast.error(errorMessage(e)) });
 }
 export function useUpdateGoal(userId: string) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ id, ...patch }: { id: string } & Record<string, unknown>) => apiFetch<{ goal: Goal }>(`/api/workspace/goals/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }), onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.goals(userId) }); toast.success("Goal updated"); }, onError: (e) => toast.error(errorMessage(e)) });
+  return useMutation({ networkMode: "always", mutationFn: ({ id, ...patch }: { id: string } & Record<string, unknown>) => apiFetch<{ goal: Goal }>(`/api/workspace/goals/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }), onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.goals(userId) }); toast.success("Goal updated"); }, onError: (e) => toast.error(errorMessage(e)) });
 }
 export function useDeleteGoal(userId: string) {
   const qc = useQueryClient();

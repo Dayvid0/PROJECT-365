@@ -32,6 +32,20 @@ interface FinanceWrite {
   id?: string;
 }
 
+function invalidateFinanceBalances(client: ReturnType<typeof useQueryClient>, userId: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) }),
+    client.invalidateQueries({ queryKey: ["workspace", userId, "overview"] }),
+    client.invalidateQueries({ queryKey: workspaceKeys.insights(userId) }),
+  ]);
+}
+
+function financeResourceChanged(client: ReturnType<typeof useQueryClient>, userId: string, resource: string) {
+  return ["accounts", "transactions", "recurring"].includes(resource)
+    ? invalidateFinanceBalances(client, userId)
+    : client.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) });
+}
+
 export function useFinanceWrite() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -41,7 +55,7 @@ export function useFinanceWrite() {
         method: id ? "PATCH" : "POST",
         body: JSON.stringify({ resource, ...(id ? { id } : {}), data }),
       });
-      await queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) });
+      await financeResourceChanged(queryClient, userId, resource);
       return result;
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -56,7 +70,7 @@ export function useFinanceDelete() {
         `/api/workspace/finance/${resource}?id=${encodeURIComponent(id)}`,
         { method: "DELETE" }
       );
-      await queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) });
+      await financeResourceChanged(queryClient, userId, resource);
       return result;
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -93,7 +107,7 @@ export function useFinanceImport() {
         "/api/workspace/finance/import/commit",
         { method: "POST", body: JSON.stringify(input) }
       );
-      await queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) });
+      await invalidateFinanceBalances(queryClient, userId);
       return result;
     },
     onSuccess: (result) => toast.success(`${result.imported} rows imported.`),
@@ -117,11 +131,7 @@ export function useUpdateFinancePreferences(userId: string) {
     mutationFn: (patch: { currency?: string; startingBalance?: number; currentBalanceAnchor?: number; budgetAnchorDay?: number | null }) =>
       apiFetch<{ preferences: unknown }>("/api/workspace/finance/preferences", { method: "PATCH", body: JSON.stringify(patch) }),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: workspaceKeys.financePreferences(userId) }),
-        queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) }),
-        queryClient.invalidateQueries({ queryKey: ["workspace", userId, "overview"] }),
-      ]);
+      await invalidateFinanceBalances(queryClient, userId);
       toast.success("Finance preferences saved");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -190,8 +200,8 @@ export function useFinanceSeed() {
   return useMutation<{ seeded: boolean; rowCount: number }, Error, { userId: string }>({
     mutationFn: () =>
       apiFetch<{ seeded: boolean; rowCount: number }>("/api/workspace/finance/seed", { method: "POST" }),
-    onSuccess: (result, variables) => {
-      queryClient.invalidateQueries({ queryKey: workspaceKeys.financeRoot(variables.userId) });
+    onSuccess: async (result, variables) => {
+      await invalidateFinanceBalances(queryClient, variables.userId);
       toast.success(result.seeded ? "Workbook history loaded." : "Workbook history was already loaded.");
     },
     onError: (error) => toast.error(errorMessage(error)),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import {
   CalendarDays,
   Check,
@@ -8,14 +8,14 @@ import {
   ChevronRight,
   Grid3X3,
   Heart,
-  Sparkles,
-  Sun,
 } from "lucide-react";
 import { InAppReminders } from "@/components/today/in-app-reminders";
-import { gridDayAnchor } from "@/components/habits/grid-check-in";
+import { GridCheckInDialog } from "@/components/habits/grid-check-in-dialog";
+import { CHECK_IN_STATUS_LABEL, gridDayAnchor, gridDayStatus } from "@/components/habits/grid-check-in";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { dedupeLogs, formatPercent, logKey } from "@/domain/calculations";
 import { getDailyConquestAreas, getDailyConquestScore } from "@/domain/conquest";
 import { DailyConquestPanel } from "@/components/conquest/daily-conquest";
@@ -28,6 +28,7 @@ import {
   summarizeOpportunities,
   weekdayOf,
 } from "@/domain/schedule";
+import type { Habit } from "@/domain/types";
 import { getCategoryFallback, getImagesByCategory } from "@/lib/image-library";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
@@ -63,6 +64,9 @@ function TodaySchedule({ now }: { now: number }) {
   const userId = useWorkspaceUserId();
   const { habits, schedules, exceptions, user, isLoading: bootstrapLoading, isError: bootstrapError } = useHabits(userId);
   const [manualDate, setManualDate] = useState<string | null>(null);
+  const [cell, setCell] = useState<{ habit: Habit; date: string } | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const habitHeading = useRef<HTMLHeadingElement>(null);
 
   // Account timezone decides which calendar day the overview represents. Until
   // the profile loads, fall back to the browser's UTC calendar date.
@@ -89,6 +93,28 @@ function TodaySchedule({ now }: { now: number }) {
   const unavailable = bootstrapError || monthError;
   const progress = total ? earned / total : 0;
   const allDoneForToday = !loading && !unavailable && total > 0 && earned === total;
+
+  // Build the per-habit check-in list for the selected day, keeping the real
+  // schedule (occurrences, partials, misses) behind the existing grid dialog.
+  const habitById = new Map(habits.map((habit) => [habit.id, habit]));
+  const dueByHabit = new Map<string, number[]>();
+  for (const opportunity of due) {
+    const list = dueByHabit.get(opportunity.habitId) ?? [];
+    list.push(opportunity.occurrence);
+    dueByHabit.set(opportunity.habitId, list);
+  }
+  const todayHabits = [...dueByHabit.entries()]
+    .map(([habitId, occurrences]) => {
+      const habit = habitById.get(habitId);
+      if (!habit) return null;
+      const habitLogs = logs.filter((log) => log.habitId === habitId && log.date === date);
+      const status = gridDayStatus(occurrences, habitLogs);
+      const completed = occurrences.filter(
+        (occurrence) => habitLogs.find((log) => (log.occurrence ?? 1) === occurrence)?.status === 1
+      ).length;
+      return { habit, occurrences, status, completed };
+    })
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   // Week dots are derived from saved logs only; a rest day is never a miss.
   // A Monday–Sunday week can cross a month boundary, so the adjacent month's
@@ -178,52 +204,187 @@ function TodaySchedule({ now }: { now: number }) {
     thoughtImages[Number(date.replaceAll("-", "")) % thoughtImages.length] ??
     getCategoryFallback("movement");
 
+  const selectedLabel = new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
   return (
     <div className={styles.page}>
       <HabitsSectionNav />
-      <div className={styles.pageHead}>
-        <div>
-          <span className={styles.eyebrow}>YOUR PRACTICE</span>
-          <h1 className={styles.title}>Today</h1>
-          <p className={styles.subtitle}>Small steps count. Rest days count too.</p>
+      <PageHeader
+        eyebrow="Your practice"
+        title={date === accountToday ? "Today" : selectedLabel}
+        description={
+          <>
+            {selectedLabel} · Small steps count. Rest days count too.
+          </>
+        }
+        actions={
+          <>
+            <div className={styles.dayNav}>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Previous day"
+                onClick={() => setManualDate(addDays(date, -1))}
+              >
+                <ChevronLeft />
+              </Button>
+              <time className={styles.dayTime} dateTime={date}>
+                {new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                  timeZone: "UTC",
+                })}
+              </time>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Next day"
+                onClick={() => setManualDate(addDays(date, 1))}
+              >
+                <ChevronRight />
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setManualDate(accountToday)}>
+                Today
+              </Button>
+            </div>
+            <Button asChild size="lg" className={styles.openGrid}>
+              <WorkspaceLink href={gridHref}>
+                <Grid3X3 aria-hidden="true" /> Open grid
+              </WorkspaceLink>
+            </Button>
+          </>
+        }
+      />
+
+      {/* The daily check-in surface — the primary object of this page. */}
+      <section
+        aria-label="Today's habits"
+        className="overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgb(24_28_23/0.04)]"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5">
+          <div>
+            <span className={styles.eyebrow}>Your commitments</span>
+            <p className={styles.progressCount}>
+              {loading ? "…" : total ? `${earned} of ${total}` : "Nothing scheduled"}
+              {total ? <small> opportunities complete</small> : null}
+            </p>
+          </div>
+          <span className={styles.progressValue} aria-hidden="true">
+            {formatPercent(progress)}
+          </span>
         </div>
-        <div className={styles.headerActions}>
-          <div className={styles.dayNav}>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Previous day"
-              onClick={() => setManualDate(addDays(date, -1))}
-            >
-              <ChevronLeft />
-            </Button>
-            <time className={styles.dayTime} dateTime={date}>
-              {new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                timeZone: "UTC",
-              })}
-            </time>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Next day"
-              onClick={() => setManualDate(addDays(date, 1))}
-            >
-              <ChevronRight />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setManualDate(accountToday)}>
-              Today
+        <div className="px-5 pt-3">
+          <div
+            className={styles.progressTrack}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            aria-label="Daily completion progress"
+          >
+            <div className={styles.progressFill} style={{ width: `${progress * 100}%` }} />
+          </div>
+        </div>
+        <p className={styles.progressNote} style={{ padding: "0.5rem 1.25rem 0" }}>
+          {unavailable
+            ? "Schedule or check-ins unavailable for this date"
+            : loading
+            ? "Loading the schedule and check-ins…"
+            : total
+              ? `${earned} of ${total} scheduled opportunities complete`
+              : "Nothing scheduled for this date"}
+        </p>
+
+        <h2 ref={habitHeading} tabIndex={-1} className="sr-only">Habits to check in</h2>
+        {loading || unavailable ? (
+          <div className="p-5">
+            <div className="h-16 animate-pulse rounded-lg bg-muted" />
+          </div>
+        ) : todayHabits.length === 0 ? (
+          <div className="flex flex-col items-start gap-2 border-t border-border/70 px-5 py-5">
+            <p className="text-sm text-muted-foreground">
+              No habits are scheduled for this date.
+            </p>
+            <Button variant="outline" size="sm" asChild>
+              <WorkspaceLink href="/app/habits">Manage habits</WorkspaceLink>
             </Button>
           </div>
-          <Button asChild size="lg" className={styles.openGrid}>
-            <WorkspaceLink href={gridHref}>
-              <Grid3X3 aria-hidden="true" /> Open grid
-            </WorkspaceLink>
-          </Button>
+        ) : (
+          <ul className="mt-4 divide-y divide-border/70 border-t border-border/70">
+            {todayHabits.map(({ habit, occurrences, status, completed }) => {
+              const tone =
+                status === 1
+                  ? "text-[var(--color-complete)]"
+                  : status === 0.5
+                    ? "text-[var(--color-partial)]"
+                    : status === 0
+                      ? "text-[var(--color-missed)]"
+                      : "text-muted-foreground";
+              const statusText =
+                occurrences.length > 1
+                  ? `${completed} of ${occurrences.length} done`
+                  : status == null
+                    ? "Check in"
+                    : CHECK_IN_STATUS_LABEL[status];
+              return (
+                <li key={habit.id}>
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setCell({ habit, date });
+                    }}
+                    className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+                  >
+                    <span
+                      className={styles.rowDot}
+                      style={{ backgroundColor: habit.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate text-sm font-semibold", status === 1 && "text-muted-foreground")}>
+                        {habit.name}
+                      </span>
+                      <span className="block text-xs capitalize text-muted-foreground">
+                        {habit.category}
+                      </span>
+                    </span>
+                    <span className={cn("shrink-0 text-sm font-medium tabular-nums", tone)}>
+                      {statusText}
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {allDoneForToday ? (
+        <p className={styles.doneNote} role="status" style={{ marginTop: "1rem" }}>
+          <Check className="size-4" aria-hidden="true" />
+          Done for today. Nothing left to prove.
+        </p>
+      ) : (
+        <div className={styles.gentleNote} style={{ marginTop: "1rem" }}>
+          <Heart className="size-4" aria-hidden="true" />
+          <span>
+            Rest days count too. Missed one? Your progress stays — start with one small step.
+          </span>
         </div>
-      </div>
+      )}
+
+      {!loading && !unavailable ? (
+        <DailyConquestPanel areas={getDailyConquestAreas(conquest)} nextHabitOrder={habits.length} />
+      ) : null}
 
       <section
         className={styles.thought}
@@ -259,59 +420,7 @@ function TodaySchedule({ now }: { now: number }) {
             {isQuoteSaved ? "Saved" : "Save"}
           </button>
         </div>
-        <span className={styles.sunmark} aria-hidden="true">
-          <Sun className="size-6" />
-        </span>
       </section>
-
-      <div className={styles.progress}>
-        <div className={styles.progressMeta}>
-          <span className={styles.eyebrow}>YOUR COMMITMENTS</span>
-          <strong className={styles.progressCount}>
-            {total} <small>scheduled opportunities</small>
-          </strong>
-        </div>
-        <div
-          className={styles.progressTrack}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          aria-label="Daily completion progress"
-        >
-          <div className={styles.progressFill} style={{ width: `${progress * 100}%` }} />
-        </div>
-        <span className={styles.progressValue} aria-hidden="true">
-          {formatPercent(progress)}
-        </span>
-        <p className={styles.progressNote}>
-          {unavailable
-            ? "Schedule or check-ins unavailable for this date"
-            : loading
-            ? "Loading the schedule and check-ins…"
-            : total
-              ? `${earned} of ${total} scheduled opportunities complete`
-              : "Nothing scheduled for this date"}
-        </p>
-      </div>
-
-      {allDoneForToday ? (
-        <p className={styles.doneNote} role="status">
-          <Check className="size-4" aria-hidden="true" />
-          Done for today. Nothing left to prove.
-        </p>
-      ) : (
-        <div className={styles.gentleNote}>
-          <Heart className="size-4" aria-hidden="true" />
-          <span>
-            Rest days count too. Missed one? Your progress stays — start with one small step.
-          </span>
-        </div>
-      )}
-
-      {!loading && !unavailable ? (
-        <DailyConquestPanel areas={getDailyConquestAreas(conquest)} nextHabitOrder={habits.length} />
-      ) : null}
 
       {date === accountToday ? <div className={styles.reminders}><InAppReminders /></div> : null}
 
@@ -321,41 +430,34 @@ function TodaySchedule({ now }: { now: number }) {
         context={{ completed: earned, scheduled: total, conquestWon: conquest.won, conquestTotal: conquest.total }}
       />
 
-      <div className={styles.bottomGrid}>
-        <section className={styles.miniCard} aria-label="This week">
-          <span className={styles.eyebrow}>THIS WEEK</span>
-          <div className={styles.weekDots}>
-            {week.map((item) => (
-              <div key={item.day} className={styles.weekDay}>
-                <span
-                  role="img"
-                  aria-label={item.label}
-                  className={cn(
-                    styles.weekDot,
-                    item.complete && styles.weekDone,
-                    item.partial && styles.weekPartial,
-                    item.rest && styles.weekRest,
-                    item.today && styles.weekToday
-                  )}
-                >
-                  {item.complete ? (
-                    <Check className="size-3" aria-hidden="true" />
-                  ) : item.today ? (
-                    <span className={styles.weekTodayDot} aria-hidden="true" />
-                  ) : null}
-                </span>
-                <small aria-hidden="true">{WEEKDAY_ABBREVIATIONS[weekdayOf(item.day)]}</small>
-              </div>
-            ))}
-          </div>
-          <small className={styles.weekCaption}>A rhythm, not a streak.</small>
-        </section>
-        <aside className={styles.quoteCard}>
-          <Sparkles className="size-4" aria-hidden="true" />
-          <span>Small actions, repeated with care.</span>
-          <small>Keep your word. Keep your pace.</small>
-        </aside>
-      </div>
+      <section className={styles.miniCard} aria-label="This week" style={{ marginTop: "1.5rem" }}>
+        <span className={styles.eyebrow}>THIS WEEK</span>
+        <div className={styles.weekDots}>
+          {week.map((item) => (
+            <div key={item.day} className={styles.weekDay}>
+              <span
+                role="img"
+                aria-label={item.label}
+                className={cn(
+                  styles.weekDot,
+                  item.complete && styles.weekDone,
+                  item.partial && styles.weekPartial,
+                  item.rest && styles.weekRest,
+                  item.today && styles.weekToday
+                )}
+              >
+                {item.complete ? (
+                  <Check className="size-3" aria-hidden="true" />
+                ) : item.today ? (
+                  <span className={styles.weekTodayDot} aria-hidden="true" />
+                ) : null}
+              </span>
+              <small aria-hidden="true">{WEEKDAY_ABBREVIATIONS[weekdayOf(item.day)]}</small>
+            </div>
+          ))}
+        </div>
+        <small className={styles.weekCaption}>A rhythm, not a streak.</small>
+      </section>
 
       <div className={styles.footerLinks}>
         <WorkspaceLink href={gridHref}>
@@ -364,6 +466,17 @@ function TodaySchedule({ now }: { now: number }) {
         <span>·</span>
         <WorkspaceLink href="/app/habits">Manage habits</WorkspaceLink>
       </div>
+
+      <GridCheckInDialog
+        userId={userId}
+        selection={cell}
+        logs={logs}
+        schedules={schedules}
+        exceptions={exceptions}
+        opener={opener}
+        fallbackFocus={habitHeading}
+        onClose={() => setCell(null)}
+      />
     </div>
   );
 }

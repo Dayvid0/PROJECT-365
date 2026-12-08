@@ -18,13 +18,8 @@ import { MonthlyRhythmWheel } from "@/components/analytics/monthly-rhythm-wheel"
 import { WeeklyReviewPanel } from "@/components/analytics/weekly-review-panel";
 import { ConquestHistory } from "@/components/conquest/conquest-history";
 import styles from "@/components/tracking/tracking.module.css";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { dailyScore, formatPercent, habitCompletionRate, shiftMonth, toMonthString } from "@/domain/calculations";
 import { scheduledDatesForRange } from "@/domain/schedule";
@@ -34,6 +29,26 @@ import { ReviewSectionNav } from "@/components/review/review-section-nav";
 
 type ViewMode = "weekly" | "monthly" | "yearly";
 const MODES: ViewMode[] = ["weekly", "monthly", "yearly"];
+
+function ChartPanel({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="border-t border-border/70 pt-6 first:border-t-0 first:pt-0">
+      <div className="mb-4">
+        <h2 className="font-serif text-xl font-medium tracking-tight">{title}</h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default function AnalyticsPage() {
   const userId = useWorkspaceUserId();
@@ -92,33 +107,35 @@ export default function AnalyticsPage() {
   return (
     <div className={cn("space-y-6", styles.page)}>
       <ReviewSectionNav />
-      <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
-        <div>
-          <span className={styles.eyebrow}>MEASURE WHAT MATTERS</span>
-          <h1 className={styles.title}>Analytics</h1>
-          <p className={styles.subtitle}>Trends across scheduled opportunities, not just logged days.</p>
-        </div>
-        <div
-          role="group"
-          aria-label="Analytics view"
-          className={cn("flex rounded-md border border-border bg-muted p-1", styles.chipRow)}
-        >
-          {MODES.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={viewMode === mode}
-              onClick={() => setViewMode(mode)}
-              className={cn(
-                "rounded px-3 py-1.5 text-xs font-semibold capitalize focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                viewMode === mode ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-              )}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Review"
+        title="Analytics"
+        description="Trends across scheduled opportunities, not just logged days. Everything here is computed from your own saved check-ins."
+        actions={
+          <div
+            role="group"
+            aria-label="Analytics view"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-muted/60 p-1"
+          >
+            {MODES.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={viewMode === mode}
+                onClick={() => setViewMode(mode)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors",
+                  viewMode === mode
+                    ? "bg-card text-foreground shadow-xs ring-1 ring-border/70"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       <WeeklyReviewPanel userId={userId} />
 
@@ -136,17 +153,19 @@ export default function AnalyticsPage() {
           <CardHeader><CardTitle>Could not load analytics</CardTitle></CardHeader>
         </Card>
       ) : isLoading ? (
-        <div className="h-96 animate-pulse rounded-lg bg-muted" />
+        <div className="h-96 animate-pulse rounded-xl bg-muted" />
       ) : activeHabits.length === 0 || allLogs.length === 0 ? (
-        <Card className="border-border bg-card">
-          <CardHeader className="items-center text-center">
-            <BarChart3 className="size-10 text-muted-foreground" />
-            <CardTitle>Nothing to chart yet</CardTitle>
-            <CardDescription>Log a few days in the grid and come back for trends.</CardDescription>
-          </CardHeader>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <BarChart3 className="size-9 text-muted-foreground" />
+            <div>
+              <p className="font-serif text-xl">Nothing to chart yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">Log a few days in the grid and come back for trends.</p>
+            </div>
+          </CardContent>
         </Card>
       ) : (
-        <>
+        <div className="space-y-8">
           <MonthlyRhythmWheel
             months={data?.months ?? []}
             habits={data?.habits ?? activeHabits}
@@ -155,70 +174,63 @@ export default function AnalyticsPage() {
             exceptions={exceptions}
           />
 
-          <Card className="border-border bg-card">
-            <CardHeader>
-              <CardTitle className={styles.panelTitle}>Daily scores</CardTitle>
-              <CardDescription className={styles.panelDescription}>One point per logged habit day; partial counts as half.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                  <LineChart data={lineData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                    <Tooltip formatter={(value) => `${value}%`} />
-                    <Line type="monotone" dataKey="value" stroke="var(--primary)" strokeWidth={2} dot={false} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+          <ChartPanel
+            title="Daily scores"
+            description="One point per logged habit day; partial counts as half."
+          >
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                <LineChart data={lineData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <Tooltip formatter={(value) => `${value}%`} />
+                  <Line type="monotone" dataKey="value" stroke="var(--primary)" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartPanel>
 
-          <Card className="border-border bg-card">
-            <CardHeader>
-              <CardTitle className={styles.panelTitle}>Habit performance</CardTitle>
-              <CardDescription className={styles.panelDescription}>Completion rate for your top eight habits.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                  <BarChart data={habitData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
-                    <Tooltip formatter={(value) => `${value}%`} />
-                    <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+          <ChartPanel
+            title="Habit performance"
+            description="Completion rate for your top eight habits."
+          >
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                <BarChart data={habitData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+                  <Tooltip formatter={(value) => `${value}%`} />
+                  <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartPanel>
 
-          <Card className="border-border bg-card">
-            <CardHeader>
-              <CardTitle className={styles.panelTitle}>Overall stats</CardTitle>
-              <CardDescription className={styles.panelDescription}>Every bar comes from your own saved check-ins.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <ChartPanel
+            title="Overall stats"
+            description="Every bar comes from your own saved check-ins."
+          >
+            <div className="space-y-3">
               {activeHabits.map((habit) => {
                 const rate = rateForHabit(habit.id);
                 const color = rate >= 0.7 ? "var(--color-complete)" : rate >= 0.4 ? "var(--color-partial)" : "var(--color-missed)";
                 return (
                   <div key={habit.id} className="grid grid-cols-[8rem_1fr_4rem] items-center gap-3">
-                    <span className="flex min-w-0 items-center gap-2 text-xs font-medium">
+                    <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                       <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: habit.color }} />
                       <span className="truncate">{habit.name}</span>
                     </span>
                     <div className={styles.barTrack}>
                       <div className={styles.barFill} style={{ width: `${rate * 100}%`, backgroundColor: color }} />
                     </div>
-                    <span className="text-right text-xs font-semibold tabular">{formatPercent(rate)}</span>
+                    <span className="text-right text-sm font-semibold tabular-nums">{formatPercent(rate)}</span>
                   </div>
                 );
               })}
-            </CardContent>
-          </Card>
+            </div>
+          </ChartPanel>
 
           <p className={styles.privacyNote}>
             <ShieldCheck className="size-4" aria-hidden="true" />
@@ -227,7 +239,7 @@ export default function AnalyticsPage() {
               No participant names, rankings, or progress feeds are shown here.
             </span>
           </p>
-        </>
+        </div>
       )}
     </div>
   );

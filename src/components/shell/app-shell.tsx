@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -34,6 +33,7 @@ import { DaymarkMark } from "@/components/brand/daymark-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DueNudgeToaster } from "@/components/today/due-nudge-toaster";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
+import { useWorkspaceNavigation } from "@/components/providers/workspace-navigation";
 import { Button } from "@/components/ui/button";
 import { useSignOut } from "@/lib/hooks/use-sign-out";
 import { useReminderCenter } from "@/lib/hooks/use-reminder-center";
@@ -112,6 +112,7 @@ export function AppShell({
   const { data: bootstrap } = useBootstrap(userId);
   const { dueCount } = useReminderCenter();
   const signOut = useSignOut();
+  const navigation = useWorkspaceNavigation();
   const isOnline = useOnlineStatus();
   const pendingCount = usePendingCheckIns(userId).length;
   const [moreOpen, setMoreOpen] = useState(false);
@@ -185,6 +186,11 @@ export function AppShell({
     ?? "Workspace";
 
   function navBadge(item: NavLeaf) { return item.badgeKey === "notifications" ? dueCount : 0; }
+
+  function requestSignOut(event: React.MouseEvent<HTMLButtonElement>) {
+    const proceed = () => { void signOut(); };
+    if (!navigation?.intercept(proceed, event.currentTarget)) proceed();
+  }
 
   const mobilePrimary: NavLeaf[] = [
     { href: "/app", label: "Overview", icon: LayoutDashboard },
@@ -311,7 +317,7 @@ export function AppShell({
             <span className={cn(styles.statusDot, (!isOnline || pendingCount > 0) && styles.statusDotAttention)} />
             {sidebarStatus}
           </div>
-          <Button variant="outline" className={styles.signOut} onClick={signOut}>
+          <Button variant="outline" className={styles.signOut} onClick={requestSignOut}>
             <LogOut className="size-4" /> Sign out
           </Button>
         </div>
@@ -330,11 +336,11 @@ export function AppShell({
 
           <div aria-live="polite" aria-atomic="true" className={styles.syncText}>
             {syncStatus}
-            {pendingCount > 0 && isOnline ? <Link href="/app/settings" className={styles.syncLink}>Review pending changes</Link> : null}
+            {pendingCount > 0 && isOnline ? <WorkspaceLink href="/app/settings" className={styles.syncLink}>Review pending changes</WorkspaceLink> : null}
           </div>
 
           <div className={styles.topbarActions}>
-            {isOwner && isOnline && <Link href="/usage-dashboard" prefetch={false} className="inline-flex items-center gap-1.5 rounded px-2 py-2 text-xs font-semibold text-[var(--chrome-foreground)]" aria-label="Owner dashboard"><ShieldCheck className="size-4" /><span className="hidden sm:inline">Owner dashboard</span></Link>}
+            {isOwner && isOnline && <WorkspaceLink href="/usage-dashboard" prefetch={false} className="inline-flex items-center gap-1.5 rounded px-2 py-2 text-xs font-semibold text-[var(--chrome-foreground)]" aria-label="Owner dashboard"><ShieldCheck className="size-4" /><span className="hidden sm:inline">Owner dashboard</span></WorkspaceLink>}
             {pendingCount > 0 ? (
               <span className={cn(styles.statusPill, styles.pendingPill)}><CloudOff className="size-3" />{pendingCount} pending</span>
             ) : !isOnline ? (
@@ -343,7 +349,7 @@ export function AppShell({
             <span className={styles.topAvatar} aria-hidden="true">{initial}</span>
             <div className={styles.themeControl}><ThemeToggle compact /></div>
             <div className={styles.mobileSignOut}>
-              <Button variant="ghost" size="icon" aria-label="Sign out" onClick={signOut}><LogOut className="size-4" /></Button>
+              <Button variant="ghost" size="icon" aria-label="Sign out" onClick={requestSignOut}><LogOut className="size-4" /></Button>
             </div>
           </div>
         </header>
@@ -369,7 +375,10 @@ export function AppShell({
                     const Icon = item.icon;
                     return (
                       <WorkspaceLink key={item.href} href={item.href} aria-current={active ? "page" : undefined}
-                        className={cn(styles.moreLink, active && styles.moreLinkActive)} onClick={() => setMoreOpen(false)}>
+                         className={cn(styles.moreLink, active && styles.moreLinkActive)} onClick={() => {
+                           setMoreOpen(false);
+                           moreButtonRef.current?.focus({ preventScroll: true });
+                         }}>
                         <Icon className="size-4" />
                         <span>{item.label}</span>
                         {badge > 0 ? <span className={styles.navBadge} aria-hidden="true">{badge}</span> : null}

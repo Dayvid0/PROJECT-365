@@ -115,13 +115,13 @@ describe("insights", () => {
   it("returns independent indicators with no aggregate score and handles empty/partial data", async () => {
     await journalRepository.create(userA, { entryDate: "2026-12-07", body: "journal for insights" });
     const insights = await insightsRepository.get(userA, new Date("2026-12-07T12:00:00.000Z"));
-    expect((insights as any).score).toBeUndefined();
-    expect((insights as any).lifeScore).toBeUndefined();
+    expect(insights).not.toHaveProperty("score");
+    expect(insights).not.toHaveProperty("lifeScore");
     expect(insights.range.from).toBe("2026-11-08");
     expect(insights.range.to).toBe("2026-12-07");
     expect(insights.productivity).toHaveProperty("completedInRange");
     expect(insights.habitConsistency.definition).toContain("authoritative");
-    expect(insights.finance.definition).toContain("Ledger-derived");
+    expect(insights.finance).toEqual({ state: "no-accounts" });
     expect(insights.personalDevelopment.journalEntriesInRange).toBeGreaterThanOrEqual(1);
     // insufficient-data/nullable states are represented, not fake percentages
     expect(insights.habitConsistency.completionRatePercent === null || typeof insights.habitConsistency.completionRatePercent === "number").toBe(true);

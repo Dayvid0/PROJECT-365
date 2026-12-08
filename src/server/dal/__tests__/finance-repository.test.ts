@@ -37,9 +37,11 @@ vi.mock("@/server/db", async () => {
 });
 
 import { parseFinanceWorkbook } from "@/domain/finance/import";
-import { createFinanceTransactionSchema, financeImportCommitSchema } from "@/domain/finance/validation";
+import { createFinanceAccountSchema, createFinanceRecurringSchema, createFinanceTransactionSchema, financeImportCommitSchema } from "@/domain/finance/validation";
 import { users } from "@/server/db/schema";
 import { financeRepository } from "../finance-repository";
+import { insightsRepository } from "../insights-repository";
+import { overviewRepository } from "../overview-repository";
 
 const userId = "finance-repository-test-user";
 const debtId = "seed-debt-workbook-loans";
@@ -47,6 +49,66 @@ const debtId = "seed-debt-workbook-loans";
 function metric(bootstrap: Awaited<ReturnType<typeof financeRepository.getBootstrap>>, label: string) {
   return bootstrap.overview.metrics.find((item) => item.label === label)?.value;
 }
+
+describe("finance summaries use recorded account balances, not cents", () => {
+  const primary = "qa-finance-summary";
+  const second = "qa-finance-second";
+  const unverified = "qa-finance-unverified";
+  beforeAll(async () => {
+    await testState.connection!.db.insert(users).values([primary, second, unverified].map((id) => ({
+      id, name: id, email: `${id}@example.test`, createdAt: new Date(), updatedAt: new Date(),
+    })));
+  });
+
+  const addAccount = (owner: string, type: "cash" | "savings" | "bank", currency: string, openingBalance: number) =>
+    financeRepository.create(owner, "accounts", createFinanceAccountSchema.parse({ name: `${type} ${currency}`, type, currency, openingBalance }));
+
+  it("reconciles both workspace surfaces with the ledger and uses the linked account currency for recurring expenses", async () => {
+    const cash = await addAccount(primary, "cash", "UGX", 440_000);
+    await addAccount(primary, "savings", "UGX", 250_000);
+    const euro = await addAccount(primary, "bank", "EUR", 60);
+    await financeRepository.create(primary, "transactions", createFinanceTransactionSchema.parse({
+      accountId: cash.id, type: "income", amount: 10_000, description: "Recorded income", occurredOn: "2026-12-01", datePrecision: "day",
+    }));
+    const today = new Date().toISOString().slice(0, 10);
+    for (const rule of [
+      { accountId: cash.id, amount: 25_000, type: "expense" },
+      { accountId: euro.id, amount: 20, type: "expense" },
+      { accountId: cash.id, amount: 800, type: "income" },
+      { accountId: cash.id, amount: 1_000, type: "expense", endDate: "2026-01-01", isActive: false },
+    ]) {
+      await financeRepository.create(primary, "recurring", createFinanceRecurringSchema.parse({
+        name: "QA next run", cadence: "monthly", nextRunDate: today, ...rule,
+      }));
+    }
+    const ledger = await financeRepository.getBootstrap(primary);
+    expect(ledger.accounts.find(({ id }) => id === cash.id)?.currentBalance).toBe(450_000);
+    const expected = { state: "available", currency: "UGX", allAccountBalance: 700_000, liquidBalance: 450_000,
+      upcomingObligations30d: 25_000, liquidAfterObligations: 425_000, upcomingCount: 1, excludedCurrencies: ["EUR"] };
+    expect(await financeRepository.getSummary(primary)).toEqual(expected);
+    expect((await overviewRepository.get(primary, today)).finance).toEqual({ summary: expected });
+    expect((await insightsRepository.get(primary)).finance).toEqual(expected);
+  });
+
+  it("distinguishes no accounts, unreported foreign balances and real zero in a non-default currency", async () => {
+    expect(await financeRepository.getSummary(second)).toEqual({ state: "no-accounts" });
+    await addAccount(second, "cash", "USD", 0);
+    expect(await financeRepository.getSummary(second)).toEqual({ state: "no-reporting-accounts", currency: "UGX", excludedCurrencies: ["USD"] });
+    await financeRepository.updatePreferences(second, { currency: "USD" });
+    expect(await financeRepository.getSummary(second)).toEqual({ state: "available", currency: "USD", allAccountBalance: 0,
+      liquidBalance: 0, upcomingObligations30d: 0, liquidAfterObligations: 0, upcomingCount: 0, excludedCurrencies: [] });
+  });
+
+  it("does not present a reporting balance after an unconverted cross-currency transfer", async () => {
+    const source = await addAccount(unverified, "cash", "UGX", 450_000);
+    const destination = await addAccount(unverified, "bank", "EUR", 60);
+    await financeRepository.create(unverified, "transactions", createFinanceTransactionSchema.parse({
+      accountId: source.id, relatedAccountId: destination.id, type: "transfer", amount: 10_000,
+      description: "Legacy transfer without FX", occurredOn: "2026-12-01", datePrecision: "day",
+    }));
+    expect(await financeRepository.getSummary(unverified)).toEqual({ state: "unavailable" });
+  });
+});
 
 describe("finance repository derivation with workbook history", () => {
   beforeAll(async () => {

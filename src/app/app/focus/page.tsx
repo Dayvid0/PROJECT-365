@@ -4,19 +4,20 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Pause, Play, Square, XCircle } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { StatCard } from "@/components/ui/stat-card";
 import { elapsedFocusSeconds } from "@/domain/focus";
 import { apiFetch } from "@/lib/api";
 import { useFocus, useFocusAction, useStartFocus } from "@/lib/hooks/use-focus";
 import { scopedRequest } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
-import { PageHeader } from "@/components/ui/page-header";
 
 function fmtSeconds(total: number): string {
   const s = Math.max(0, Math.floor(total));
@@ -24,6 +25,16 @@ function fmtSeconds(total: number): string {
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m ${sec}s`;
+}
+
+function fmtClock(total: number): string {
+  const s = Math.max(0, Math.floor(total));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(sec).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 export default function FocusPage() {
@@ -93,115 +104,182 @@ export default function FocusPage() {
   const activeElapsed = useMemo(() => (active ? elapsedFocusSeconds(active, now) : 0), [active, now]);
   const handoffHref = handoffIntent ? (handoffIntent.type === "task" ? `/app/tasks/${handoffIntent.id}` : handoffIntent.type === "goal" ? `/app/goals/${handoffIntent.id}` : `/app/habits/${handoffIntent.id}`) : null;
   const handoffName = handoffIntent ? (linkValidation.resolvedLabel || handoffIntent.label || handoffIntent.type) : null;
+  const running = active?.status === "running";
 
   return (
     <div className={cn("space-y-6", styles.page)}>
       <PageHeader
-        eyebrow="FOCUS"
-        title="Focus sessions"
-        description="Track actual focus time. Sessions are separate from habit timers and do not auto-complete tasks or habits."
+        eyebrow="Focus"
+        title="Focus"
+        description="Protect one block of attention at a time. Sessions are separate from habit timers and never auto-complete linked work."
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-border bg-card"><CardHeader className="pb-2"><CardDescription>Today (focus)</CardDescription><CardTitle className="text-2xl">{fmtSeconds(summary?.todaySeconds ?? 0)}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{summary?.completedToday ?? 0} completed session(s)</CardContent></Card>
-        <Card className="border-border bg-card"><CardHeader className="pb-2"><CardDescription>This week (focus)</CardDescription><CardTitle className="text-2xl">{fmtSeconds(summary?.weekSeconds ?? 0)}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{summary?.completedThisWeek ?? 0} completed session(s)</CardContent></Card>
-        <Card className="border-border bg-card"><CardHeader className="pb-2"><CardDescription>Active session</CardDescription><CardTitle className="text-2xl">{active ? fmtSeconds(activeElapsed) : "None"}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{active ? `${active.kind} · ${active.status}` : "Start a session when ready."}</CardContent></Card>
-      </div>
+      {handoffIntent && handoffHref ? (
+        <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-wash)] px-4 py-3 text-sm">
+          <p className="font-medium">Focus handoff preserved</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            You opened Focus for {handoffIntent.type} {handoffName ? `“${handoffName}”` : ""}. The current session is still active and was not changed.
+          </p>
+          {linkValidation.status === "invalid" ? <p className="mt-2 text-xs text-destructive">{linkValidation.message ?? "Linked record is not accessible."}</p> : null}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" asChild><Link href={handoffHref}>Open intended {handoffIntent.type}</Link></Button>
+            <Button variant="ghost" size="sm" onClick={() => { setHandoffIntent(null); setLinkType("none"); setLinkId(""); setLinkValidation({ status: "idle" }); }}>Dismiss</Button>
+          </div>
+        </div>
+      ) : null}
 
-      <Card className="border-border bg-card">
-        <CardHeader>
-          <CardTitle className="text-base">{active ? "Current session" : "Start a focus session"}</CardTitle>
-          <CardDescription>{active ? "Pause, resume, complete, or cancel. Completing does not auto-complete linked tasks/habits." : "Only one active session at a time."}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      {/* The hero timer. */}
+      <Card className="overflow-hidden">
+        <div className="bg-[var(--ink)] px-6 py-10 text-center text-[var(--cream)] sm:px-10 sm:py-14">
+          <div className="flex items-center justify-center gap-2">
+            <span
+              className={cn(
+                "size-2 rounded-full",
+                active ? (running ? "animate-pulse bg-[var(--lime)]" : "bg-[var(--chart-caution)]") : "bg-[var(--rail-muted)]"
+              )}
+              aria-hidden="true"
+            />
+            <span className="text-[0.6875rem] font-semibold tracking-[0.18em] text-[var(--rail-muted)] uppercase">
+              {active ? (running ? "Running" : "Paused") : "Ready"}
+            </span>
+          </div>
+
+          <p className="mt-6 font-serif text-[clamp(3.75rem,15vw,7rem)] leading-none font-medium tracking-[-0.04em] tabular-nums">
+            {active ? fmtClock(activeElapsed) : "00:00"}
+          </p>
+
+          <p className="mt-4 text-sm text-[var(--rail-muted)]">
+            {active
+              ? `${active.kind === "break" ? "Break" : "Focus"}${active.label ? ` · ${active.label}` : ""}`
+              : "No session running. Start when you are ready."}
+          </p>
+
+          {active?.linkedEntityType && active.linkedEntityId ? (
+            <p className="mt-1 text-xs text-[var(--rail-muted)]">
+              Linked to{" "}
+              <Link
+                className="underline underline-offset-2 hover:text-[var(--cream)]"
+                href={active.linkedEntityType === "task" ? `/app/tasks/${active.linkedEntityId}` : active.linkedEntityType === "goal" ? `/app/goals/${active.linkedEntityId}` : "/app/habits"}
+              >
+                {active.linkedEntityType}
+              </Link>
+            </p>
+          ) : null}
+
           {active ? (
-            <div className="space-y-3">
-              {handoffIntent && handoffHref ? (
-                <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-                  <p className="font-medium">Focus handoff preserved</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    You opened Focus for {handoffIntent.type} {handoffName ? `“${handoffName}”` : ""}. The current session is still active and was not changed.
-                    Finish, pause, or cancel it before starting a new linked session.
-                  </p>
-                  {linkValidation.status === "invalid" ? <p className="mt-2 text-xs text-destructive">{linkValidation.message ?? "Linked record is not accessible."}</p> : null}
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" asChild><Link href={handoffHref}>Open intended {handoffIntent.type}</Link></Button>
-                    <Button variant="ghost" size="sm" onClick={() => { setHandoffIntent(null); setLinkType("none"); setLinkId(""); setLinkValidation({ status: "idle" }); }}>Dismiss</Button>
-                  </div>
-                </div>
-              ) : null}
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={active.status === "running" ? "default" : "secondary"}>{active.status}</Badge>
-                <span className="text-sm font-medium">{active.label || (active.kind === "break" ? "Break" : "Focus session")}</span>
-                {active.linkedEntityType && active.linkedEntityId ? (
-                  <span className="text-xs text-muted-foreground">
-                    Linked: {active.linkedEntityType === "task" ? <Link className="underline underline-offset-2" href={`/app/tasks/${active.linkedEntityId}`}>task</Link> : active.linkedEntityType === "goal" ? <Link className="underline underline-offset-2" href={`/app/goals/${active.linkedEntityId}`}>goal</Link> : <Link className="underline underline-offset-2" href="/app/habits">habit</Link>}
-                  </span>
-                ) : null}
-              </div>
-              <div className="text-3xl font-semibold tabular-nums">{fmtSeconds(activeElapsed)}</div>
-              <div className="flex flex-wrap gap-2">
-                {active.status === "running" ? <Button variant="outline" onClick={() => action.mutate({ id: active.id, action: "pause" })} disabled={action.isPending}><Pause className="size-4" /> Pause</Button> : <Button variant="outline" onClick={() => action.mutate({ id: active.id, action: "resume" })} disabled={action.isPending}><Play className="size-4" /> Resume</Button>}
-                <Button onClick={() => action.mutate({ id: active.id, action: "complete", note: note.trim() || null })} disabled={action.isPending}><Square className="size-4" /> Complete</Button>
-                <Button variant="ghost" onClick={() => { if (window.confirm("Cancel this session?")) action.mutate({ id: active.id, action: "cancel", note: note.trim() || null }); }} disabled={action.isPending}><XCircle className="size-4" /> Cancel</Button>
-              </div>
-              <div className="grid gap-1.5 max-w-xl">
-                <Label htmlFor="focus-note">Session note (optional)</Label>
-                <Input id="focus-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" maxLength={2000} />
-              </div>
+            <div className="mx-auto mt-8 flex max-w-xl flex-wrap items-center justify-center gap-2">
+              {running ? (
+                <Button size="lg" variant="secondary" onClick={() => action.mutate({ id: active.id, action: "pause" })} disabled={action.isPending}>
+                  <Pause className="size-4" /> Pause
+                </Button>
+              ) : (
+                <Button size="lg" onClick={() => action.mutate({ id: active.id, action: "resume" })} disabled={action.isPending}>
+                  <Play className="size-4" /> Resume
+                </Button>
+              )}
+              <Button size="lg" onClick={() => action.mutate({ id: active.id, action: "complete", note: note.trim() || null })} disabled={action.isPending}>
+                <Square className="size-4" /> Complete
+              </Button>
+              <Button
+                size="lg"
+                variant="ghost"
+                className="text-[var(--rail-muted)] hover:bg-white/10 hover:text-[var(--cream)]"
+                onClick={() => { if (window.confirm("Cancel this session?")) action.mutate({ id: active.id, action: "cancel", note: note.trim() || null }); }}
+                disabled={action.isPending}
+              >
+                <XCircle className="size-4" /> Cancel
+              </Button>
             </div>
           ) : (
-            <div className="grid gap-3 max-w-xl">
-              <div className="grid gap-1.5"><Label htmlFor="focus-label">Label (optional)</Label><Input id="focus-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Deep work, study..." maxLength={160} /></div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="grid gap-1.5"><Label>Type</Label>
-                  <Select value={kind} onValueChange={(v) => setKind(v as "focus" | "break")}>
-                    <SelectTrigger aria-label="Session type"><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="focus">Focus</SelectItem><SelectItem value="break">Break</SelectItem></SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5"><Label>Link (optional)</Label>
-                  <Select value={linkType} onValueChange={(v) => { setLinkType(v as typeof linkType); if (v === "none") { setLinkId(""); setHandoffIntent(null); setLinkValidation({ status: "idle" }); } }}>
-                    <SelectTrigger aria-label="Link type"><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="none">None</SelectItem><SelectItem value="task">Task</SelectItem><SelectItem value="habit">Habit</SelectItem><SelectItem value="goal">Goal</SelectItem></SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5"><Label htmlFor="focus-link-id">Linked ID</Label><Input id="focus-link-id" value={linkId} onChange={(e) => { setLinkId(e.target.value); setHandoffIntent(null); }} placeholder="Entity ID" disabled={linkType === "none"} /></div>
-              </div>
-              {linkType !== "none" && linkId.trim() ? (
-                <div className="text-xs">
-                  {linkValidation.status === "checking" ? <p className="text-muted-foreground">Checking linked {linkType}…</p> : null}
-                  {linkValidation.status === "valid" ? <p className="text-muted-foreground">Linked {linkType}{linkValidation.resolvedLabel ? `: ${linkValidation.resolvedLabel}` : ""} found.</p> : null}
-                  {linkValidation.status === "invalid" ? (
-                    <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
-                      <p className="text-destructive">{linkValidation.message ?? "Linked record is not accessible."}</p>
-                      <div className="mt-2 flex gap-2">
-                        <Button type="button" variant="outline" size="sm" onClick={() => { setLinkType("none"); setLinkId(""); setHandoffIntent(null); setLinkValidation({ status: "idle" }); }}>Remove link</Button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-              <div>
-                <Button onClick={() => start.mutate({ kind, label: label.trim() || null, linkedEntityType: linkType === "none" ? null : linkType, linkedEntityId: linkType === "none" ? null : (linkId.trim() || null), note: note.trim() || null })} disabled={start.isPending || (linkType !== "none" && !linkId.trim()) || linkValidation.status === "invalid" || linkValidation.status === "checking"}><Play className="size-4" /> Start session</Button>
-              </div>
+            <div className="mx-auto mt-8 flex max-w-xl justify-center">
+              <Button
+                size="lg"
+                onClick={() => start.mutate({ kind, label: label.trim() || null, linkedEntityType: linkType === "none" ? null : linkType, linkedEntityId: linkType === "none" ? null : (linkId.trim() || null), note: note.trim() || null })}
+                disabled={start.isPending || (linkType !== "none" && !linkId.trim()) || linkValidation.status === "invalid" || linkValidation.status === "checking"}
+              >
+                <Play className="size-4" /> Start session
+              </Button>
             </div>
           )}
-        </CardContent>
+        </div>
+
+        {active ? (
+          <CardContent className="space-y-2 pt-5">
+            <Label htmlFor="focus-note">Session note (optional)</Label>
+            <Input id="focus-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" maxLength={2000} />
+            <p className="text-xs text-muted-foreground">Completing a session does not auto-complete linked tasks, habits, or goals.</p>
+          </CardContent>
+        ) : (
+          <CardContent className="grid gap-4 pt-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-1.5"><Label htmlFor="focus-label">Label (optional)</Label><Input id="focus-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Deep work, study..." maxLength={160} /></div>
+              <div className="grid gap-1.5">
+                <Label>Type</Label>
+                <Select value={kind} onValueChange={(v) => setKind(v as "focus" | "break")}>
+                  <SelectTrigger aria-label="Session type"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="focus">Focus</SelectItem><SelectItem value="break">Break</SelectItem></SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-[1fr_1fr]">
+              <div className="grid gap-1.5">
+                <Label>Link (optional)</Label>
+                <Select value={linkType} onValueChange={(v) => { setLinkType(v as typeof linkType); if (v === "none") { setLinkId(""); setHandoffIntent(null); setLinkValidation({ status: "idle" }); } }}>
+                  <SelectTrigger aria-label="Link type"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="none">None</SelectItem><SelectItem value="task">Task</SelectItem><SelectItem value="habit">Habit</SelectItem><SelectItem value="goal">Goal</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1.5"><Label htmlFor="focus-link-id">Linked ID</Label><Input id="focus-link-id" value={linkId} onChange={(e) => { setLinkId(e.target.value); setHandoffIntent(null); }} placeholder="Entity ID" disabled={linkType === "none"} /></div>
+            </div>
+            {linkType !== "none" && linkId.trim() ? (
+              <div className="text-xs">
+                {linkValidation.status === "checking" ? <p className="text-muted-foreground">Checking linked {linkType}…</p> : null}
+                {linkValidation.status === "valid" ? <p className="text-muted-foreground">Linked {linkType}{linkValidation.resolvedLabel ? `: ${linkValidation.resolvedLabel}` : ""} found.</p> : null}
+                {linkValidation.status === "invalid" ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                    <p className="text-destructive">{linkValidation.message ?? "Linked record is not accessible."}</p>
+                    <div className="mt-2 flex gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={() => { setLinkType("none"); setLinkId(""); setHandoffIntent(null); setLinkValidation({ status: "idle" }); }}>Remove link</Button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </CardContent>
+        )}
       </Card>
 
-      <Card className="border-border bg-card">
-        <CardHeader><CardTitle className="text-base">Session history</CardTitle><CardDescription>Recent sessions (most recent first).</CardDescription></CardHeader>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+        <StatCard label="Today" value={fmtSeconds(summary?.todaySeconds ?? 0)} detail={`${summary?.completedToday ?? 0} completed sessions`} />
+        <StatCard label="This week" value={fmtSeconds(summary?.weekSeconds ?? 0)} detail={`${summary?.completedThisWeek ?? 0} completed sessions`} />
+        <StatCard
+          label="Active"
+          value={active ? fmtClock(activeElapsed) : "None"}
+          detail={active ? `${active.kind} · ${active.status}` : "Start a session when ready."}
+        />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-serif text-xl">Session history</CardTitle>
+          <p className="text-sm text-muted-foreground">Most recent first.</p>
+        </CardHeader>
         <CardContent>
-          {isLoading ? <div className="h-24 animate-pulse rounded bg-muted" /> : isError ? <p className="text-sm text-destructive">Could not load focus sessions.</p> : sessions.length === 0 ? <p className="text-sm text-muted-foreground">No focus sessions yet.</p> : (
-            <div className="space-y-2">
+          {isLoading ? (
+            <div className="h-24 animate-pulse rounded-lg bg-muted" />
+          ) : isError ? (
+            <p className="text-sm text-destructive">Could not load focus sessions.</p>
+          ) : sessions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No focus sessions yet.</p>
+          ) : (
+            <div className="divide-y divide-border/70">
               {sessions.map((s) => (
-                <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
+                <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{s.label || (s.kind === "break" ? "Break" : "Focus")}</span>
                       <Badge variant="secondary">{s.status}</Badge>
-                      <span className="text-muted-foreground">{fmtSeconds(elapsedFocusSeconds(s, now))}</span>
+                      <span className="text-sm text-muted-foreground tabular-nums">{fmtSeconds(elapsedFocusSeconds(s, now))}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {new Date(s.startedAt).toLocaleString()}{s.endedAt ? ` → ${new Date(s.endedAt).toLocaleString()}` : ""}

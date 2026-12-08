@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useWorkspaceNavigation } from "@/components/providers/workspace-navigation";
 import { usePushNotifications } from "@/lib/hooks/use-push";
 import { useReminderCenter } from "@/lib/hooks/use-reminder-center";
 
@@ -40,6 +41,7 @@ function saveSeen(seen: Set<string>): void {
  */
 export function DueNudgeToaster() {
   const router = useRouter();
+  const navigation = useWorkspaceNavigation();
   const { statuses, profile, isLoading } = useReminderCenter();
   const userId = profile.user?.id;
   const push = usePushNotifications(userId ?? "");
@@ -60,11 +62,14 @@ export function DueNudgeToaster() {
       push.send.mutate(status.habitId);
       toast(`In-app nudge: ${status.habitName} is due now`, {
         description: `${status.resumedAt === undefined ? `Scheduled for ${status.time}.` : "Snooze ended."} This appeared because Daymark is open.`,
-        action: { label: "Go to Today", onClick: () => router.push("/app/today") },
+        action: { label: "Go to Today", onClick: () => {
+          const proceed = () => router.push("/app/today");
+          if (!navigation?.intercept(proceed)) proceed();
+        } },
       });
     }
     if (changed) saveSeen(seen);
-  }, [isLoading, profile.date, profile.enabled, push.send, router, statuses, userId]);
+  }, [isLoading, navigation, profile.date, profile.enabled, push.send, router, statuses, userId]);
 
   return null;
 }

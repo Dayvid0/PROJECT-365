@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { ulid } from "ulidx";
 import {
   buildFinanceMonthPage,
@@ -8,7 +8,7 @@ import {
   deriveLedgerState,
   financeMonthNow,
 } from "@/domain/finance/calculations";
-import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
+import { FINANCE_DEFAULT_CURRENCY, isLiquidFinanceAccount } from "@/domain/finance/constants";
 import type { FinanceBackupInput } from "@/domain/finance/backup";
 import { buildWorkbookSeed, FINANCE_SEED_BATCH_ID, type WorkbookSeed } from "@/domain/finance/seed";
 import type {
@@ -383,27 +383,59 @@ export const financeRepository = {
   },
 
   async getSummary(userId: string): Promise<FinanceSummary> {
-    const [prefs, accounts, recurring] = await Promise.all([
-      this.getPreferences(userId),
+    // Read one ledger snapshot; a summary read must not create preferences.
+    const [[prefs], accounts, recurring, transfers] = await db.batch([
+      db.select({ currency: financePreferences.currency }).from(financePreferences).where(eq(financePreferences.userId, userId)),
       db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
       db.select().from(financeRecurringRules).where(and(eq(financeRecurringRules.userId, userId), eq(financeRecurringRules.isActive, true))),
+      db.selectDistinct({ from: financeTransactions.accountId, to: financeTransactions.relatedAccountId }).from(financeTransactions)
+        .where(and(eq(financeTransactions.userId, userId), inArray(financeTransactions.type, ["transfer", "savings_allocation"]), isNotNull(financeTransactions.relatedAccountId))),
     ]);
-    const totalCurrentBalance = accounts.reduce((sum, a) => sum + (a.currentBalance ?? 0), 0);
+    if (!accounts.length) return { state: "no-accounts" };
+
+    const currency = (prefs?.currency ?? FINANCE_DEFAULT_CURRENCY).trim().toUpperCase();
+    const codes = new Map(accounts.map((account) => [account.id, account.currency.trim().toUpperCase()]));
+    const excludedCurrencies = [...new Set([...codes.values()].filter((code) => code !== currency))].sort();
+    const reportingAccounts = accounts.filter((account) => codes.get(account.id) === currency);
+    if (!reportingAccounts.length) return { state: "no-reporting-accounts", currency, excludedCurrencies };
+    // Ledger replay records one amount on both sides; there is no FX rate or second amount to verify.
+    if (transfers.some(({ from, to }) => {
+      const fromCode = codes.get(from);
+      const toCode = to ? codes.get(to) : undefined;
+      return fromCode !== toCode && (fromCode === currency || toCode === currency);
+    })) return { state: "unavailable" };
+
     const today = new Date().toISOString().slice(0, 10);
     const horizon = addDaysToDateKey(today, 30);
     const upcoming = recurring.filter((r) => {
-      if (!r.nextRunDate) return false;
       if (r.nextRunDate < today || r.nextRunDate > horizon) return false;
-      if (r.endDate && r.endDate < today) return false;
+      if (r.endDate && r.endDate < r.nextRunDate) return false;
       return ["expense", "loan_repayment", "interest"].includes(r.type);
     });
-    const upcomingObligations30d = upcoming.reduce((sum, r) => sum + (r.amount ?? 0), 0);
+    // An obligation without an owned account has no trustworthy currency.
+    if (upcoming.some((rule) => !codes.has(rule.accountId))) return { state: "unavailable" };
+    const reportingObligations = upcoming.filter((rule) => codes.get(rule.accountId) === currency);
+    if (reportingAccounts.some((account) => !Number.isSafeInteger(account.currentBalance)) ||
+        reportingObligations.some((rule) => !Number.isSafeInteger(rule.amount) || rule.amount <= 0)) {
+      return { state: "unavailable" };
+    }
+
+    const allAccountBalance = reportingAccounts.reduce((sum, account) => sum + account.currentBalance, 0);
+    const liquidBalance = reportingAccounts.filter(isLiquidFinanceAccount).reduce((sum, account) => sum + account.currentBalance, 0);
+    const upcomingObligations30d = reportingObligations.reduce((sum, rule) => sum + rule.amount, 0);
+    const liquidAfterObligations = liquidBalance - upcomingObligations30d;
+    if (![allAccountBalance, liquidBalance, upcomingObligations30d, liquidAfterObligations].every(Number.isSafeInteger)) {
+      return { state: "unavailable" };
+    }
     return {
-      currency: prefs.currency,
-      totalCurrentBalance,
+      state: "available",
+      currency,
+      allAccountBalance,
+      liquidBalance,
       upcomingObligations30d,
-      availableBalance: totalCurrentBalance - upcomingObligations30d,
-      upcomingCount: upcoming.length,
+      liquidAfterObligations,
+      upcomingCount: reportingObligations.length,
+      excludedCurrencies,
     };
   },
 

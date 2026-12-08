@@ -19,13 +19,13 @@ Living reference for what the product currently includes. Update this file when 
 
 - **Tasks** — Create/edit/complete/reopen/cancel/archive tasks with priority, energy, due date, scheduled date/time, tags, and one-level subtasks. Task detail shows activity history. (Live)
 - **Task recurrence** — Daily/weekly/monthly recurrence rules materialize real task occurrences (idempotent, 12-month horizon). Rule updates preserve completed/user-modified occurrences; ending a rule stops future untouched occurrences. (Live)
-- **Planner** — Month/week/day calendar view with URL state, task/event rendering, habit projections (read-only), task reschedule action, and one-off event create/edit/archive. (Live; drag/drop reschedule not yet implemented)
-- **Overview (`/app`)** — Unified daily overview with today/overdue tasks, habit progress, next-7-days timeline, and finance summary (balance/upcoming obligations) plus Analytics/Finance links. (Live)
+- **Planner** — Month/week/day calendar with URL state, overlap lanes and a compact mobile week agenda. All-day commitments come before grouped read-only habit projections. A labeled date list exposes all items and their details; task rescheduling and one-off event create/edit/archive use existing actions. (Live; drag/drop reschedule not yet implemented)
+- **Overview (`/app`)** — Unified daily overview anchored by today's schedule, with attention, focus status, a real-data snapshot, the next seven days, and recorded Finance balances with a link to Accounts. (Live)
 
 ## Habits & tracking
 
 - **Habit management** — Create/edit/archive habits with category/color/schedule-related settings. (Live)
-- **Today view** — Completion summary, Daily Conquest, the week strip, reflection, reminders, and a Grid link that opens the selected date. The habit checklist is not repeated here. (Live)
+- **Today view** — Completion summary plus a direct habit check-in list for the selected day, where each scheduled habit opens the existing per-occurrence check-in dialog (partial progress, count/timer values, notes, excuse/remove). Also Daily Conquest, a quote card, the week strip, reflection, reminders, and a Grid link that opens the selected date. (Live)
 - **Grid view** — Open a monthly cell to edit an individual check-in, including partial progress, count or timer values, and notes. Check-ins can queue offline. Excusing a day or removing a saved check-in needs a connection. Weeks follow the user's Monday or Sunday start. (Live)
 - **Habit detail** — Per-habit history/progress view, including a 12-month heatmap over real days. (Live)
 - **Week start preference** — Onboarding and Settings let each user choose Monday or Sunday as the first day of the week; grids, Today week strip, and heatmaps align to it while months may start on any weekday. (Live)
@@ -35,21 +35,21 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Journal
 
-- **Journal** — Private journal entries (date/title/body/tags), search/filter, edit/delete, and explicit import from weekly review reflection. (Live)
+- **Journal** — Private journal entries (date/title/body/tags), search/filter, edit/delete, and explicit import from weekly review reflection. Unsaved edits prompt before switching entries or leaving via workspace navigation; supported browsers warn before a document unload. Unsaved text is not stored or synced, and same-document recovery is limited to the current signed-in workspace in memory. (Live)
 
 ## Goals
 
-- **Goals (personal)** — Personal goals (distinct from finance savings/debt) with start/target dates, measurable progress history, milestones, status/review/completion, and lightweight links to existing habit/task/finance/journal records (no duplicate records). (Live)
+- **Goals (personal)** — Personal goals (distinct from finance savings/debt) with dates, progress history, milestones, status, review notes and lightweight record links. The create/edit dialog keeps its header and actions outside the scrolling fields and retains input on failed saves. (Live)
 
 ## Focus & insights
 
 - **Focus sessions** — Start/pause/resume/complete/cancel focus sessions with actual elapsed time, optional task/habit/goal link, notes, history, and daily/weekly summaries. Separate from habit timers; does not auto-complete tasks or create habit check-ins. (Live)
-- **Insights** — Read-only independent indicators for productivity, habit consistency (authoritative habit analytics), finance (ledger-derived summary), and personal development (goals/milestones/journal/reading/focus). No aggregate life score; insufficient-data states shown. (Live)
+- **Insights** — Read-only indicators for productivity, habit consistency, finance and personal development. Finance uses the same ledger summary as Overview: reporting-currency all-account and liquid balances, and liquid after upcoming recurring obligations. Other currencies are not added or converted; missing or unverified amounts are withheld. No aggregate life score. (Live)
 
 ## Analytics & reflection
 
 - **Dashboard (`/app`)** — Monthly completion summary, weekly averages, habit highlights, privacy note. (Live)
-- **Analytics** — Analytics view for habit progress. (Live)
+- **Analytics** — Weekly/monthly/yearly habit-progress trends, daily-score line chart, top-habit performance bars, per-habit rate bars, monthly rhythm wheel, conquest history, and weekly review. (Live)
 - **Weekly review** — Private weekly metrics and a three-page journal in Analytics. Explicitly saved answers stay in the current browser, separated by account and week; they never sync. Previously synced notes remain available separately and in account backups. (Live; journal answers device-only)
 - **Daily reflection (preview UI)** — First-open-per-local-day reflection card with deterministic item selection, save/continue/turn off, local persistence. (Preview)
 - **Daily reflection backend** — `daily_reflections` table + GET/PUT API + preference flag (`dailyReflectionEnabled`); preview UI syncs when available. (Backend-ready/partial wiring)
@@ -99,6 +99,8 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-08: WP10.2 corrects unsaved Journal switches, dense Planner overflow, Overview/Insights finance reconciliation, and Goals dialog reachability. Broader release is subject to the WP10.2 browser gates.
+- 2026-12-08: WP10 visual/UX redesign (no schema, API, or routing changes). Design system: larger control/type scale, unified `PageHeader`/`SectionNav`/`StatCard`, consistent card/dialog/badge/input/select. Screens: Overview anchored on today's schedule; Planner rebuilt as a real time-grid (week/day) with item detail dialog; Today gains a direct habit check-in list that opens the existing per-occurrence editor; Goals with progress bars and a next-milestone callout; Focus with a hero timer and clear states; Journal with an inline writing surface and history rail; Insights/Analytics flattened into editorial sections with real-data charts.
 - 2026-12-07: Phase 1 MVP adds Tasks (`/app/tasks`), Planner (`/app/planner`), and a unified Overview (`/app`) with task/recurrence APIs, calendar events, habit-projection planner reads, recurrence cron, and backup v3 support for task/planner records.
 - 2026-12-07: Weekly Review adds a parchment journal with one optional prompt per page, explicit local saves, and reduced-motion support.
 - 2026-12-07: Today no longer duplicates the habit checklist. Grid cells open a per-occurrence editor, and Today links to the selected date. Excusing a day removes only plain misses; removing the excuse brings back any saved notes or progress.

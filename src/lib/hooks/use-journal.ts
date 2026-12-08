@@ -23,6 +23,7 @@ export function useJournal(userId: string, opts?: { q?: string; tag?: string }) 
 export function useCreateJournalEntry(userId: string) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: (input: { entryDate: string; title?: string | null; body: string; tags?: string[] }) =>
       apiFetch<{ entry: JournalEntry }>("/api/workspace/journal", { method: "POST", body: JSON.stringify(input) }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) }); toast.success("Journal entry saved"); },
@@ -33,6 +34,7 @@ export function useCreateJournalEntry(userId: string) {
 export function useUpdateJournalEntry(userId: string) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: ({ id, ...patch }: { id: string; entryDate?: string; title?: string | null; body?: string; tags?: string[] }) =>
       apiFetch<{ entry: JournalEntry }>(`/api/workspace/journal/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) }); toast.success("Journal entry updated"); },
@@ -43,6 +45,7 @@ export function useUpdateJournalEntry(userId: string) {
 export function useDeleteJournalEntry(userId: string) {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: (id: string) => apiFetch<{ ok: boolean }>(`/api/workspace/journal/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) }); toast.success("Journal entry deleted"); },
     onError: (e) => toast.error(errorMessage(e)),

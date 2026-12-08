@@ -169,19 +169,22 @@ export default function FinanceAccountsPage() {
                 <div className={styles.panelBody}>
                   {data.recurring.length === 0 ? <p className={styles.meta}>No recurring rules.</p> : (
                     <div className={styles.stack}>
-                      {data.recurring.map((rule) => (
-                        <div key={rule.id} className={styles.meta}>
-                          {rule.name} · {FINANCE_TRANSACTION_LABELS[rule.type]} · {formatFinanceMoney(rule.amount, currency)} · {rule.cadence} · next {rule.nextRunDate}
-                          <button
-                            type="button"
-                            className={`${styles.button} ${styles.ghostButton}`}
-                            disabled={!online || remove.isPending}
-                            onClick={() => remove.mutateAsync({ userId, resource: "recurring", id: rule.id }).then(() => toast.success("Rule removed.")).catch(() => undefined)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      ))}
+                      {data.recurring.map((rule) => {
+                        const account = data.accounts.find(({ id }) => id === rule.accountId);
+                        return (
+                          <div key={rule.id} className={styles.meta}>
+                            {rule.name} · {FINANCE_TRANSACTION_LABELS[rule.type]} · {account ? formatFinanceMoney(rule.amount, account.currency, "code") : "Amount unavailable"} · {rule.cadence} · next {rule.nextRunDate}
+                            <button
+                              type="button"
+                              className={`${styles.button} ${styles.ghostButton}`}
+                              disabled={!online || remove.isPending}
+                              onClick={() => remove.mutateAsync({ userId, resource: "recurring", id: rule.id }).then(() => toast.success("Rule removed.")).catch(() => undefined)}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   <div className={styles.stack}>

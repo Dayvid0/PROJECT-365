@@ -1,4 +1,5 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
+import type { FinanceSummary } from "@/domain/finance/types";
 import { db } from "@/server/db";
 import { focusSessions, goalMilestones, goals, journalEntries, readingSessions, tasks } from "@/server/db/schema";
 import { workspaceRepository } from "./workspace-repository";
@@ -24,14 +25,7 @@ export interface InsightsPayload {
     scheduledOpportunities: number;
     hasData: boolean;
   };
-  finance: {
-    definition: string;
-    totalCurrentBalanceCents: number | null;
-    upcomingObligations30dCents: number | null;
-    availableBalanceCents: number | null;
-    upcomingCount: number | null;
-    hasData: boolean;
-  };
+  finance: FinanceSummary;
   personalDevelopment: {
     definition: string;
     activeGoals: number;
@@ -66,7 +60,7 @@ export class InsightsRepository {
       db.select({ id: readingSessions.id }).from(readingSessions).where(and(eq(readingSessions.userId, userId), gte(readingSessions.date, from), lte(readingSessions.date, to))),
       db.select().from(focusSessions).where(and(eq(focusSessions.userId, userId), eq(focusSessions.status, "completed"), eq(focusSessions.kind, "focus"))),
       workspaceRepository.getSnapshot(userId, month).catch(() => null),
-      financeRepository.getSummary(userId).catch(() => null),
+      financeRepository.getSummary(userId).catch(() => ({ state: "unavailable" } as const)),
     ]);
 
     const scheduledOpportunities = snapshot ? Object.values(snapshot.scheduledOpportunities ?? {}).reduce((a, b) => a + b, 0) : 0;
@@ -98,14 +92,7 @@ export class InsightsRepository {
         scheduledOpportunities,
         hasData: scheduledOpportunities > 0,
       },
-      finance: {
-        definition: "Ledger-derived finance summary (authoritative). Balance/upcoming obligations; no duplicate ledger math.",
-        totalCurrentBalanceCents: finance?.totalCurrentBalance ?? null,
-        upcomingObligations30dCents: finance?.upcomingObligations30d ?? null,
-        availableBalanceCents: finance?.availableBalance ?? null,
-        upcomingCount: finance?.upcomingCount ?? null,
-        hasData: finance != null,
-      },
+      finance,
       personalDevelopment: {
         definition: "Personal goals/milestones, journal entries, reading sessions, and completed focus time in the selected range.",
         activeGoals,

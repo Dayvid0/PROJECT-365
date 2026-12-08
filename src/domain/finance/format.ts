@@ -1,14 +1,16 @@
 import { FINANCE_DEFAULT_CURRENCY } from "./constants";
 
-export function formatFinanceMoney(value: number, currency = FINANCE_DEFAULT_CURRENCY): string {
+export function formatFinanceMoney(value: number, currency = FINANCE_DEFAULT_CURRENCY, currencyDisplay: "symbol" | "code" = "symbol"): string {
   try {
     return new Intl.NumberFormat("en-UG", {
       style: "currency",
       currency,
+      currencyDisplay,
       maximumFractionDigits: 0,
     }).format(value);
   } catch {
-    return `${Math.round(value).toLocaleString()} ${currency}`;
+    const amount = Math.round(value).toLocaleString("en-UG");
+    return currencyDisplay === "code" ? `${currency} ${amount}` : `${amount} ${currency}`;
   }
 }
 

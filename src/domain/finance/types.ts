@@ -166,13 +166,21 @@ export interface FinancePreferences {
   updatedAt: number;
 }
 
-export interface FinanceSummary {
-  currency: string;
-  totalCurrentBalance: number;
-  upcomingObligations30d: number;
-  availableBalance: number;
-  upcomingCount: number;
-}
+/** Whole units of the reporting currency, never converted from other accounts. */
+export type FinanceSummary =
+  | { state: "no-accounts" }
+  | { state: "unavailable" }
+  | { state: "no-reporting-accounts"; currency: string; excludedCurrencies: string[] }
+  | {
+      state: "available";
+      currency: string;
+      allAccountBalance: number;
+      liquidBalance: number;
+      upcomingObligations30d: number;
+      liquidAfterObligations: number;
+      upcomingCount: number;
+      excludedCurrencies: string[];
+    };
 
 export const FINANCE_PAYMENT_METHOD_TYPES = ["cash", "bank", "card", "mobile_money", "other"] as const;
 export type FinancePaymentMethodType = (typeof FINANCE_PAYMENT_METHOD_TYPES)[number];

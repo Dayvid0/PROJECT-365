@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { WorkspaceQueryProvider } from "@/components/providers/query-provider";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
+import { WorkspaceNavigationProvider } from "@/components/providers/workspace-navigation";
 import { WorkspaceOfflineBridge } from "@/components/pwa/workspace-offline-bridge";
 import { AppShell } from "@/components/shell/app-shell";
 import { requireLiveSession } from "@/server/dal/auth-guard";
@@ -27,14 +28,16 @@ export default async function AppLayout({
     <WorkspaceProvider userId={user.id}>
       <WorkspaceQueryProvider>
         <WorkspaceOfflineBridge />
-        <AppShell
-          displayName={profile.name}
-          isOwner={isPlatformOwner(user.id)}
-          discoveryEnabled={isPublicDiscoveryEnabled()}
-          canModerate={isConfiguredModerator(user.email)}
-        >
-          {children}
-        </AppShell>
+        <WorkspaceNavigationProvider key={user.id}>
+          <AppShell
+            displayName={profile.name}
+            isOwner={isPlatformOwner(user.id)}
+            discoveryEnabled={isPublicDiscoveryEnabled()}
+            canModerate={isConfiguredModerator(user.email)}
+          >
+            {children}
+          </AppShell>
+        </WorkspaceNavigationProvider>
       </WorkspaceQueryProvider>
     </WorkspaceProvider>
   );
