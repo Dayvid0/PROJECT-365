@@ -15,6 +15,7 @@ import type { Goal } from "@/domain/goals";
 import { useAddGoalLink, useAddGoalProgress, useAddMilestone, useCreateGoal, useDeleteGoal, useDeleteGoalLink, useDeleteMilestone, useGoals, useToggleMilestone, useUpdateGoal } from "@/lib/hooks/use-goals";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
+import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 
 function localDate(): string {
   const d = new Date();
@@ -80,6 +81,7 @@ export default function GoalsPage() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
+      <GrowSectionNav />
       <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
         <div>
           <span className={styles.eyebrow}>GOALS</span>

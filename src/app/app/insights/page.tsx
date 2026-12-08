@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useInsights } from "@/lib/hooks/use-insights";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
+import { ReviewSectionNav } from "@/components/review/review-section-nav";
 
 function fmtCents(cents: number | null): string {
   if (cents == null) return "—";
@@ -22,6 +23,7 @@ export default function InsightsPage() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
+      <ReviewSectionNav />
       <div className={styles.pageHead}>
         <span className={styles.eyebrow}>INSIGHTS</span>
         <h1 className={styles.title}>Insights</h1>

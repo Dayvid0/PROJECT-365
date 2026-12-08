@@ -13,6 +13,7 @@ import { useCreateJournalEntry, useDeleteJournalEntry, useImportWeeklyJournal, u
 import type { JournalEntry } from "@/domain/journal";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
+import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 
 function localDate(): string {
   const d = new Date();
@@ -56,6 +57,7 @@ export default function JournalPage() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
+      <GrowSectionNav />
       <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
         <div>
           <span className={styles.eyebrow}>PRIVATE JOURNAL</span>

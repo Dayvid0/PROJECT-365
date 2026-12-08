@@ -30,6 +30,7 @@ import { dailyScore, formatPercent, habitCompletionRate, shiftMonth, toMonthStri
 import { scheduledDatesForRange } from "@/domain/schedule";
 import { useAnalytics, useHabits } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
+import { ReviewSectionNav } from "@/components/review/review-section-nav";
 
 type ViewMode = "weekly" | "monthly" | "yearly";
 const MODES: ViewMode[] = ["weekly", "monthly", "yearly"];
@@ -90,6 +91,7 @@ export default function AnalyticsPage() {
 
   return (
     <div className={cn("space-y-6", styles.page)}>
+      <ReviewSectionNav />
       <div className={cn("flex flex-wrap items-center justify-between gap-3", styles.pageHead)}>
         <div>
           <span className={styles.eyebrow}>MEASURE WHAT MATTERS</span>

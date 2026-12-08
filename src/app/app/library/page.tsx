@@ -8,6 +8,7 @@ import {
 } from "@/lib/image-library";
 import { cn } from "@/lib/utils";
 import styles from "./library.module.css";
+import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 
 export const metadata: Metadata = {
   title: "Visual library · Daymark",
@@ -60,6 +61,7 @@ function objectPosition(focalPoint: "center" | "top" | "bottom") {
 export default function LibraryPage() {
   return (
     <div className={styles.page}>
+      <GrowSectionNav />
       <header className={styles.pageHead}>
         <span className={styles.eyebrow}>YOUR SPACE · VISUALS</span>
         <h1 className={styles.title}>Image library</h1>
