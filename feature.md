@@ -85,6 +85,11 @@ Living reference for what the product currently includes. Update this file when 
 - **Workspace backup/restore** — JSON export/import for workspace data (includes finance, tasks, task recurrence rules/events, calendar events; daily reflection/reading backup coverage may need expansion). (Live)
 - **Privacy page** — Privacy information. (Live)
 
+## Navigation (WP1 consolidation)
+
+- **Grouped app shell** — Desktop grouped sidebar (Overview/Plan/Habits/Grow/Finance/Review/Community) with expandable sections; mobile 5-item bottom nav (Overview/Plan/Habits/Finance/More) with More sheet for secondary destinations. Existing routes preserved. (Live)
+- **Section sub-navigation** — Shared section navs for Habits (Today/Manage/History), Grow (Goals/Journal/Reading & library), and Review (Insights/Habit analytics); Finance keeps its existing subsection nav. (Live)
+
 ## Developer/ops notes
 
 - **Owner usage dashboard (`/usage-dashboard`)** — Owner-only registered-account directory and opt-in browser usage reports. The selected period shows a summary and separate states for missing data, disabled collection, and reporting errors. Accounts are not joined to browser observations. (Live, owner-gated; collection requires `DAYMARK_OWNER_ID` and `DAYMARK_USAGE_ENABLED`.)
