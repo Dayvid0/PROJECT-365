@@ -114,7 +114,8 @@ export async function GET(request: Request) {
     return routeErrorResponse(error);
   }
 
-  const shown = data.rows.slice(0, 9);
+  const shown = data.rows;
+  const cardHeight = Math.max(630, 300 + shown.length * 50);
   return new ImageResponse(
     (
       <div
@@ -129,9 +130,30 @@ export async function GET(request: Request) {
           color: "#23291f",
         }}
       >
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", fontSize: 27, fontWeight: 700 }}>{`${data.firstName}’s week`}</div>
-          <div style={{ fontSize: 21, color: "#6b7563", display: "flex" }}>{`${data.weekStart} → ${data.weekEnd}`}</div>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", fontSize: 30, fontWeight: 700 }}>{`${data.firstName}’s week`}</div>
+            <div style={{ display: "flex", fontSize: 20, color: "#6b7563", marginTop: 6 }}>
+              {`${data.weekStart} → ${data.weekEnd}`}
+            </div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+            <div style={{ display: "flex", fontSize: 17, fontWeight: 600, letterSpacing: 1, color: "#6b7563" }}>WEEKLY PERFORMANCE</div>
+            <div
+              style={{
+                display: "flex",
+                backgroundColor: "#efe3c2",
+                color: "#6b5410",
+                fontSize: 44,
+                fontWeight: 800,
+                borderRadius: 999,
+                padding: "8px 26px",
+                marginTop: 8,
+              }}
+            >
+              {data.performancePercent === null ? "—" : `${data.performancePercent}%`}
+            </div>
+          </div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: 26 }}>
@@ -191,35 +213,16 @@ export async function GET(request: Request) {
               </div>
             ))
           )}
-          {data.rows.length > shown.length ? (
-            <div style={{ display: "flex", fontSize: 20, color: "#6b7563", paddingTop: 8 }}>
-              {data.solo ? `+${data.rows.length - shown.length} more habits` : `+${data.rows.length - shown.length} more shared habits`}
-            </div>
-          ) : null}
         </div>
 
-        <div style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 14 }}>
-          <div style={{ display: "flex", fontSize: 21, fontWeight: 600 }}>Weekly performance</div>
-          <div
-            style={{
-              display: "flex",
-              backgroundColor: "#efe3c2",
-              color: "#6b5410",
-              fontSize: 21,
-              fontWeight: 700,
-              borderRadius: 999,
-              padding: "6px 18px",
-            }}
-          >
-            {data.performancePercent === null ? "—" : `${data.performancePercent}%`}
-          </div>
-          <div style={{ marginLeft: "auto", fontSize: 18, color: "#8a927f", display: "flex" }}>Shared from Daymark</div>
+        <div style={{ marginTop: "auto", display: "flex", justifyContent: "flex-end" }}>
+          <div style={{ fontSize: 18, color: "#8a927f", display: "flex" }}>Shared from Daymark</div>
         </div>
       </div>
     ),
     {
       width: 1200,
-      height: 630,
+      height: cardHeight,
       headers: {
         "Content-Disposition": `attachment; filename="daymark-week-${data.weekStart}.png"`,
         "Cache-Control": "private, no-store",
