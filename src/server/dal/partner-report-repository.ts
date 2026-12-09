@@ -83,6 +83,75 @@ function dates(timezone: string, week: string | undefined, now: Date) {
   return { today, weekStart };
 }
 
+
+type WeekGridRow = { label: string; color: string; cells: (1 | 0.5 | 0 | "excused" | null)[] };
+
+async function computeWeekGrid(
+  ownerId: string,
+  labeled: { habitId: string; grant: Awaited<ReturnType<typeof weeklyGrants>>[number] | null; label?: string }[],
+  weekStart: string,
+  today: string,
+  now: Date,
+  includeUnscheduled: boolean,
+) {
+  const weekEnd = weekEndFor(weekStart);
+  const days: string[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(`${weekStart}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + i);
+    days.push(d.toISOString().slice(0, 10));
+  }
+  if (!labeled.length) {
+    return { weekStart, weekEnd, days, rows: [] as WeekGridRow[], performancePercent: null as number | null };
+  }
+  const months = [...new Set([weekStart.slice(0, 7), weekEnd.slice(0, 7)])];
+  const [habits, schedules, exceptions] = await Promise.all([
+    workspaceRepository.listHabits(ownerId),
+    workspaceRepository.listSchedules(ownerId),
+    workspaceRepository.listExceptions(ownerId),
+  ]);
+  const logLists = await Promise.all(months.map((month) => workspaceRepository.listLogs(ownerId, month)));
+  const logs = [...new Map(logLists.flat().map((log) => [`${log.habitId}|${log.date}|${log.occurrence ?? 1}`, log])).values()];
+  const habitById = new Map(habits.map((habit) => [habit.id, habit]));
+  const rows: WeekGridRow[] = [];
+  let earned = 0;
+  let scheduledTotal = 0;
+  for (const entry of labeled) {
+    const habit = habitById.get(entry.habitId);
+    if (!habit) continue;
+    let label = entry.label;
+    if (!label && entry.grant) {
+      const granted = shareableFields(entry.grant, now);
+      label = granted.includes("alias") && entry.grant.alias ? entry.grant.alias : granted.includes("name") ? habit.name : "Shared habit";
+    }
+    const opportunities = scheduledOpportunitiesForRange(schedules, exceptions, weekStart, weekEnd, habit.id);
+    const potential = scheduledOpportunitiesForRange(schedules, [], weekStart, weekEnd, habit.id);
+    if (!includeUnscheduled && opportunities.length === 0 && potential.length === 0) continue;
+    // Performance is week-to-date: future days are not yet earnable, so they
+    // stay out of the denominator (cells for them still render blank).
+    const elapsedOpportunities = opportunities.filter((opportunity) => opportunity.date <= today);
+    const summary = summarizeOpportunities(logs, elapsedOpportunities);
+    earned += summary.completed + summary.partial * 0.5;
+    scheduledTotal += summary.scheduled;
+    const cells = days.map((day) => {
+      const dayOpps = opportunities.filter((opportunity) => opportunity.date === day);
+      if (!dayOpps.length) {
+        return potential.some((opportunity) => opportunity.date === day) ? ("excused" as const) : null;
+      }
+      const dayLogs = logs.filter((log) => log.habitId === habit.id && log.date === day);
+      return habitDayStatus(dayOpps.map((opportunity) => opportunity.occurrence), dayLogs) ?? null;
+    });
+    rows.push({ label: label ?? "Shared habit", color: habit.color || "#5b6659", cells });
+  }
+  return {
+    weekStart,
+    weekEnd,
+    days,
+    rows,
+    performancePercent: scheduledTotal > 0 ? Math.round((earned / scheduledTotal) * 100) : null,
+  };
+}
+
 export const partnerReportRepository = {
   async getWeek(viewerId: string, partnerId: string, timezone: string, week?: string): Promise<PartnerReportWeek> {
     const now = new Date();
@@ -104,69 +173,29 @@ export const partnerReportRepository = {
     return { weekStart, draft: partnerReportEntries(draft), published: publishedView, received: receivedView };
   },
 
-  /**
-   * Per-day grid for the downloadable week card: one row per habit the owner
-   * has granted to this partner for weekly summaries. Labels use the alias
-   * when the alias field is granted, else the habit name when granted, else
-   * a generic label — never an ungranted field. Statuses use the same
-   * scheduled-opportunity + habitDayStatus semantics as Today/Grid.
-   */
   async getWeekGrid(ownerId: string, recipientId: string, timezone: string, week?: string) {
     const now = new Date();
     await requireReportPartner(ownerId, recipientId, now);
-    const { weekStart } = dates(timezone, week, now);
-    const weekEnd = weekEndFor(weekStart);
-    const days: string[] = [];
-    for (let i = 0; i < 7; i += 1) {
-      const d = new Date(`${weekStart}T00:00:00Z`);
-      d.setUTCDate(d.getUTCDate() + i);
-      days.push(d.toISOString().slice(0, 10));
-    }
+    const { weekStart, today } = dates(timezone, week, now);
     const grants = (await weeklyGrants(ownerId, recipientId)).filter((grant) => shareableFields(grant, now).length);
     const byHabit = new Map<string, (typeof grants)[number]>();
     for (const grant of grants) byHabit.set(grant.habitId, grant);
-    if (!byHabit.size) {
-      return { weekStart, weekEnd, days, rows: [] as { label: string; color: string; cells: (1 | 0.5 | 0 | "excused" | null)[] }[], performancePercent: null as number | null };
-    }
-    const months = [...new Set([weekStart.slice(0, 7), weekEnd.slice(0, 7)])];
-    const [habits, schedules, exceptions] = await Promise.all([
-      workspaceRepository.listHabits(ownerId),
-      workspaceRepository.listSchedules(ownerId),
-      workspaceRepository.listExceptions(ownerId),
-    ]);
-    const logLists = await Promise.all(months.map((month) => workspaceRepository.listLogs(ownerId, month)));
-    const logs = [...new Map(logLists.flat().map((log) => [`${log.habitId}|${log.date}|${log.occurrence ?? 1}`, log])).values()];
-    const habitById = new Map(habits.map((habit) => [habit.id, habit]));
-    const rows: { label: string; color: string; cells: (1 | 0.5 | 0 | "excused" | null)[] }[] = [];
-    let earned = 0;
-    let scheduledTotal = 0;
-    for (const grant of byHabit.values()) {
-      const habit = habitById.get(grant.habitId);
-      if (!habit) continue;
-      const granted = shareableFields(grant, now);
-      const label = granted.includes("alias") && grant.alias ? grant.alias : granted.includes("name") ? habit.name : "Shared habit";
-      const opportunities = scheduledOpportunitiesForRange(schedules, exceptions, weekStart, weekEnd, habit.id);
-      const potential = scheduledOpportunitiesForRange(schedules, [], weekStart, weekEnd, habit.id);
-      const summary = summarizeOpportunities(logs, opportunities);
-      earned += summary.completed + summary.partial * 0.5;
-      scheduledTotal += summary.scheduled;
-      const cells = days.map((day) => {
-        const dayOpps = opportunities.filter((opportunity) => opportunity.date === day);
-        if (!dayOpps.length) {
-          return potential.some((opportunity) => opportunity.date === day) ? ("excused" as const) : null;
-        }
-        const dayLogs = logs.filter((log) => log.habitId === habit.id && log.date === day);
-        return habitDayStatus(dayOpps.map((opportunity) => opportunity.occurrence), dayLogs) ?? null;
-      });
-      rows.push({ label, color: habit.color || "#5b6659", cells });
-    }
-    return {
-      weekStart,
-      weekEnd,
-      days,
-      rows,
-      performancePercent: scheduledTotal > 0 ? Math.round((earned / scheduledTotal) * 100) : null,
-    };
+    const labeled = [...byHabit.values()].map((grant) => ({ habitId: grant.habitId, grant, label: undefined as string | undefined }));
+    return computeWeekGrid(ownerId, labeled, weekStart, today, now, true);
+  },
+
+  /**
+   * The owner's own week grid for solo downloads (no partner tagged):
+   * every active habit scheduled that week, real names, same statuses.
+   */
+  async getOwnWeekGrid(ownerId: string, timezone: string, week?: string) {
+    const now = new Date();
+    const { weekStart, today } = dates(timezone, week, now);
+    const habits = await workspaceRepository.listHabits(ownerId);
+    const labeled = habits
+      .filter((habit) => habit.isActive)
+      .map((habit) => ({ habitId: habit.id, grant: null, label: habit.name as string | undefined }));
+    return computeWeekGrid(ownerId, labeled, weekStart, today, now, false);
   },
 
   async publish(ownerId: string, recipientId: string, timezone: string, week: string): Promise<PartnerReportView> {

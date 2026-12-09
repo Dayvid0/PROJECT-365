@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { shiftWeekStart, weekEndFor } from "@/domain/weekly-review";
+import { shiftWeekStart, weekEndFor, weekStartFor } from "@/domain/weekly-review";
 import { usePartners, usePartnerReportWeek, usePublishPartnerReport } from "@/lib/hooks/use-accountability";
 import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 
@@ -37,6 +37,16 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
   const report = usePartnerReportWeek(userId, partnerId, week, online);
   const publish = usePublishPartnerReport(userId);
   const data = online && !report.isError ? report.data : undefined;
+  // Download works with no partner tagged: solo mode renders the owner's
+  // own full week grid. Partner mode is used only when a granted preview exists.
+  const currentWeekStart = weekStartFor(
+    `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`,
+  );
+  const downloadWeek = data?.weekStart ?? currentWeekStart;
+  const downloadHref = partnerId && data?.draft.length
+    ? `/api/share/week-card?partnerId=${encodeURIComponent(partnerId)}&week=${encodeURIComponent(downloadWeek)}`
+    : `/api/share/week-card?week=${encodeURIComponent(downloadWeek)}`;
+  const soloDownload = !(partnerId && data?.draft.length);
 
   return (
     <>
@@ -58,7 +68,7 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
             <p className="text-sm text-muted-foreground" role="status">Loading partners…</p>
           ) : !partnerId ? (
             <p className="text-sm text-muted-foreground">
-              Connect with an accountability partner first.{" "}
+              No partner connected yet — you can still download your own week card below.{" "}
               <Link href="/app/accountability" className="font-medium underline underline-offset-4">Open Accountability</Link>
             </p>
           ) : (
@@ -113,14 +123,12 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
               )}
             </div>
           )}
+          {soloDownload ? (
+            <p className="text-xs text-muted-foreground">Downloading your own week card — no partner fields.</p>
+          ) : null}
           <DialogFooter className="sm:justify-between">
             <Button variant="outline" asChild>
-              <a
-                href={partnerId && data ? `/api/share/week-card?partnerId=${encodeURIComponent(partnerId)}&week=${encodeURIComponent(data.weekStart)}` : "#"}
-                download={data ? `daymark-week-${data.weekStart}.png` : undefined}
-                aria-disabled={!data || !data.draft.length}
-                onClick={(event) => { if (!data?.draft.length) event.preventDefault(); }}
-              >
+              <a href={downloadHref} download={`daymark-week-${downloadWeek}.png`}>
                 <Download className="size-4" aria-hidden="true" /> Download image
               </a>
             </Button>

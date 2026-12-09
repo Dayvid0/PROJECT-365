@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
-import { partnerReportQuerySchema } from "@/domain/validation";
+import { z } from "zod";
+import { dateSchema } from "@/domain/validation";
 import { requireLiveSession } from "@/server/dal/auth-guard";
 import { partnerReportRepository } from "@/server/dal/partner-report-repository";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
@@ -18,6 +19,7 @@ interface WeekCardData {
   days: string[];
   rows: { label: string; color: string; cells: GridCell[] }[];
   performancePercent: number | null;
+  solo: boolean;
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -86,16 +88,19 @@ export async function GET(request: Request) {
   try {
     const { user } = await requireLiveSession();
     assertExpectedWorkspace(request, user.id);
-    const { partnerId, week } = partnerReportQuerySchema.parse(
-      Object.fromEntries(new URL(request.url).searchParams.entries()),
-    );
+    const { partnerId, week } = z
+      .object({
+        partnerId: z.string().trim().min(1).max(128).optional(),
+        week: dateSchema.optional(),
+      })
+      .strict()
+      .parse(Object.fromEntries(new URL(request.url).searchParams.entries()));
     const profile = await workspaceRepository.getProfile(user.id).catch(() => null);
-    const grid = await partnerReportRepository.getWeekGrid(
-      user.id,
-      partnerId,
-      user.timezone ?? profile?.timezone ?? "UTC",
-      week,
-    );
+    const timezone = user.timezone ?? profile?.timezone ?? "UTC";
+    // No partner tagged: the owner's own full week grid (solo download).
+    const grid = partnerId
+      ? await partnerReportRepository.getWeekGrid(user.id, partnerId, timezone, week)
+      : await partnerReportRepository.getOwnWeekGrid(user.id, timezone, week);
     data = {
       weekStart: grid.weekStart,
       weekEnd: grid.weekEnd,
@@ -103,6 +108,7 @@ export async function GET(request: Request) {
       days: grid.days,
       rows: grid.rows,
       performancePercent: grid.performancePercent,
+      solo: !partnerId,
     };
   } catch (error) {
     return routeErrorResponse(error);
@@ -187,7 +193,7 @@ export async function GET(request: Request) {
           )}
           {data.rows.length > shown.length ? (
             <div style={{ display: "flex", fontSize: 20, color: "#6b7563", paddingTop: 8 }}>
-              {`+${data.rows.length - shown.length} more shared habits`}
+              {data.solo ? `+${data.rows.length - shown.length} more habits` : `+${data.rows.length - shown.length} more shared habits`}
             </div>
           ) : null}
         </div>
