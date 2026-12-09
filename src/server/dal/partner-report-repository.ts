@@ -126,7 +126,8 @@ async function computeWeekGrid(
     }
     const opportunities = scheduledOpportunitiesForRange(schedules, exceptions, weekStart, weekEnd, habit.id);
     const potential = scheduledOpportunitiesForRange(schedules, [], weekStart, weekEnd, habit.id);
-    if (!includeUnscheduled && opportunities.length === 0 && potential.length === 0) continue;
+    const weekLogs = logs.filter((log) => log.habitId === habit.id && log.date >= weekStart && log.date <= weekEnd);
+    if (!includeUnscheduled && opportunities.length === 0 && potential.length === 0 && weekLogs.length === 0) continue;
     // Performance is week-to-date: future days are not yet earnable, so they
     // stay out of the denominator (cells for them still render blank).
     const elapsedOpportunities = opportunities.filter((opportunity) => opportunity.date <= today);
@@ -135,10 +136,13 @@ async function computeWeekGrid(
     scheduledTotal += summary.scheduled;
     const cells = days.map((day) => {
       const dayOpps = opportunities.filter((opportunity) => opportunity.date === day);
+      const dayLogs = logs.filter((log) => log.habitId === habit.id && log.date === day);
       if (!dayOpps.length) {
+        // No schedule that day, but imported/backdated logs may still exist.
+        const logged = habitDayStatus([], dayLogs);
+        if (logged !== undefined) return logged;
         return potential.some((opportunity) => opportunity.date === day) ? ("excused" as const) : null;
       }
-      const dayLogs = logs.filter((log) => log.habitId === habit.id && log.date === day);
       return habitDayStatus(dayOpps.map((opportunity) => opportunity.occurrence), dayLogs) ?? null;
     });
     rows.push({ label: label ?? "Shared habit", color: habit.color || "#5b6659", cells });

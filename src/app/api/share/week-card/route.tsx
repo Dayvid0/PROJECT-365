@@ -39,33 +39,20 @@ function cellStyle(cell: GridCell): Record<string, string | number> {
   }
 }
 
-const LABEL_WIDTH = 440;
-const LABEL_CHARS_PER_LINE = 38;
+const LABEL_WIDTH = 480;
 
-/** Greedy word wrap count so row heights can grow for long habit names. */
-function wrapLineCount(text: string, maxChars: number): number {
-  let lines = 1;
-  let current = 0;
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const wordLength = word.length;
-    if (current === 0) {
-      current = wordLength;
-    } else if (current + 1 + wordLength <= maxChars) {
-      current += 1 + wordLength;
-    } else {
-      lines += 1;
-      current = wordLength;
-    }
-    while (current > maxChars) {
-      lines += 1;
-      current -= maxChars;
-    }
-  }
-  return lines;
+/**
+ * Single-line labels: font size steps down for longer names so nothing ever
+ * wraps onto a second line (wrapped orphans read as overlapping the next row).
+ */
+function labelFontSize(label: string): number {
+  if (label.length <= 36) return 20;
+  if (label.length <= 46) return 18;
+  return 15;
 }
 
-function rowHeight(label: string): number {
-  return Math.max(44, wrapLineCount(label, LABEL_CHARS_PER_LINE) * 27 + 18);
+function fitLabel(label: string): string {
+  return label.length > 56 ? `${label.slice(0, 55)}…` : label;
 }
 
 /** Inline SVG marks (font-independent: Satori's default font lacks ✓/✗). */
@@ -150,7 +137,7 @@ export async function GET(request: Request) {
   }
 
   const shown = data.rows;
-  const cardHeight = Math.max(630, 330 + shown.reduce((sum, row) => sum + rowHeight(row.label) + 6, 0));
+  const cardHeight = Math.max(690, 300 + shown.length * 50);
   return new ImageResponse(
     (
       <div
@@ -207,13 +194,13 @@ export async function GET(request: Request) {
 
           {shown.length === 0 ? (
             <div style={{ display: "flex", fontSize: 24, color: "#6b7563", paddingTop: 8 }}>
-              Nothing shared for this week yet.
+              {data.solo ? "No habits scheduled or logged this week." : "Nothing shared for this week yet."}
             </div>
           ) : (
             shown.map((row, rowIndex) => (
               <div
                 key={`${row.label}-${rowIndex}`}
-                style={{ display: "flex", alignItems: "center", gap: 6, height: rowHeight(row.label) }}
+                style={{ display: "flex", alignItems: "center", gap: 6, height: 44 }}
               >
                 <div style={{ width: LABEL_WIDTH, display: "flex", alignItems: "center", gap: 10 }}>
                   <div
@@ -225,7 +212,7 @@ export async function GET(request: Request) {
                       flexShrink: 0,
                     }}
                   />
-                  <div style={{ display: "flex", fontSize: 20, fontWeight: 600, lineHeight: 1.35 }}>{row.label}</div>
+                  <div style={{ display: "flex", fontSize: labelFontSize(row.label), fontWeight: 600, whiteSpace: "nowrap" }}>{fitLabel(row.label)}</div>
                 </div>
                 {row.cells.map((cell, cellIndex) => (
                   <div
