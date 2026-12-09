@@ -69,7 +69,7 @@ Living reference for what the product currently includes. Update this file when 
 ## Social/accountability (consent-based)
 
 - **Circles** — Private circles, invites, membership, support/challenges panels. (Live)
-- **Accountability partners** — Partner invites, sharing/reporting flows. (Live)
+- **Accountability partners** — Partner invites, sharing/reporting flows, Grid “Share week” publishing and downloadable weekly PNG cards rendered from the same consent-filtered snapshot. (Live)
 - **Discover/moderation** — Discovery and moderation surfaces (as implemented in app routes). (Live)
 - **Safety/privacy controls** — Sharing/privacy/reporting-related controls and policies. (Live)
 
@@ -102,6 +102,7 @@ Living reference for what the product currently includes. Update this file when 
 - 2026-12-09: WP11.4 extends Overview with per-habit progress rings, upcoming-goals and seven-day focus previews, a continue-reading card, and the shared daily quote in the header — all additive sections on the existing Overview query, with Journal content kept off the page.
 - 2026-12-09: WP11.3 fixes Habit-detail hydration on hard opens (a loading skeleton instead of a premature not-found render) and Planner day-view hour-guide drift (day columns now use the 3.5rem row height their CSS defines); the Planner dense-month test's wait budget was corrected for slow first paint, assertion unchanged.
 - 2026-12-09: WP11.4 (Review) restores focus after failed Journal saves (dialog and editor paths), makes the journal history Delete button visible on touch devices instead of hover-only, and styles the journal body with ruled notebook lines.
+- 2026-12-09: Grid gains “Share week”: publish the consent-filtered weekly partner report in Daymark or download the same snapshot as a server-rendered PNG card for partners outside Daymark.
 - 2026-12-09: WP11.2 rebuilds Overview as a schedule-first page: stable H1, browser-local date without a greeting, one Focus panel, separated all-day commitments and habit rollup, and preserved finance/domain semantics.
 - 2026-12-08: WP10.2 corrects unsaved Journal switches, dense Planner overflow, Overview/Insights finance reconciliation, and Goals dialog reachability. Broader release is subject to the WP10.2 browser gates.
 - 2026-12-08: WP10 visual/UX redesign (no schema, API, or routing changes). Design system: larger control/type scale, unified `PageHeader`/`SectionNav`/`StatCard`, consistent card/dialog/badge/input/select. Screens: Overview anchored on today's schedule; Planner rebuilt as a real time-grid (week/day) with item detail dialog; Today gains a direct habit check-in list that opens the existing per-occurrence editor; Goals with progress bars and a next-milestone callout; Focus with a hero timer and clear states; Journal with an inline writing surface and history rail; Insights/Analytics flattened into editorial sections with real-data charts.

@@ -23,6 +23,7 @@ import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import { useHabits, useLogs } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import { HabitsSectionNav } from "@/components/habits/habits-section-nav";
+import { ShareWeekDialog } from "@/components/accountability/share-week-dialog";
 
 const LEGEND = [
   { icon: "✔", label: "Done", tone: styles.swatchDone },
@@ -77,6 +78,7 @@ export default function GridPage() {
           </p>
         </div>
         <div className={styles.actions}>
+          <ShareWeekDialog userId={userId} />
           {month && <MonthNav month={month} onChange={setManualMonth} />}
         </div>
       </div>
