@@ -35,8 +35,37 @@ function cellStyle(cell: GridCell): Record<string, string | number> {
     case "excused":
       return { backgroundColor: "#ffffff", color: "#8a927f", borderWidth: 2, borderStyle: "dashed", borderColor: "#c3c9b8" };
     default:
-      return { backgroundColor: "#ffffff", color: "#8a927f", borderWidth: 1, borderColor: "#e7e2d4" };
+      return { backgroundColor: "#f4f2ea", color: "#9aa08f", borderWidth: 1, borderColor: "#e7e2d4" };
   }
+}
+
+const LABEL_WIDTH = 440;
+const LABEL_CHARS_PER_LINE = 38;
+
+/** Greedy word wrap count so row heights can grow for long habit names. */
+function wrapLineCount(text: string, maxChars: number): number {
+  let lines = 1;
+  let current = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const wordLength = word.length;
+    if (current === 0) {
+      current = wordLength;
+    } else if (current + 1 + wordLength <= maxChars) {
+      current += 1 + wordLength;
+    } else {
+      lines += 1;
+      current = wordLength;
+    }
+    while (current > maxChars) {
+      lines += 1;
+      current -= maxChars;
+    }
+  }
+  return lines;
+}
+
+function rowHeight(label: string): number {
+  return Math.max(44, wrapLineCount(label, LABEL_CHARS_PER_LINE) * 27 + 18);
 }
 
 /** Inline SVG marks (font-independent: Satori's default font lacks ✓/✗). */
@@ -71,7 +100,13 @@ function CellMark({ cell }: { cell: GridCell }) {
       </svg>
     );
   }
-  return null;
+  // No-log / not-scheduled: muted dash, matching the app grid's "–" mark
+  // for undefined status instead of a blank cell.
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24">
+      <path d="M5 12 H19" stroke="#9aa08f" strokeWidth={3} fill="none" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 /**
@@ -115,7 +150,7 @@ export async function GET(request: Request) {
   }
 
   const shown = data.rows;
-  const cardHeight = Math.max(630, 300 + shown.length * 50);
+  const cardHeight = Math.max(630, 330 + shown.reduce((sum, row) => sum + rowHeight(row.label) + 6, 0));
   return new ImageResponse(
     (
       <div
@@ -158,7 +193,7 @@ export async function GET(request: Request) {
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: 26 }}>
           <div style={{ display: "flex", alignItems: "flex-end", gap: 6, paddingBottom: 8 }}>
-            <div style={{ width: 360, display: "flex", fontSize: 17, fontWeight: 700, letterSpacing: 1, color: "#6b7563" }}>HABIT</div>
+            <div style={{ width: LABEL_WIDTH, display: "flex", fontSize: 17, fontWeight: 700, letterSpacing: 1, color: "#6b7563" }}>HABIT</div>
             {data.days.map((day, index) => (
               <div
                 key={day}
@@ -178,9 +213,9 @@ export async function GET(request: Request) {
             shown.map((row, rowIndex) => (
               <div
                 key={`${row.label}-${rowIndex}`}
-                style={{ display: "flex", alignItems: "center", gap: 6, height: 44 }}
+                style={{ display: "flex", alignItems: "center", gap: 6, height: rowHeight(row.label) }}
               >
-                <div style={{ width: 360, display: "flex", alignItems: "center", gap: 10 }}>
+                <div style={{ width: LABEL_WIDTH, display: "flex", alignItems: "center", gap: 10 }}>
                   <div
                     style={{
                       width: 13,
@@ -190,7 +225,7 @@ export async function GET(request: Request) {
                       flexShrink: 0,
                     }}
                   />
-                  <div style={{ display: "flex", fontSize: 21, fontWeight: 600 }}>{row.label.slice(0, 34)}</div>
+                  <div style={{ display: "flex", fontSize: 20, fontWeight: 600, lineHeight: 1.35 }}>{row.label}</div>
                 </div>
                 {row.cells.map((cell, cellIndex) => (
                   <div
