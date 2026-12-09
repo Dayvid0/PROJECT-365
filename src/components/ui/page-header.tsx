@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 interface PageHeaderProps {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description?: ReactNode;
   meta?: ReactNode;
@@ -14,19 +14,19 @@ export function PageHeader({ eyebrow, title, description, meta, actions, classNa
   return (
     <header
       className={cn(
-        "mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between",
+        "mb-4 flex flex-col gap-4 sm:mb-6 sm:flex-row sm:items-end sm:justify-between",
         className
       )}
     >
       <div className="min-w-0">
-        <span className="block text-[0.6875rem] font-semibold tracking-[0.18em] text-[var(--label-accent)] uppercase">
+        {eyebrow ? <span className="mb-2 block text-[length:var(--ws-type-eyebrow,.75rem)] leading-[var(--ws-leading-eyebrow,1rem)] font-semibold tracking-[.06em] text-[var(--label-accent)] uppercase">
           {eyebrow}
-        </span>
-        <h1 className="mt-2 font-serif text-[clamp(1.9rem,3.6vw,2.6rem)] leading-[1.05] font-medium tracking-[-0.045em] text-foreground">
+        </span> : null}
+        <h1 className="font-serif text-[length:var(--ws-type-title,2rem)] leading-[var(--ws-leading-title,1.125)] font-medium tracking-[-.03em] text-foreground">
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>
+          <p className="mt-2 max-w-[65ch] text-[length:var(--ws-type-body,1rem)] leading-[var(--ws-leading-body,1.5rem)] text-muted-foreground">{description}</p>
         ) : null}
         {meta ? <div className="mt-3">{meta}</div> : null}
       </div>

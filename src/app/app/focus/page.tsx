@@ -130,16 +130,16 @@ export default function FocusPage() {
 
       {/* The hero timer. */}
       <Card className="overflow-hidden">
-        <div className="bg-[var(--ink)] px-6 py-10 text-center text-[var(--cream)] sm:px-10 sm:py-14">
+        <div data-workspace-tone="ink" className="bg-[var(--ink)] px-6 py-10 text-center text-[var(--cream)] sm:px-10 sm:py-14">
           <div className="flex items-center justify-center gap-2">
             <span
               className={cn(
                 "size-2 rounded-full",
-                active ? (running ? "animate-pulse bg-[var(--lime)]" : "bg-[var(--chart-caution)]") : "bg-[var(--rail-muted)]"
+                active ? (running ? "animate-pulse bg-[var(--ws-on-ink-accent)]" : "bg-[var(--ws-on-ink-warning)]") : "bg-[var(--ws-on-ink-muted)]"
               )}
               aria-hidden="true"
             />
-            <span className="text-[0.6875rem] font-semibold tracking-[0.18em] text-[var(--rail-muted)] uppercase">
+            <span className="text-[0.6875rem] font-semibold tracking-[0.18em] text-[var(--ws-on-ink-muted)] uppercase">
               {active ? (running ? "Running" : "Paused") : "Ready"}
             </span>
           </div>
@@ -148,14 +148,14 @@ export default function FocusPage() {
             {active ? fmtClock(activeElapsed) : "00:00"}
           </p>
 
-          <p className="mt-4 text-sm text-[var(--rail-muted)]">
+          <p className="mt-4 text-sm text-[var(--ws-on-ink-muted)]">
             {active
               ? `${active.kind === "break" ? "Break" : "Focus"}${active.label ? ` · ${active.label}` : ""}`
               : "No session running. Start when you are ready."}
           </p>
 
           {active?.linkedEntityType && active.linkedEntityId ? (
-            <p className="mt-1 text-xs text-[var(--rail-muted)]">
+            <p className="mt-1 text-xs text-[var(--ws-on-ink-muted)]">
               Linked to{" "}
               <Link
                 className="underline underline-offset-2 hover:text-[var(--cream)]"
@@ -183,7 +183,7 @@ export default function FocusPage() {
               <Button
                 size="lg"
                 variant="ghost"
-                className="text-[var(--rail-muted)] hover:bg-white/10 hover:text-[var(--cream)]"
+                className="text-[var(--ws-on-ink-muted)] hover:bg-white/10 hover:text-[var(--cream)]"
                 onClick={() => { if (window.confirm("Cancel this session?")) action.mutate({ id: active.id, action: "cancel", note: note.trim() || null }); }}
                 disabled={action.isPending}
               >

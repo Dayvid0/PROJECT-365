@@ -54,7 +54,7 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <ServiceWorkerRegistrar />
           {platformUsageEnabled() && <PlatformAnalyticsRegistrar />}
-          <Toaster richColors closeButton />
+          <div data-daymark-toast-host><Toaster richColors closeButton /></div>
           {children}
         </ThemeProvider>
       </body>

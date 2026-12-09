@@ -1,6 +1,7 @@
 import type {
   HabitLog,
   HabitSchedule,
+  HabitStatus,
   ProgressSummary,
   ScheduleException,
   ScheduledOpportunity,
@@ -236,4 +237,20 @@ export function summarizeOpportunities(
     missed,
     completionRate: earned / opportunities.length,
   };
+}
+
+/**
+ * One habit's status for a scheduled day: done only when every occurrence is
+ * done, partial when any work is saved, missed on an explicit miss log, and
+ * undefined when nothing has been recorded yet. Shared by Grid, Today and the
+ * Overview habit preview so the semantics live in exactly one place.
+ */
+export function habitDayStatus(occurrences: number[], logs: HabitLog[]): HabitStatus | undefined {
+  const byOccurrence = new Map(logs.map((log) => [log.occurrence ?? 1, log.status]));
+  const statuses = occurrences.length
+    ? occurrences.map((occurrence) => byOccurrence.get(occurrence))
+    : [...byOccurrence.values()];
+  if (statuses.length && statuses.every((status) => status === 1)) return 1;
+  if (statuses.some((status) => status === 1 || status === 0.5)) return 0.5;
+  if (statuses.includes(0)) return 0;
 }

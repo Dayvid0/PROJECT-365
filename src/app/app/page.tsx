@@ -1,46 +1,44 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore, useState } from "react";
 import {
   ArrowUpRight,
+  BookOpen,
   CalendarDays,
   CheckCircle2,
   Circle,
   Clock3,
   ListTodo,
   Play,
-  Plus,
+  RotateCcw,
+  Target,
   Timer,
-  TrendingUp,
   WalletCards,
 } from "lucide-react";
-import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { useWorkspaceDisplayName, useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FinanceAccountsLink, FinanceSummaryContent } from "@/components/finance/finance-summary";
 import { Button } from "@/components/ui/button";
-import { StatCard } from "@/components/ui/stat-card";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useOverview } from "@/lib/hooks/use-overview";
+import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
-import { useBootstrap } from "@/lib/hooks/use-workspace";
+import { quoteSeed } from "@/lib/quotes/seed";
 import { cn } from "@/lib/utils";
-import styles from "@/components/tracking/tracking.module.css";
+import styles from "./page.module.css";
 
 function localDateKey(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function greetingForHour(hour: number): string {
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
+// The browser-local day is not known during SSR. Render the server snapshot ("")
+// first and let React switch to the real local date after hydration, so the
+// server and first client markup stay identical without requesting a different
+// default date and refetching.
+const subscribeToNothing = () => () => {};
+const getServerDateKey = () => "";
 
 function unavailable(value: unknown): value is { unavailable: true } {
   return Boolean(value && typeof value === "object" && "unavailable" in (value as Record<string, unknown>));
@@ -51,35 +49,77 @@ function fmtTime(minute: number): string {
   const m = minute % 60;
   const suffix = h >= 12 ? "pm" : "am";
   const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${String(m).padStart(2, "0")}${suffix}`;
+  return `${hour12}:${String(m).padStart(2, "0")} ${suffix}`;
 }
 
 function fmtDate(dateKey: string): string {
   const date = new Date(`${dateKey}T12:00:00`);
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(date);
+  return new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
 }
 
-function statusLabel(position: "overdue" | "today" | "habit"): string {
-  if (position === "overdue") return "Overdue";
-  if (position === "habit") return "Habit";
-  return "Due today";
+function fmtShortDate(dateKey: string): string {
+  const date = new Date(`${dateKey}T12:00:00`);
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(date);
+}
+
+function fmtWeekday(dateKey: string): string {
+  const date = new Date(`${dateKey}T12:00:00`);
+  return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
+}
+
+function fmtDuration(totalSeconds: number): string {
+  const minutes = Math.round(totalSeconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+}
+
+function habitStatusLabel(status: 1 | 0.5 | 0 | null): string {
+  return status === 1 ? "Complete" : status === 0.5 ? "Partial" : status === 0 ? "Missed" : "Not checked in";
+}
+
+function plannerDayHref(date: string): string {
+  return `/app/planner?view=day&date=${encodeURIComponent(date)}`;
+}
+
+function SectionHeading({ icon: Icon, title, meta }: { icon: typeof CalendarDays; title: string; meta?: string }) {
+  return (
+    <div>
+      <h2 className={styles.sectionTitle}><Icon aria-hidden="true" className="size-5" />{title}</h2>
+      {meta ? <p className={styles.sectionMeta}>{meta}</p> : null}
+    </div>
+  );
 }
 
 export default function OverviewPage() {
   const userId = useWorkspaceUserId();
-  const today = localDateKey();
-  const { data, isLoading, isError, refetch } = useOverview(userId, today);
-  const updateTask = useUpdateTask(userId);
-  const { data: bootstrap } = useBootstrap(userId);
-  const name = bootstrap?.user?.name?.trim() || "there";
-  const greeting = `${greetingForHour(new Date().getHours())}, ${name}`;
+  const today = useSyncExternalStore(subscribeToNothing, localDateKey, getServerDateKey);
+  const displayName = useWorkspaceDisplayName();
 
-  async function toggleTask(taskId: string, status: string) {
-    await updateTask.mutateAsync({ taskId, action: status === "completed" ? "reopen" : "complete" });
+  const { data, isLoading, isError, refetch, isFetching } = useOverview(userId, today);
+  // Same date/surface/seed as the Today card, so both pages show the same quote.
+  // The hook renders its bundled fallback immediately; enabling only once the
+  // browser-local date resolves keeps server/first-client markup identical.
+  const { data: dailyQuote } = useDailyQuote({ date: today, surface: "today", seed: quoteSeed(userId), enabled: Boolean(today) });
+  const updateTask = useUpdateTask(userId);
+  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
+  const [taskError, setTaskError] = useState<string | null>(null);
+
+  const name = displayName?.trim();
+  const dateLabel = today ? fmtDate(today) : "Loading date…";
+
+  async function toggleTask(taskId: string, status: string, label: string) {
+    if (pendingTaskId) return;
+    setTaskError(null);
+    setPendingTaskId(taskId);
+    try {
+      await updateTask.mutateAsync({ taskId, action: status === "completed" ? "reopen" : "complete" });
+    } catch {
+      setTaskError(`Could not update “${label}”. Try again.`);
+    } finally {
+      setPendingTaskId(null);
+    }
   }
 
   const tasks = data && !unavailable(data.tasks) ? data.tasks : null;
@@ -87,432 +127,546 @@ export default function OverviewPage() {
   const planner = data && !unavailable(data.planner) ? data.planner : null;
   const finance = data && !unavailable(data.finance) ? data.finance : null;
   const focus = data && !unavailable(data.focus) ? data.focus : null;
+  const goals = data && !unavailable(data.goals) ? data.goals : null;
+  const reading = data && !unavailable(data.reading) ? data.reading : null;
+  const plannerUnavailable = Boolean(data && unavailable(data.planner));
+  const tasksUnavailable = Boolean(data && unavailable(data.tasks));
+  const habitsUnavailable = Boolean(data && unavailable(data.habits));
+  const focusUnavailable = Boolean(data && unavailable(data.focus));
+  const goalsUnavailable = Boolean(data && unavailable(data.goals));
+  const readingUnavailable = Boolean(data && unavailable(data.reading));
+  const habitDays = habits?.today ?? [];
+  const focusWeek = focus?.last7Days ?? [];
+  const focusWeekTotal = focusWeek.reduce((sum, day) => sum + day.seconds, 0);
+  const focusWeekMax = Math.max(0, ...focusWeek.map((day) => day.seconds));
 
-  const openTodayTasks = tasks?.today.filter((t) => t.status !== "completed") ?? [];
-  const attentionCount =
-    (tasks?.overdue.length ?? 0) +
-    openTodayTasks.length +
-    Math.max(0, (habits?.scheduled ?? 0) - (habits?.completed ?? 0));
-  const habitPercentage = habits && habits.scheduled > 0
-    ? Math.round((habits.completed / habits.scheduled) * 100)
-    : 0;
+  const overdue = tasks ? tasks.overdue.filter((t) => t.status !== "completed" && t.status !== "cancelled") : [];
+  const overdueIds = new Set(overdue.map((t) => t.id));
+  const dueToday = tasks ? tasks.today.filter((t) => t.status !== "completed" && t.status !== "cancelled" && t.dueOn === today && !overdueIds.has(t.id)) : [];
+  const completedFromTodayList = tasks ? tasks.today.filter((t) => t.status === "completed") : [];
 
-  // Habit projections are all-day and can be numerous. Keep the hero schedule
-  // focused on timed work, then summarize all-day habits as one row so timed
-  // tasks and events are never pushed out of view.
-  const schedule = planner
-    ? (() => {
-        const timed = planner.today.filter((item) => !item.isAllDay && item.startMinute != null);
-        const allDayOther = planner.today.filter(
-          (item) => (item.isAllDay || item.startMinute == null) && item.kind !== "habit"
-        );
-        const allDayHabits = planner.today.filter(
-          (item) => (item.isAllDay || item.startMinute == null) && item.kind === "habit"
-        );
-        return { visible: [...timed, ...allDayOther], allDayHabits };
-      })()
-    : null;
+  const scheduleItems = planner ? planner.today : [];
+  const timed = scheduleItems
+    .filter((item) => !item.isAllDay && item.startMinute != null)
+    .sort((a, b) => (a.startMinute ?? 0) - (b.startMinute ?? 0));
+  const allDayOther = scheduleItems.filter((item) => (item.isAllDay || item.startMinute == null) && item.kind !== "habit");
+  const allDayHabits = scheduleItems.filter((item) => (item.isAllDay || item.startMinute == null) && item.kind === "habit");
+  const visibleSchedule = [...allDayOther, ...timed];
+  const schedulePreview = visibleSchedule.slice(0, 8);
+  const scheduleOverflow = Math.max(0, visibleSchedule.length - schedulePreview.length);
+
+  const next7 = planner ? planner.next7Days : [];
+  const nextCommitments = next7.filter((item) => item.kind !== "habit");
+  const nextHabitDates = new Set(next7.filter((item) => item.kind === "habit").map((item) => item.date));
+  const nextPreview = nextCommitments.slice(0, 5);
+  const nextGrouped = nextPreview.reduce<Array<{ date: string; items: typeof nextPreview }>>((groups, item) => {
+    const last = groups[groups.length - 1];
+    if (last && last.date === item.date) last.items.push(item);
+    else groups.push({ date: item.date, items: [item] });
+    return groups;
+  }, []);
+  const hasHabitOnlyNextDays = [...nextHabitDates].some((date) => !nextCommitments.some((item) => item.date === date));
+
+  const habitTotal = habits ? habits.scheduled : 0;
+  const habitDone = habits ? habits.completed : 0;
+  const habitPartial = habits ? habits.partial : 0;
+  const habitOpen = Math.max(0, habitTotal - habitDone);
+
+  const showLoading = !today || (isLoading && !data);
+  const showFullError = Boolean(today && isError && !data);
 
   return (
-    <div className={cn("space-y-8", styles.page)}>
-      <PageHeader
-        eyebrow="Overview"
-        title={greeting}
-        description={`${fmtDate(today)} · Here’s what matters today.`}
-        actions={
-          <>
+    <div className={styles.page}>
+      <div style={{ gridColumn: "1 / -1" }}>
+        <PageHeader
+          eyebrow={name ? `For ${name}` : "Your workspace"}
+          title="Overview"
+          description={dateLabel}
+          actions={
             <Button asChild>
-              <Link href="/app/tasks">
-                <Plus className="size-4" /> Add task
-              </Link>
+              <Link href="/app/tasks"><ListTodo className="size-4" aria-hidden="true" />Open Tasks</Link>
             </Button>
-            <Button variant="outline" asChild>
-              <Link href="/app/today">
-                <CheckCircle2 className="size-4" /> Log habit
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/app/focus">
-                <Timer className="size-4" /> Start focus
-              </Link>
-            </Button>
-          </>
-        }
-      />
+          }
+        />
+        {today && dailyQuote ? (
+          <figure className={styles.quoteLine}>
+            <blockquote className={styles.quoteText}>“{dailyQuote.text}”</blockquote>
+            <figcaption className={styles.quoteCredit}>
+              {dailyQuote.author} ·{" "}
+              <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
+            </figcaption>
+          </figure>
+        ) : null}
+        <p className="sr-only" role="status" aria-live="polite">{showLoading ? "Loading overview…" : isFetching && data ? "Updating overview…" : ""}</p>
+      </div>
 
-      {isLoading ? (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-          <div className="h-80 animate-pulse rounded-xl bg-muted" />
-          <div className="h-80 animate-pulse rounded-xl bg-muted" />
-        </div>
-      ) : isError || !data ? (
-        <Card>
+      {showLoading ? (
+        <>
+          <div className={styles.lead} aria-busy="true" aria-label="Loading schedule">
+            <div className={cn(styles.skeleton, styles.skeletonLead)} aria-hidden="true" />
+            <div className={cn(styles.skeleton, styles.skeletonSupport)} aria-hidden="true" />
+            <div className={cn(styles.skeleton, styles.skeletonSupport)} aria-hidden="true" />
+          </div>
+          <div className={styles.support} aria-busy="true" aria-label="Loading focus">
+            <div className={cn(styles.skeleton, styles.skeletonSupport)} aria-hidden="true" />
+          </div>
+          <div className={styles.lower} aria-busy="true" aria-label="Loading details">
+            <div className={cn(styles.skeleton, styles.skeletonLower)} aria-hidden="true" />
+            <div className={cn(styles.skeleton, styles.skeletonLower)} aria-hidden="true" />
+          </div>
+        </>
+      ) : showFullError ? (
+        <Card style={{ gridColumn: "1 / -1" }}>
           <CardContent className="space-y-3 py-6">
-            <p className="text-sm text-destructive">Could not load overview.</p>
-            <Button variant="outline" onClick={() => void refetch()}>
-              Retry
-            </Button>
-            <p><FinanceAccountsLink /></p>
+            <p className="text-sm text-destructive" role="alert">Could not load this overview.</p>
+            <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-6">
-            {/* Today's schedule — the hero surface. */}
+        <>
+          <div className={styles.lead}>
             <Card>
-              <CardHeader className="flex-row items-baseline justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 font-serif text-2xl font-medium">
-                    <CalendarDays className="size-5 text-[var(--accent-icon)]" />
-                    Today
-                  </CardTitle>
-                  <p className="mt-1 text-sm text-muted-foreground">Your schedule, in order.</p>
-                </div>
-                <Link
-                  href="/app/planner"
-                  className="inline-flex items-center gap-1 text-sm font-medium text-[var(--label-accent)] hover:underline"
-                >
-                  Open planner <ArrowUpRight className="size-3.5" />
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={CalendarDays} title="Today's schedule" meta="Your schedule, in order." />
+                <Link href={plannerDayHref(today)} className={styles.inlineLink}>
+                  Open {today ? fmtShortDate(today) : "today"} in Planner <ArrowUpRight className="inline size-3.5" aria-hidden="true" />
                 </Link>
               </CardHeader>
-              <CardContent>
-                {planner ? (
-                  planner.today.length === 0 ? (
-                    <div className="flex flex-col items-start gap-3 py-6">
-                      <p className="text-sm text-muted-foreground">
-                        Nothing scheduled yet. Give the day a shape.
-                      </p>
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href="/app/planner">Plan your day</Link>
-                      </Button>
-                    </div>
-                  ) : schedule!.visible.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      No timed tasks or events today. Your all-day habits are ready to check in.
-                    </p>
-                  ) : (
-                    <ol className="divide-y divide-border/70">
-                      {schedule!.visible.slice(0, 8).map((item) => {
-                        const done =
-                          (item.kind === "task" && item.status === "completed") ||
-                          (item.kind === "habit" && item.status === 1);
-                        const partial = item.kind === "habit" && item.status === 0.5;
-                        return (
-                          <li key={item.id} className="flex items-start gap-4 py-3 first:pt-0 last:pb-0">
-                            <div className="w-20 shrink-0 pt-0.5 text-right">
-                              <p className="text-sm font-semibold tabular-nums">
-                                {item.isAllDay || item.startMinute == null ? "All day" : fmtTime(item.startMinute)}
-                              </p>
-                              {!item.isAllDay && item.endMinute != null ? (
-                                <p className="text-xs text-muted-foreground tabular-nums">{fmtTime(item.endMinute)}</p>
-                              ) : null}
+              <CardContent className="space-y-3">
+                {plannerUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Schedule unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : scheduleItems.length === 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">Nothing scheduled for this day.</p>
+                    <Button variant="outline" size="sm" asChild><Link href={plannerDayHref(today)}>Open Planner</Link></Button>
+                  </div>
+                ) : visibleSchedule.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No tasks or events scheduled for this day.</p>
+                ) : (
+                  <ol className={styles.scheduleList}>
+                    {schedulePreview.map((item) => {
+                      const done = (item.kind === "task" && item.status === "completed") || (item.kind === "habit" && item.status === 1);
+                      const partial = item.kind === "habit" && item.status === 0.5;
+                      const time = item.isAllDay || item.startMinute == null ? "All day" : fmtTime(item.startMinute);
+                      const end = !item.isAllDay && item.endMinute != null ? fmtTime(item.endMinute) : null;
+                      const state = item.kind === "task"
+                        ? (item.status === "completed" ? "Completed" : item.status === "in_progress" ? "In progress" : "Open")
+                        : item.kind === "habit"
+                          ? (item.status === 1 ? "Complete" : item.status === 0.5 ? "Partial" : "Not checked in")
+                          : null;
+                      const meta = item.kind === "task"
+                        ? `Task · ${state}`
+                        : item.kind === "habit"
+                          ? `Habit · ${state}`
+                          : item.location
+                            ? `Event · ${item.location}`
+                            : "Event";
+                      return (
+                        <li key={item.key} className={styles.scheduleRow}>
+                          <div className={styles.timeBlock}>
+                            <p className={styles.timePrimary}>{time}</p>
+                            {end ? <p className={styles.timeSecondary}>{end}</p> : null}
+                          </div>
+                          <div className="min-w-0">
+                            <div className={styles.titleRow}>
+                              <span aria-hidden="true" className={cn(styles.statusMarker, done ? styles.statusDone : partial ? styles.statusPartial : styles.statusOpen)} />
+                              <div className="min-w-0">
+                                <p className={cn(styles.itemTitle, done && styles.itemTitleDone)}>{item.title}</p>
+                                <p className={styles.itemMeta}>
+                                  {meta}
+                                  {item.kind === "task" && (item.priority === "high" || item.priority === "urgent") ? ` · ${item.priority} priority` : ""}
+                                </p>
+                              </div>
                             </div>
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                "mt-1.5 size-2.5 shrink-0 rounded-full ring-4",
-                                done
-                                  ? "bg-[var(--color-complete)] ring-[color-mix(in_oklab,var(--color-complete)_18%,transparent)]"
-                                  : partial
-                                    ? "bg-[var(--color-partial)] ring-[color-mix(in_oklab,var(--color-partial)_18%,transparent)]"
-                                    : "bg-[var(--sage)] ring-[color-mix(in_oklab,var(--sage)_16%,transparent)]"
-                              )}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p
-                                className={cn(
-                                  "truncate text-sm font-medium",
-                                  done && "text-muted-foreground line-through"
-                                )}
-                              >
-                                {item.title}
-                              </p>
-                              <p className="mt-0.5 text-xs text-muted-foreground capitalize">
-                                {item.kind === "task"
-                                  ? item.priority
-                                  : item.kind === "habit"
-                                    ? `${item.status === 1 ? "Complete" : item.status === 0.5 ? "Partial" : "Not checked in"}`
-                                    : item.location || "Event"}
-                              </p>
-                            </div>
+                          </div>
+                          <div className={styles.actionStack}>
                             {item.kind === "task" ? (
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="icon-sm"
-                                aria-label={`Complete ${item.title}`}
-                                onClick={() => void toggleTask(item.id, item.status)}
-                                className="text-muted-foreground"
+                                aria-label={`${item.status === "completed" ? "Reopen" : "Complete"} ${item.title}`}
+                                disabled={pendingTaskId === item.id}
+                                onClick={() => void toggleTask(item.id, item.status, item.title)}
                               >
-                                <Circle className="size-4" />
+                                {item.status === "completed" ? <RotateCcw className="size-4" /> : <Circle className="size-4" />}
                               </Button>
                             ) : null}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  )
-                ) : (
-                  <p className="text-sm text-muted-foreground">Planner unavailable.</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
                 )}
-                {planner && schedule!.visible.length > 8 ? (
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    +{schedule!.visible.length - 8} more in planner.
-                  </p>
-                ) : null}
-                {planner && schedule!.allDayHabits.length > 0 ? (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
+                {scheduleOverflow > 0 ? <p className="text-sm text-muted-foreground">+{scheduleOverflow} more in planner.</p> : null}
+                {planner && allDayHabits.length > 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
                     <span className="text-muted-foreground">
-                      <span className="font-medium text-foreground">{schedule!.allDayHabits.length}</span>{" "}
-                      all-day habit{schedule!.allDayHabits.length === 1 ? "" : "s"}
+                      <span className="font-medium text-foreground">{allDayHabits.length}</span> all-day habit{allDayHabits.length === 1 ? "" : "s"} scheduled
                     </span>
-                    <Link href="/app/today" className="font-medium text-[var(--label-accent)] hover:underline">
-                      Check in
-                    </Link>
+                    <Link href="/app/today" className={styles.inlineLink}>Check in</Link>
                   </div>
                 ) : null}
+                {taskError ? <p className="text-sm text-destructive" role="alert">{taskError}</p> : null}
+                {pendingTaskId ? <p className="text-sm text-muted-foreground" role="status">Saving…</p> : null}
               </CardContent>
             </Card>
 
-            {/* Risks and loose ends. */}
             <Card>
-              <CardHeader className="flex-row items-baseline justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 font-serif text-2xl font-medium">
-                    <ListTodo className="size-5 text-[var(--accent-icon)]" />
-                    Needs attention
-                  </CardTitle>
-                  <p className="mt-1 text-sm text-muted-foreground">Overdue, due today, and habits still open.</p>
-                </div>
-                <span
-                  className={cn(
-                    "rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums",
-                    attentionCount > 0
-                      ? "bg-[var(--status-partial-surface)] text-[var(--status-partial-foreground)]"
-                      : "bg-[var(--status-done-surface)] text-[var(--status-done-foreground)]"
-                  )}
-                >
-                  {attentionCount > 0 ? `${attentionCount} open` : "Clear"}
-                </span>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={ListTodo} title="Deadlines" meta="Overdue and due today. Scheduled work stays in the schedule above." />
               </CardHeader>
               <CardContent className="space-y-4">
+                {tasksUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Tasks unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : overdue.length === 0 && dueToday.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No overdue or due-today tasks.</p>
+                ) : (
+                  <ul className={styles.deadlineList}>
+                    {overdue.map((task) => (
+                      <li key={task.id} className={styles.deadlineRow}>
+                        <div className="min-w-0">
+                          <Link href={`/app/tasks/${task.id}`} className={cn(styles.itemTitle, "block hover:underline")}>{task.title}</Link>
+                          <p className={cn(styles.deadlineMeta, styles.overdue)}>Overdue · {task.dueOn ?? task.scheduledOn ?? "No date"}</p>
+                        </div>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Complete ${task.title}`} disabled={pendingTaskId === task.id} onClick={() => void toggleTask(task.id, task.status, task.title)}>
+                          <Circle className="size-4" />
+                        </Button>
+                      </li>
+                    ))}
+                    {dueToday.map((task) => (
+                      <li key={task.id} className={styles.deadlineRow}>
+                        <div className="min-w-0">
+                          <Link href={`/app/tasks/${task.id}`} className={cn(styles.itemTitle, "block hover:underline")}>{task.title}</Link>
+                          <p className={cn(styles.deadlineMeta, styles.dueToday)}>Due today</p>
+                        </div>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Complete ${task.title}`} disabled={pendingTaskId === task.id} onClick={() => void toggleTask(task.id, task.status, task.title)}>
+                          <Circle className="size-4" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={CheckCircle2} title="Habit check-ins" meta="Today's scheduled habits." />
+                <Link href="/app/today" className={styles.inlineLink}>Open Today</Link>
+              </CardHeader>
+              <CardContent>
+                {habitsUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Habits unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : habitTotal === 0 ? (
+                  <p className="text-sm text-muted-foreground">No habits scheduled for today.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {habitDays.length > 0 ? (
+                      <ul className={styles.ringGrid}>
+                        {habitDays.map((day) => {
+                          const circumference = 2 * Math.PI * 15;
+                          const label = habitStatusLabel(day.status);
+                          const detail = day.scheduled > 1 ? `, ${day.completed} of ${day.scheduled} check-ins` : "";
+                          return (
+                            <li key={day.habitId} className="min-w-0">
+                              <Link
+                                href={`/app/habits/${encodeURIComponent(day.habitId)}`}
+                                className={styles.ringItem}
+                                aria-label={`${day.name}: ${label}${detail}`}
+                              >
+                                <svg viewBox="0 0 36 36" className={styles.ringSvg} aria-hidden="true" focusable="false">
+                                  <circle cx="18" cy="18" r="15" className={styles.ringTrack} />
+                                  {day.fraction > 0 ? (
+                                    <circle
+                                      cx="18"
+                                      cy="18"
+                                      r="15"
+                                      className={day.status === 1 ? styles.ringDone : day.status === 0.5 ? styles.ringPartial : styles.ringOpen}
+                                      strokeDasharray={`${Math.round(day.fraction * circumference)} ${Math.round(circumference)}`}
+                                    />
+                                  ) : null}
+                                </svg>
+                                <span className={styles.ringName}>{day.name}</span>
+                                <span className={styles.ringStatus}>{label}</span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                    <div className={styles.habitSummary}>
+                      <p className="text-sm text-foreground">
+                        <span className="font-medium">{habitDone}</span> of <span className="font-medium">{habitTotal}</span> complete
+                        {habitPartial > 0 ? <span className="text-muted-foreground"> · {habitPartial} partial</span> : null}
+                        {habitOpen > 0 ? <span className="text-muted-foreground"> · {habitOpen} still open</span> : null}
+                      </p>
+                      <div className={styles.habitBar} aria-hidden="true">
+                        <div className={styles.habitBarFill} style={{ width: `${Math.round((habitDone / habitTotal) * 100)}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+          <aside className={styles.support} aria-label="Focus and context">
+            <div data-workspace-tone="ink" className={styles.focusPanel}>
+              <div className={styles.focusEyebrow}><Timer className="size-4" aria-hidden="true" />Focus</div>
+              {focusUnavailable ? (
+                <div>
+                  <p className={styles.focusBody}>Focus unavailable right now.</p>
+                  <button type="button" className={styles.focusRetry} onClick={() => void refetch()}>Retry</button>
+                </div>
+              ) : focus?.active ? (
+                <>
+                  <p className={styles.focusState}>{focus.active.status === "paused" ? "Paused" : "Running"}</p>
+                  <p className={styles.focusTitle}>{focus.active.label || "Focus session"}</p>
+                  <p className={styles.focusBody}>
+                    {focus.active.linkedEntityType ? `Linked to a ${focus.active.linkedEntityType}.` : "No linked record."}
+                  </p>
+                  <div className={styles.focusActions}>
+                    <Button asChild className="w-full">
+                      <Link href="/app/focus"><Play className="size-4" aria-hidden="true" />{focus.active.status === "paused" ? "Resume in Focus" : "Open Focus"}</Link>
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className={styles.focusState}>Ready</p>
+                  <p className={styles.focusTitle}>Make room for one thing</p>
+                  <p className={styles.focusBody}>Start a focus session when you want a protected block of time.</p>
+                  <div className={styles.focusActions}>
+                    <Button asChild className="w-full">
+                      <Link href="/app/focus"><Timer className="size-4" aria-hidden="true" />Open Focus</Link>
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <Card>
+              <CardHeader>
+                <h2 className="font-serif text-xl font-medium">Daily context</h2>
+                <p className="text-sm text-muted-foreground">A small check-in, without another dashboard.</p>
+              </CardHeader>
+              <CardContent className="space-y-3">
                 {tasks ? (
-                  tasks.overdue.length === 0 && openTodayTasks.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      No overdue or due-today tasks.{" "}
-                      <Link href="/app/tasks" className="underline underline-offset-2">
-                        Add one
-                      </Link>{" "}
-                      if needed.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1">
-                      {tasks.overdue.slice(0, 4).map((task) => (
-                        <li
-                          key={task.id}
-                          className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50"
-                        >
-                          <button
-                            type="button"
-                            className="text-muted-foreground hover:text-foreground"
-                            aria-label={`Complete ${task.title}`}
-                            onClick={() => void toggleTask(task.id, task.status)}
+                  <p className="text-sm text-muted-foreground">Completed from today&apos;s list: <span className="font-medium text-foreground">{completedFromTodayList.length}</span></p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Task completion unavailable.</p>
+                )}
+                <p className="text-sm text-muted-foreground">
+                  Need a wider view? <Link href="/app/insights" className={styles.inlineLink}>Open Insights</Link>
+                </p>
+              </CardContent>
+            </Card>
+          </aside>
+
+          <div className={styles.lower}>
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={Clock3} title="Next 7 days" meta="Dated commitments first. Routine habits stay summarized." />
+                <Link href="/app/planner" className={styles.inlineLink}>Open Planner <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {plannerUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Upcoming schedule unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : nextCommitments.length === 0 && !hasHabitOnlyNextDays ? (
+                  <p className="text-sm text-muted-foreground">No dated commitments in the next 7 days.</p>
+                ) : nextCommitments.length === 0 && hasHabitOnlyNextDays ? (
+                  <p className="text-sm text-muted-foreground">No dated tasks or events in the next 7 days. Routine habit opportunities are scheduled.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {nextGrouped.map((group) => (
+                      <div key={group.date}>
+                        <p className="mb-2 text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">{fmtShortDate(group.date)}</p>
+                        <ul className={styles.compactList}>
+                          {group.items.map((item) => (
+                            <li key={item.key} className={styles.compactRow}>
+                              <div className="min-w-0">
+                                <p className={styles.itemTitle}>{item.title}</p>
+                                <p className={styles.compactMeta}>
+                                  {item.kind === "task" ? "Task" : "Event"}
+                                  {!item.isAllDay && item.startMinute != null ? ` · ${fmtTime(item.startMinute)}` : item.isAllDay ? " · All day" : ""}
+                                </p>
+                              </div>
+                              <Link href={plannerDayHref(item.date)} className={cn(styles.inlineLink, "shrink-0 self-start text-sm")}>Open</Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                    {nextCommitments.length > nextPreview.length ? (
+                      <p className="text-sm text-muted-foreground">+{nextCommitments.length - nextPreview.length} more dated commitments in Planner.</p>
+                    ) : null}
+                  </div>
+                )}
+                {nextCommitments.length > 0 && hasHabitOnlyNextDays ? <p className="text-sm text-muted-foreground">Routine habit opportunities are also scheduled this week.</p> : null}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={Target} title="Upcoming goals" meta="Active personal goals with recorded progress." />
+                <Link href="/app/goals" className={styles.inlineLink}>Open Goals <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {goalsUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Goals unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : !goals || goals.active.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No active goals. <Link href="/app/goals" className={styles.inlineLink}>Open Goals</Link></p>
+                ) : (
+                  <ul className={styles.compactList}>
+                    {goals.active.map((goal) => (
+                      <li key={goal.id} className={styles.compactRow}>
+                        <div className="min-w-0 flex-1">
+                          <Link href="/app/goals" className={cn(styles.itemTitle, "block hover:underline")}>{goal.title}</Link>
+                          <p className={styles.compactMeta}>
+                            {goal.progressText}
+                            {goal.progressPercent != null ? ` · ${goal.progressPercent}%` : ""}
+                            {` · ${goal.milestonesDone}/${goal.milestonesTotal} milestones`}
+                            {goal.nextMilestoneTitle ? ` · Next: ${goal.nextMilestoneTitle}${goal.nextMilestoneDueDate ? ` (${goal.nextMilestoneDueDate})` : ""}` : ""}
+                            {goal.targetDate ? ` · Target ${goal.targetDate}` : ""}
+                          </p>
+                          <div
+                            className={`${styles.habitBar} mt-2`}
+                            role="progressbar"
+                            aria-valuenow={goal.progressPercent ?? undefined}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label={goal.progressPercent == null ? `${goal.title}: no measurable progress` : `${goal.title}: ${goal.progressPercent}% complete`}
                           >
-                            <Circle className="size-4" />
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <Link href={`/app/tasks/${task.id}`} className="block truncate text-sm hover:underline">
-                              {task.title}
-                            </Link>
-                            <p className="text-xs text-[var(--color-missed)]">
-                              {statusLabel("overdue")} · {task.dueOn ?? task.scheduledOn ?? "no date"}
-                            </p>
+                            <div className={styles.habitBarFill} style={{ width: `${goal.progressPercent ?? 0}%` }} />
                           </div>
-                        </li>
-                      ))}
-                      {openTodayTasks.slice(0, 5).map((task) => (
-                        <li
-                          key={task.id}
-                          className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50"
-                        >
-                          <button
-                            type="button"
-                            className="text-muted-foreground hover:text-foreground"
-                            aria-label={`Complete ${task.title}`}
-                            onClick={() => void toggleTask(task.id, task.status)}
-                          >
-                            <Circle className="size-4" />
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <Link href={`/app/tasks/${task.id}`} className="block truncate text-sm hover:underline">
-                              {task.title}
-                            </Link>
-                            <p className="text-xs text-muted-foreground">{statusLabel("today")}</p>
-                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={Timer} title="Focus this week" meta="Recorded focus time over the last 7 days." />
+                <Link href="/app/focus" className={styles.inlineLink}>Open Focus <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {focusUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Focus unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : focusWeekTotal === 0 ? (
+                  <p className="text-sm text-muted-foreground">No focus sessions in the last 7 days. <Link href="/app/focus" className={styles.inlineLink}>Open Focus</Link></p>
+                ) : (
+                  <>
+                    <ul className={styles.focusChart} aria-label="Recorded focus time by day">
+                      {focusWeek.map((day) => (
+                        <li key={day.date} className={styles.focusBarWrap} aria-label={`${fmtWeekday(day.date)}: ${fmtDuration(day.seconds)}`}>
+                          <div
+                            className={cn(styles.focusBar, day.date === today && styles.focusBarToday)}
+                            style={{ height: `${day.seconds > 0 && focusWeekMax > 0 ? Math.max(3, Math.round((day.seconds / focusWeekMax) * 100)) : 0}%` }}
+                            aria-hidden="true"
+                          />
+                          <span className={styles.focusDayLabel} aria-hidden="true">{day.date === today ? "Today" : fmtWeekday(day.date)}</span>
                         </li>
                       ))}
                     </ul>
-                  )
-                ) : (
-                  <p className="text-sm text-muted-foreground">Tasks unavailable.</p>
+                    <p className="text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">{fmtDuration(focusWeekTotal)}</span> recorded in the last 7 days. Elapsed time from sessions; breaks excluded.
+                    </p>
+                  </>
                 )}
+              </CardContent>
+            </Card>
 
-                <div className="border-t border-border/70 pt-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium">Habits</p>
-                      {habits ? (
-                        habits.scheduled === 0 ? (
-                          <p className="mt-1 text-sm text-muted-foreground">No habits scheduled for today.</p>
-                        ) : (
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {habits.completed}/{habits.scheduled} complete
-                            {habits.partial > 0 ? ` · ${habits.partial} partial` : ""}
-                          </p>
-                        )
-                      ) : (
-                        <p className="mt-1 text-sm text-muted-foreground">Habits unavailable.</p>
-                      )}
-                    </div>
-                    <Link href="/app/today" className="text-sm font-medium text-[var(--label-accent)] hover:underline">
-                      Log habits
-                    </Link>
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={BookOpen} title="Continue reading" meta="From your reading hub." />
+                <Link href="/app/preview/reading" className={styles.inlineLink}>Open Reading <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {readingUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Reading unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
                   </div>
-                  {habits && habits.scheduled > 0 ? (
-                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-[var(--accent-icon)] transition-[width] duration-300"
-                        style={{ width: `${habitPercentage}%` }}
-                      />
+                ) : !reading || !reading.current ? (
+                  <p className="text-sm text-muted-foreground">No book in progress. <Link href="/app/preview/reading" className={styles.inlineLink}>Open Reading</Link></p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="min-w-0">
+                      <Link href="/app/preview/reading" className={cn(styles.itemTitle, "block hover:underline")}>{reading.current.title}</Link>
+                      <p className={styles.itemMeta}>
+                        {reading.current.author}
+                        {reading.current.totalPages > 0 ? ` · Page ${reading.current.currentPage} of ${reading.current.totalPages}` : ` · Page ${reading.current.currentPage}`}
+                        {reading.current.progressPercent != null ? ` · ${reading.current.progressPercent}%` : ""}
+                      </p>
+                      {reading.current.progressPercent != null ? (
+                        <div
+                          className={`${styles.habitBar} mt-2`}
+                          role="progressbar"
+                          aria-valuenow={reading.current.progressPercent}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={`${reading.current.title}: ${reading.current.progressPercent}% read`}
+                        >
+                          <div className={styles.habitBarFill} style={{ width: `${reading.current.progressPercent}%` }} />
+                        </div>
+                      ) : null}
+                      {reading.current.lastSession ? (
+                        <p className={styles.compactMeta}>
+                          Last read {fmtShortDate(reading.current.lastSession.date)} · {reading.current.lastSession.pagesRead} pages · {reading.current.lastSession.minutes} min
+                        </p>
+                      ) : null}
                     </div>
-                  ) : null}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card style={{ gridColumn: "1 / -1" }}>
+              <CardHeader>
+                <SectionHeading icon={WalletCards} title="Recorded balances" meta="Recorded amounts from your accounts. No live or safe-to-spend estimate." />
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {finance ? (
+                  <FinanceSummaryContent summary={finance.summary} />
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Finance summary unavailable.</p>
+                    <div className="flex flex-wrap gap-3">
+                      <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                      <FinanceAccountsLink />
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border/70 pt-3 text-sm">
+                  <Link href="/app/finance" className={styles.inlineLink}>Open Finance</Link>
+                  <Link href="/app/insights" className={styles.inlineLink}>Open Insights</Link>
+                  <Link href="/app/analytics" className={styles.inlineLink}>Open Analytics</Link>
                 </div>
               </CardContent>
             </Card>
           </div>
-
-          <aside className="min-w-0 space-y-6">
-            {/* Focus status. */}
-            <div className="rounded-xl bg-[var(--ink)] p-6 text-[var(--cream)] shadow-sm">
-              <div className="flex items-center gap-2 text-[var(--lime)]">
-                <Timer className="size-4" />
-                <span className="text-[0.6875rem] font-semibold tracking-[0.16em] uppercase">Focus</span>
-              </div>
-              {focus ? (
-                focus.active ? (
-                  <div className="mt-4 space-y-4">
-                    <div>
-                      <p className="text-xs text-[var(--rail-muted)] uppercase tracking-[0.14em]">
-                        {focus.active.status === "paused" ? "Paused" : "In progress"}
-                      </p>
-                      <p className="mt-1 truncate font-serif text-xl">
-                        {focus.active.label || "Focus session"}
-                      </p>
-                      <p className="mt-1 text-xs text-[var(--rail-muted)]">
-                        {focus.active.linkedEntityType ? `Linked to ${focus.active.linkedEntityType}` : "No linked record"}
-                        {focus.active.note ? ` · ${focus.active.note}` : ""}
-                      </p>
-                    </div>
-                    <Button asChild className="w-full">
-                      <Link href="/app/focus">
-                        <Play className="size-4" />
-                        {focus.active.status === "paused" ? "Resume focus" : "Open session"}
-                      </Link>
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="mt-4 space-y-4">
-                    <p className="text-sm text-[var(--rail-muted)]">
-                      No active session. Protect a block of time.
-                    </p>
-                    <Button asChild className="w-full">
-                      <Link href="/app/focus">
-                        <Timer className="size-4" /> Start focus
-                      </Link>
-                    </Button>
-                  </div>
-                )
-              ) : (
-                <p className="mt-4 text-sm text-[var(--rail-muted)]">Focus unavailable.</p>
-              )}
-            </div>
-
-            {/* Progress snapshot. */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 font-serif text-2xl font-medium">
-                  <TrendingUp className="size-5 text-[var(--accent-icon)]" />
-                  Snapshot
-                </CardTitle>
-                <p className="text-sm text-muted-foreground">Real numbers from today.</p>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="grid grid-cols-2 gap-x-4 gap-y-5">
-                  <StatCard
-                    label="Tasks done"
-                    value={tasks ? tasks.completedToday : "—"}
-                  />
-                  <StatCard
-                    label="Habits"
-                    value={habits ? `${habits.completed}/${habits.scheduled}` : "—"}
-                  />
-                  <StatCard
-                    label="Focus"
-                    value={focus?.active ? (focus.active.status === "paused" ? "Paused" : "Live") : "Idle"}
-                  />
-                  <StatCard
-                    label="Attention"
-                    value={attentionCount}
-                  />
-                </div>
-                <section aria-labelledby="overview-finance-heading" className="space-y-3 border-t border-border/70 pt-4">
-                  <h3 id="overview-finance-heading" className="flex items-center gap-2 text-sm font-medium">
-                    <WalletCards className="size-4 text-muted-foreground" aria-hidden="true" /> Recorded balances
-                  </h3>
-                  <FinanceSummaryContent summary={finance?.summary} compact />
-                </section>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="ghost" size="sm" asChild>
-                    <Link href="/app/insights">Insights</Link>
-                  </Button>
-                  <Button variant="ghost" size="sm" asChild>
-                    <Link href="/app/analytics">Analytics</Link>
-                  </Button>
-                  <Button variant="ghost" size="sm" asChild>
-                    <Link href="/app/finance">Finance</Link>
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
-            {planner && planner.next7Days.length > 0 ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 font-serif text-2xl font-medium">
-                    <Clock3 className="size-5 text-[var(--accent-icon)]" />
-                    Next 7 days
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ul className="divide-y divide-border/70">
-                    {planner.next7Days.slice(0, 5).map((item) => (
-                      <li key={item.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{item.title}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(
-                              new Date(`${item.date}T12:00:00`)
-                            )}
-                          </p>
-                        </div>
-                        <span className="shrink-0 text-xs text-muted-foreground capitalize">{item.kind}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            ) : null}
-          </aside>
-        </div>
+        </>
       )}
     </div>
   );

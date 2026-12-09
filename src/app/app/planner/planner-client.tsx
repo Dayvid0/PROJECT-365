@@ -445,6 +445,10 @@ export function PlannerClient() {
 
   function renderWeekGrid() {
     const gridDays = view === "day" ? [date] : days;
+    // Day view uses a taller hour row (see .dayGrid --hour-height). The inline
+    // column height must match the view's row height or the background hour
+    // guides drift further from the axis/blocks with every hour.
+    const hourHeightRem = view === "day" ? 3.5 : 3.25;
     return (
       <div className={cn(planner.gridFrame, view === "week" ? "hidden lg:block" : "block")}>
         <div className={planner.gridScroll}>
@@ -475,7 +479,7 @@ export function PlannerClient() {
               );
             })}
 
-            <div className={planner.timeAxis} style={{ height: `${(hours.endHour - hours.startHour) * 3.25}rem` }}>
+            <div className={planner.timeAxis} style={{ height: `${(hours.endHour - hours.startHour) * hourHeightRem}rem` }}>
               {Array.from({ length: hours.endHour - hours.startHour }, (_, i) => hours.startHour + i).map((hour) => (
                 <span key={hour} className={planner.hourLabel} style={{ top: `${((hour - hours.startHour) / (hours.endHour - hours.startHour)) * 100}%` }}>
                   {hour === 0 ? "" : fmtTime(hour * 60)}
@@ -492,7 +496,7 @@ export function PlannerClient() {
                 <div
                   key={day}
                   className={planner.dayColumn}
-                  style={{ height: `${(hours.endHour - hours.startHour) * 3.25}rem` }}
+                  style={{ height: `${(hours.endHour - hours.startHour) * hourHeightRem}rem` }}
                 >
                   {dayItems.map((item) => renderTimedButton(item, laneOf.get(item.key) ?? 0, laneCount))}
                   {isToday && nowMinutes >= hours.startHour * 60 && nowMinutes <= hours.endHour * 60 ? (

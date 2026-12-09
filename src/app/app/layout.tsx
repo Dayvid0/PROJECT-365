@@ -9,6 +9,7 @@ import { requireLiveSession } from "@/server/dal/auth-guard";
 import { isPlatformOwner } from "@/server/platform-usage/config";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { isConfiguredModerator, isPublicDiscoveryEnabled } from "@/server/moderation-config";
+import "./workspace.css";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export default async function AppLayout({
   if (!profile.onboardingCompleted) redirect("/onboarding");
 
   return (
-    <WorkspaceProvider userId={user.id}>
+    <WorkspaceProvider userId={user.id} displayName={profile.name}>
       <WorkspaceQueryProvider>
         <WorkspaceOfflineBridge />
         <WorkspaceNavigationProvider key={user.id}>

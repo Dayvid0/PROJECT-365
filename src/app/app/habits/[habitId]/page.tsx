@@ -95,7 +95,7 @@ export default function HabitDetailPage() {
   const params = useParams<{ habitId: string }>();
   const habitId = params.habitId;
   const userId = useWorkspaceUserId();
-  const { habits, reminders, user } = useHabits(userId);
+  const { habits, reminders, user, isLoading: habitsLoading } = useHabits(userId);
   const upsertReminder = useUpsertReminder(userId);
   const createSchedule = useCreateScheduleVersion(userId);
   const { data, isLoading } = useAnalytics(userId, 12);
@@ -198,6 +198,27 @@ export default function HabitDetailPage() {
       // Error toasts are handled by the mutation hook.
     }
   };
+
+  // While the bootstrap query is pending, both server and first client render
+  // must show the same loading skeleton. Rendering "not found" here made the
+  // server HTML diverge from the first client render once data landed during
+  // hydration (React #418 on hard opens).
+  if (habitsLoading) {
+    return (
+      <div className={cn("space-y-6", styles.page)} aria-busy="true" aria-label="Loading habit">
+        <HabitsSectionNav />
+        <Card className="border-border bg-card" aria-hidden="true">
+          <CardHeader>
+            <div className="h-6 w-40 rounded bg-muted" />
+            <div className="h-9 w-64 rounded bg-muted" />
+          </CardHeader>
+          <CardContent>
+            <div className="h-24 rounded bg-muted" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (!habit) {
     return (

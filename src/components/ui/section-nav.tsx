@@ -41,11 +41,11 @@ export function SectionNav({
             key={href}
             href={href}
             offlineFallback={false}
-            aria-current={isActive ? "page" : undefined}
+            aria-current={pathname === href ? "page" : undefined}
             className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+              "inline-flex min-h-[var(--ws-control-floor,2.25rem)] items-center gap-2 rounded-md px-3 py-1.5 text-sm/5 font-medium transition-colors",
               isActive
-                ? "bg-card text-foreground shadow-xs ring-1 ring-border/80"
+                ? "bg-[var(--selected-surface)] font-semibold text-[var(--selected-foreground)] underline decoration-2 underline-offset-4"
                 : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
             )}
           >

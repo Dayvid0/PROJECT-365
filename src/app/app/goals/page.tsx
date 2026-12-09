@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { Goal } from "@/domain/goals";
+import { goalProgressPercent, goalProgressText, nextUncompletedMilestone, type Goal } from "@/domain/goals";
 import { useAddGoalLink, useAddGoalProgress, useAddMilestone, useCreateGoal, useDeleteGoal, useDeleteGoalLink, useDeleteMilestone, useGoals, useToggleMilestone, useUpdateGoal } from "@/lib/hooks/use-goals";
 import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -31,17 +31,6 @@ function fmtDate(dateKey: string | null): string | null {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(
     new Date(`${dateKey.slice(0, 10)}T12:00:00`)
   );
-}
-
-function goalProgress(goal: Goal): number | null {
-  if (goal.targetValue != null && goal.targetValue > 0) {
-    return Math.min(100, Math.round((goal.currentValue / goal.targetValue) * 100));
-  }
-  if (goal.milestones.length > 0) {
-    const done = goal.milestones.filter((m) => m.completedAt).length;
-    return Math.round((done / goal.milestones.length) * 100);
-  }
-  return null;
 }
 
 type GoalForm = { title: string; description: string; targetValue: string; currentValue: string; unit: string; startDate: string; targetDate: string; status: "active" | "completed" | "archived"; reviewNote: string };
@@ -139,16 +128,8 @@ export default function GoalsPage() {
     }
   }
 
-  function progressText(goal: Goal): string {
-    if (goal.targetValue != null && goal.targetValue > 0) {
-      return `${goal.currentValue}/${goal.targetValue}${goal.unit ? ` ${goal.unit}` : ""}`;
-    }
-    return `${goal.currentValue}${goal.unit ? ` ${goal.unit}` : ""}`;
-  }
-
-  function nextMilestone(goal: Goal) {
-    return goal.milestones.find((m) => !m.completedAt) ?? null;
-  }
+  const progressText = goalProgressText;
+  const nextMilestone = nextUncompletedMilestone;
 
   const groups = [
     { label: "Active", items: active },
@@ -190,7 +171,7 @@ export default function GoalsPage() {
               </div>
               <div className="space-y-4">
                 {group.items.map((goal) => {
-                  const pct = goalProgress(goal);
+                  const pct = goalProgressPercent(goal);
                   const next = nextMilestone(goal);
                   const target = fmtDate(goal.targetDate);
                   return (

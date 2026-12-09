@@ -51,9 +51,8 @@ interface ThemeProviderProps {
  *
  * Replaces the previous next-themes integration, which rendered an inline
  * <script> through React and trips React 19 hydration ("Encountered a script
- * tag while rendering React component"). The theme is applied to the document
- * root from effects, and an inline script in the root layout applies the stored
- * theme before first paint to avoid a flash of the wrong theme.
+ * tag while rendering React component"). The theme is applied from effects;
+ * components use the resulting document class rather than branching SSR markup.
  */
 export function ThemeProvider({
   children,
@@ -95,21 +94,23 @@ export function ThemeProvider({
     const handler = () => {
       const next = systemTheme();
       setSystemThemeState(next);
-      applyResolved(next);
+      if (theme === "system") applyResolved(next);
     };
     media.addEventListener("change", handler);
     return () => media.removeEventListener("change", handler);
-  }, [applyResolved, enableSystem]);
+  }, [applyResolved, enableSystem, theme]);
 
   const setTheme = React.useCallback(
     (next: Theme) => {
+      const system = systemTheme();
+      setSystemThemeState(system);
       setThemeState(next);
       try {
         window.localStorage.setItem(STORAGE_KEY, next);
       } catch {
         // Storage may be unavailable (private mode); keep the in-memory theme.
       }
-      const resolved = next === "system" ? systemTheme() : next;
+      const resolved = next === "system" ? system : next;
       if (disableTransitionOnChange) {
         const styleId = "daymark-theme-transition-reset";
         const existing = document.getElementById(styleId);

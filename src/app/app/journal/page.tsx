@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Plus, Search, Trash2 } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useWorkspaceNavigation } from "@/components/providers/workspace-navigation";
@@ -48,9 +48,11 @@ export default function JournalPage() {
   const [pending, setPending] = useState<{ proceed: () => void; opener?: HTMLElement; focusAfter?: () => HTMLElement | null } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [saveFailure, setSaveFailure] = useState(0);
   const inFlight = useRef(false);
   const leaving = useRef(false);
   const editorLabel = useRef<HTMLParagraphElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const newEntryButton = useRef<HTMLButtonElement>(null);
   const decisionFocus = useRef<HTMLElement | null>(null);
   const keepEditingButton = useRef<HTMLButtonElement>(null);
@@ -88,6 +90,13 @@ export default function JournalPage() {
     if (dirty) return navigation?.register((proceed, opener) => requestExit(proceed, opener));
   }, [dirty, navigation, requestExit]);
 
+  // After a failed save, return focus to a stable control (the dialog's
+  // Keep editing button, or the editor's Save button) instead of <body>.
+  useEffect(() => {
+    if (!saveFailure) return;
+    (pending ? keepEditingButton : saveButton).current?.focus();
+  }, [saveFailure, pending]);
+
   function changeField(field: keyof JournalFields, value: string) {
     leaving.current = false;
     setEditor((current) => ({ ...current, fields: { ...current.fields, [field]: value } }));
@@ -121,6 +130,9 @@ export default function JournalPage() {
     } catch (error) {
       if (afterSave) setDecisionError(errorMessage(error));
       else setSaveError(errorMessage(error));
+      // The Save button is disabled while in flight, which drops focus to
+      // <body> in browsers. Signal the effect below to restore it.
+      setSaveFailure((count) => count + 1);
       return;
     } finally {
       inFlight.current = false;
@@ -206,7 +218,7 @@ export default function JournalPage() {
               readOnly={busy}
               placeholder="Start writing…"
               maxLength={12000}
-              className="min-h-[44vh] resize-y border-0 bg-transparent px-0 text-base leading-relaxed shadow-none focus-visible:ring-0"
+              className={cn("min-h-[44vh] resize-y border-0 bg-transparent px-0 text-base leading-[1.75rem] shadow-none focus-visible:ring-0", styles.journalBody)}
             />
             <div className="grid gap-1.5">
               <Label htmlFor="journal-tags" className="text-xs">Tags (comma separated)</Label>
@@ -219,7 +231,7 @@ export default function JournalPage() {
                 {entryId ? (
                   <Button variant="ghost" disabled={busy} onClick={(event) => requestChange(() => showEditor(), event.currentTarget, () => newEntryButton.current)}>Close</Button>
                 ) : null}
-                <Button onClick={() => void submit()} disabled={busy || !canSave}>
+                <Button ref={saveButton} onClick={() => void submit()} disabled={busy || !canSave}>
                   {entryId ? "Save changes" : "Save entry"}
                 </Button>
               </div>
@@ -289,7 +301,7 @@ export default function JournalPage() {
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        className="mt-1.5 mr-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        className={cn("mt-1.5 mr-1", styles.deleteEntryBtn)}
                         aria-label={`Delete ${entry.title || "entry"}`}
                         disabled={busy}
                         onClick={() => removeEntry(entry)}

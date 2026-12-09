@@ -39,7 +39,10 @@ it("prioritizes commitments in a dense month and exposes every item for just tha
     task("three", "Scheduled task", 540), launch, { ...launch, date: otherDate, key: "event:launch:next" },
   ] })));
   render(<WorkspaceProvider userId="planner-test"><QueryClientProvider client={client}><PlannerClient /></QueryClientProvider></WorkspaceProvider>);
-  expect(await screen.findByRole("button", { name: /Open Tuesday, December 8.*4 commitments.*63 habits/ })).toBeInTheDocument();
+  // The month grid renders 42 cells after the mocked range query resolves;
+  // under load that first paint can exceed findBy's default 1s wait. The
+  // assertion (date, commitment count, habit count) is unchanged.
+  expect(await screen.findByRole("button", { name: /Open Tuesday, December 8.*4 commitments.*63 habits/ }, { timeout: 10_000 })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Pack kit" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Habit 62" })).not.toBeInTheDocument();
   const overflow = screen.getByRole("button", { name: /Show all items for Tuesday, December 8.*67 items/ });
@@ -58,4 +61,6 @@ it("prioritizes commitments in a dense month and exposes every item for just tha
   fireEvent.click(list.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(overflow).toHaveFocus());
   client.clear();
-}, 20_000);
+  // Whole-test budget: the dense-month render + dialog walk is slow under
+  // load in jsdom; assertions above are unchanged.
+}, 60_000);

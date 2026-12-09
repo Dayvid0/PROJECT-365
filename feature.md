@@ -20,7 +20,7 @@ Living reference for what the product currently includes. Update this file when 
 - **Tasks** — Create/edit/complete/reopen/cancel/archive tasks with priority, energy, due date, scheduled date/time, tags, and one-level subtasks. Task detail shows activity history. (Live)
 - **Task recurrence** — Daily/weekly/monthly recurrence rules materialize real task occurrences (idempotent, 12-month horizon). Rule updates preserve completed/user-modified occurrences; ending a rule stops future untouched occurrences. (Live)
 - **Planner** — Month/week/day calendar with URL state, overlap lanes and a compact mobile week agenda. All-day commitments come before grouped read-only habit projections. A labeled date list exposes all items and their details; task rescheduling and one-off event create/edit/archive use existing actions. (Live; drag/drop reschedule not yet implemented)
-- **Overview (`/app`)** — Unified daily overview anchored by today's schedule, with attention, focus status, a real-data snapshot, the next seven days, and recorded Finance balances with a link to Accounts. (Live)
+- **Overview (`/app`)** — Schedule-first daily overview with a stable **Overview** title, browser-local date (no time-dependent greeting) and the daily quote line shared with Today. Leads with today's schedule (all-day commitments separated, one habit rollup, Complete/Reopen), then deadlines and a per-habit progress preview (today's scheduled habits with complete/partial/missed status); one Focus panel and small daily context sit beside it; next seven days, upcoming personal goals, seven-day recorded focus time, continue-reading, recorded Finance balances and Finance/review links follow. All previews come from the existing Overview query plus the existing quotes endpoint; Journal content never appears here. (Live)
 
 ## Habits & tracking
 
@@ -87,7 +87,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Navigation (WP1 consolidation)
 
-- **Grouped app shell** — Desktop grouped sidebar (Overview/Plan/Habits/Grow/Finance/Review/Community) with expandable sections; mobile 5-item bottom nav (Overview/Plan/Habits/Finance/More) with More sheet for secondary destinations. Existing routes preserved. (Live)
+- **Grouped app shell** — Expandable 220px workspace rail from 1024px. Below it, Overview / Plan / Habits / Finance / More; Plan opens a named Tasks / Planner / Focus sheet, and More holds Grow, Review, Community and available utilities. Only the actual destination link is marked current. Existing routes and access rules are preserved. (Live)
 - **Section sub-navigation** — Shared section navs for Habits (Today/Manage/History), Grow (Goals/Journal/Reading & library), and Review (Insights/Habit analytics); Finance keeps its existing subsection nav. (Live)
 
 ## Developer/ops notes
@@ -99,6 +99,10 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Recently added (update this section as work lands)
 
+- 2026-12-09: WP11.4 extends Overview with per-habit progress rings, upcoming-goals and seven-day focus previews, a continue-reading card, and the shared daily quote in the header — all additive sections on the existing Overview query, with Journal content kept off the page.
+- 2026-12-09: WP11.3 fixes Habit-detail hydration on hard opens (a loading skeleton instead of a premature not-found render) and Planner day-view hour-guide drift (day columns now use the 3.5rem row height their CSS defines); the Planner dense-month test's wait budget was corrected for slow first paint, assertion unchanged.
+- 2026-12-09: WP11.4 (Review) restores focus after failed Journal saves (dialog and editor paths), makes the journal history Delete button visible on touch devices instead of hover-only, and styles the journal body with ruled notebook lines.
+- 2026-12-09: WP11.2 rebuilds Overview as a schedule-first page: stable H1, browser-local date without a greeting, one Focus panel, separated all-day commitments and habit rollup, and preserved finance/domain semantics.
 - 2026-12-08: WP10.2 corrects unsaved Journal switches, dense Planner overflow, Overview/Insights finance reconciliation, and Goals dialog reachability. Broader release is subject to the WP10.2 browser gates.
 - 2026-12-08: WP10 visual/UX redesign (no schema, API, or routing changes). Design system: larger control/type scale, unified `PageHeader`/`SectionNav`/`StatCard`, consistent card/dialog/badge/input/select. Screens: Overview anchored on today's schedule; Planner rebuilt as a real time-grid (week/day) with item detail dialog; Today gains a direct habit check-in list that opens the existing per-occurrence editor; Goals with progress bars and a next-milestone callout; Focus with a hero timer and clear states; Journal with an inline writing surface and history rail; Insights/Analytics flattened into editorial sections with real-data charts.
 - 2026-12-07: Phase 1 MVP adds Tasks (`/app/tasks`), Planner (`/app/planner`), and a unified Overview (`/app`) with task/recurrence APIs, calendar events, habit-projection planner reads, recurrence cron, and backup v3 support for task/planner records.
@@ -122,7 +126,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Visual system (2026-12-05)
 - Curated image library: 50 Unsplash-licensed images across `movement`/`strength`/`nutrition`/`reading`/`reflection`/`recovery`, registered in `src/lib/image-library/manifest.ts` with per-image license/attribution metadata; local assets live under `public/images/library/`.
-- App shell background: quiet dawn-hills photo (`public/images/backgrounds/app-bg-dawn-hills.jpg`) behind the workspace with a light theme-aware wash for readability (`src/components/shell/app-shell.module.css`).
+- App shell background: solid light/dark workspace canvas without an image. Workspace palette also applies to its dialogs, pickers and toast viewport; public and authentication pages keep their own appearance.
 - Today quote card ("A thought to begin") uses a rotating landscape movement image from the library, with a dark gradient for quote contrast; the quote itself comes from the daily QuoteSlate selector below.
 - The "New concept" dashboard (`/app/preview`) uses library images for its category cards via `pickImageForCategory`; cards now cover all six categories.
 - Visual library page (`/app/library`, `src/app/app/library/page.tsx`) shows the complete 50-image set grouped by category with creator, source, and license attribution; linked from the app sidebar.

@@ -1,0 +1,449 @@
+/* Match the authenticated shell and actual portal/viewport nodes, not html or
+   body. The forgiving selector list keeps the scope marker valid without :has(). */
+:where([data-ui-scope="workspace"], body:has([data-daymark-workspace]) [data-sonner-toaster]) {
+  --ws-canvas: #f4f2ea;
+  --ws-surface: #fffef9;
+  --ws-subdued: #edece3;
+  --ws-text: #202820;
+  --ws-text-secondary: #505d50;
+  --ws-action: #315c43;
+  --ws-on-action: #fffef9;
+  --ws-action-hover: #284d37;
+  --ws-selected: #e4ede0;
+  --ws-on-selected: #294a35;
+  --ws-divider: #dadcd2;
+  --ws-control-outline: #757f72;
+  --ws-focus: #376749;
+  --ws-warning-surface: #fbf0d9;
+  --ws-warning-text: #7a4d1c;
+  --ws-danger-surface: #fbe9e6;
+  --ws-danger-text: #9d342b;
+  --ws-scrim: rgb(32 40 32 / 48%);
+  --ws-shadow-overlay: 0 8px 24px rgb(32 40 32 / 16%);
+  /* The existing ink panels stay dark in either workspace theme. */
+  --ws-on-ink-muted: #abb7ac;
+  --ws-on-ink-accent: #b7d9a7;
+  --ws-on-ink-warning: #f1c27d;
+
+  --background: var(--ws-canvas);
+  --foreground: var(--ws-text);
+  --card: var(--ws-surface);
+  --card-foreground: var(--ws-text);
+  --popover: var(--ws-surface);
+  --popover-foreground: var(--ws-text);
+  --secondary: var(--ws-subdued);
+  --secondary-foreground: var(--ws-text);
+  --muted: var(--ws-subdued);
+  --muted-foreground: var(--ws-text-secondary);
+  --primary: var(--ws-action);
+  --primary-foreground: var(--ws-on-action);
+  --primary-hover: var(--ws-action-hover);
+  --accent: var(--ws-selected);
+  --accent-foreground: var(--ws-on-selected);
+  --label-accent: var(--ws-action);
+  --accent-wash: var(--ws-selected);
+  --accent-border: var(--ws-action);
+  --accent-icon: var(--ws-action);
+  --selected-surface: var(--ws-selected);
+  --selected-foreground: var(--ws-on-selected);
+  --selected-border: var(--ws-action);
+  --selected-wash: var(--ws-selected);
+  --border: var(--ws-divider);
+  --input: var(--ws-control-outline);
+  --field: var(--ws-surface);
+  --ring: var(--ws-focus);
+  --destructive: var(--ws-danger-text);
+  --destructive-foreground: var(--ws-danger-surface);
+
+  --chrome: var(--ws-surface);
+  --chrome-foreground: var(--ws-text);
+  --chrome-muted: var(--ws-text-secondary);
+  --chrome-border: var(--ws-divider);
+  --rail: var(--ws-surface);
+  --rail-foreground: var(--ws-text);
+  --rail-muted: var(--ws-text-secondary);
+  --rail-border: var(--ws-divider);
+  --rail-hover: var(--ws-subdued);
+  --rail-active: var(--ws-selected);
+  --rail-avatar: var(--ws-selected);
+  --rail-avatar-foreground: var(--ws-on-selected);
+
+  --color-complete: var(--ws-on-selected);
+  --color-partial: var(--ws-warning-text);
+  --color-missed: var(--ws-danger-text);
+  --color-nolog: var(--ws-text-secondary);
+  --status-done-surface: var(--ws-selected);
+  --status-done-foreground: var(--color-complete);
+  --status-partial-surface: var(--ws-warning-surface);
+  --status-partial-foreground: var(--color-partial);
+  --status-missed-surface: var(--ws-danger-surface);
+  --status-missed-foreground: var(--color-missed);
+  --status-none-surface: var(--ws-subdued);
+  --status-none-foreground: var(--color-nolog);
+  --status-excused-surface: var(--ws-subdued);
+  --status-excused-foreground: var(--color-nolog);
+  --chart-surface: var(--ws-surface);
+  --chart-foreground: var(--ws-text);
+  --chart-caution: var(--ws-warning-text);
+  --chart-neutral: var(--ws-text-secondary);
+
+  --ws-type-title: 1.875rem;
+  --ws-leading-title: 2.125rem;
+  --ws-type-section: 1.375rem;
+  --ws-leading-section: 1.6875rem;
+  --ws-type-subheading: 1.125rem;
+  --ws-leading-subheading: 1.5rem;
+  --ws-type-body: 1rem;
+  --ws-type-field: 1rem;
+  --ws-leading-body: 1.5rem;
+  --ws-type-ui: .875rem;
+  --ws-leading-ui: 1.25rem;
+  --ws-type-meta: .8125rem;
+  --ws-leading-meta: 1.125rem;
+  --ws-type-eyebrow: .75rem;
+  --ws-leading-eyebrow: 1rem;
+
+  --ws-space-1: .25rem;
+  --ws-space-2: .5rem;
+  --ws-space-3: .75rem;
+  --ws-space-4: 1rem;
+  --ws-space-6: 1.5rem;
+  --ws-space-8: 2rem;
+  --ws-gutter: 1rem;
+  --ws-content-max: 74rem;
+  --ws-radius-control: .5rem;
+  --ws-radius-panel: .75rem;
+  --ws-control-md: 2.5rem;
+  --ws-control-sm: 2.25rem;
+  --ws-control-touch: 2.75rem;
+  --ws-control-floor: var(--ws-control-touch);
+  --ws-control-dense-floor: var(--ws-control-touch);
+  --ws-field-height: auto;
+  --ws-field-inline: .75rem;
+  --ui-field-fill: var(--ws-surface);
+  --ws-textarea-height: 6rem;
+  --ws-dialog-max: 36rem;
+  --ws-dialog-left: max(.5rem, env(safe-area-inset-left));
+  --ws-dialog-right: max(.5rem, env(safe-area-inset-right));
+  --ws-dialog-top: max(.5rem, env(safe-area-inset-top));
+  --ws-dialog-bottom: max(.5rem, env(safe-area-inset-bottom));
+  --ws-dialog-width: calc(100% - var(--ws-dialog-left) - var(--ws-dialog-right));
+  --ws-dialog-block: calc(var(--ws-dialog-top) + var(--ws-dialog-bottom));
+  --ws-dialog-y: calc(50% + (var(--ws-dialog-top) - var(--ws-dialog-bottom)) / 2);
+  --ws-dialog-x: calc(50% + (var(--ws-dialog-left) - var(--ws-dialog-right)) / 2);
+  --ws-dialog-height: calc(100vh - var(--ws-dialog-block));
+  --ws-dialog-overflow: auto;
+  --ws-rail-width: 13.75rem;
+  --ws-compact-nav-height: 3.5rem;
+  --ws-compact-bar-size: calc(var(--ws-compact-nav-height) + env(safe-area-inset-bottom));
+  --ws-z-chrome: 20;
+  --ws-z-scrim: 40;
+  --ws-z-dialog: 50;
+  --ws-z-popup: 60;
+  --ws-z-tooltip: 65;
+  --ws-z-toast: 70;
+  --ws-z-skip: 80;
+}
+
+@supports (height: 100dvh) {
+  [data-ui-scope="workspace"] { --ws-dialog-height: calc(100dvh - var(--ws-dialog-block)); }
+}
+
+html.dark :where([data-ui-scope="workspace"], body:has([data-daymark-workspace]) [data-sonner-toaster]) {
+  --ws-canvas: #141915;
+  --ws-surface: #1c241e;
+  --ws-subdued: #242e25;
+  --ws-text: #f3f2ea;
+  --ws-text-secondary: var(--ws-on-ink-muted);
+  --ws-action: var(--ws-on-ink-accent);
+  --ws-on-action: #142419;
+  --ws-action-hover: #cde5c3;
+  --ws-selected: #2b3e30;
+  --ws-on-selected: #d2e8ca;
+  --ws-divider: #384339;
+  --ws-control-outline: #839384;
+  --ws-focus: #b9d6a8;
+  --ws-warning-surface: #3d2f20;
+  --ws-warning-text: var(--ws-on-ink-warning);
+  --ws-danger-surface: #442b29;
+  --ws-danger-text: #ffb3a8;
+  --ws-scrim: rgb(0 0 0 / 56%);
+  --ws-shadow-overlay: 0 8px 24px rgb(0 0 0 / 36%);
+}
+
+@media (min-width: 40rem) {
+  [data-ui-scope="workspace"] {
+    --ws-type-title: 2.125rem;
+    --ws-leading-title: 2.4375rem;
+    --ws-type-section: 1.5rem;
+    --ws-leading-section: 1.8125rem;
+    --ws-gutter: 1.5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  [data-ui-scope="workspace"] {
+    --ws-type-title: 2.5rem;
+    --ws-leading-title: 2.8125rem;
+    --ws-type-section: 1.625rem;
+    --ws-leading-section: 1.9375rem;
+    --ws-type-subheading: 1.25rem;
+    --ws-leading-subheading: 1.625rem;
+    --ws-gutter: 2rem;
+  }
+}
+
+@media (min-width: 64rem) and (pointer: fine) {
+  [data-ui-scope="workspace"] {
+    --ws-control-floor: var(--ws-control-md);
+    --ws-control-dense-floor: var(--ws-control-sm);
+  }
+}
+
+[data-ui-scope="workspace"] ::selection {
+  background: var(--ws-selected);
+  color: var(--ws-on-selected);
+}
+
+:where([data-ui-scope="workspace"]) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 2px;
+}
+
+:where([data-ui-scope="workspace"]) [data-workspace-tone="ink"] {
+  --ws-focus: var(--ws-on-ink-accent);
+  --ring: var(--ws-focus);
+}
+
+/* Shared primitives only: preserve page-owned sizing and native pickers. */
+:where([data-ui-scope="workspace"]) [data-slot="button"] {
+  min-height: var(--ws-control-floor);
+  max-inline-size: 100%;
+  height: auto;
+  gap: var(--ws-space-2);
+  border-radius: var(--ws-radius-control);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: var(--ws-leading-ui);
+  box-shadow: none;
+  translate: none;
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-size$="sm"],
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-size$="xs"] {
+  min-height: var(--ws-control-dense-floor);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-size^="icon"],
+:where([data-ui-scope="workspace"]) [data-slot="dialog-footer"] :is([data-slot="button"], [data-slot="dialog-close"]) {
+  min-height: var(--ws-control-touch);
+  min-width: var(--ws-control-touch);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-variant="default"]:active {
+  background: var(--ws-action-hover);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-variant="outline"] {
+  background: var(--ws-surface);
+  border-color: var(--ws-control-outline);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-variant="outline"]:is(:hover, :active),
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-variant="ghost"]:is(:hover, :active) {
+  background: var(--ws-subdued);
+  color: var(--ws-text);
+}
+
+:where([data-ui-scope="workspace"]) :is([data-slot="badge"], [data-slot="button"])[data-variant="destructive"] {
+  background: var(--ws-danger-surface);
+  color: var(--ws-danger-text);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="button"][data-variant="destructive"] {
+  border-color: var(--ws-danger-text);
+}
+
+:where([data-ui-scope="workspace"]) :is([data-slot="badge"], [data-slot="button"])[data-variant="link"] {
+  text-decoration: underline;
+}
+
+:where([data-ui-scope="workspace"]) :is([data-slot="input"], [data-slot="select-trigger"], select:not([aria-hidden="true"])) {
+  min-height: var(--ws-control-floor);
+}
+
+:where([data-ui-scope="workspace"]) select:not([aria-hidden="true"]) {
+  font-size: var(--ws-type-field);
+  line-height: var(--ws-leading-body);
+  background-color: var(--ws-surface);
+  border-color: var(--ws-control-outline);
+}
+
+:where([data-ui-scope="workspace"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"] {
+  border-color: var(--ws-danger-text);
+}
+
+:where([data-ui-scope="workspace"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="button"]):disabled {
+  background: var(--ws-subdued);
+  color: var(--ws-text-secondary);
+  opacity: 1;
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="switch"] {
+  justify-content: center;
+  min-width: var(--ws-control-touch);
+  min-height: var(--ws-control-touch);
+  background: transparent;
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="switch"]::before {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 2rem;
+  height: 1.125rem;
+  translate: -50% -50%;
+  border: 1px solid var(--ws-control-outline);
+  border-radius: 1rem;
+  background: var(--ws-subdued);
+  content: "";
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="switch"][data-state="checked"]::before {
+  border-color: var(--ws-action);
+  background: var(--ws-action);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="switch-thumb"] {
+  position: relative;
+  width: .75rem;
+  height: .75rem;
+  translate: -.4375rem 0;
+  transform: none;
+  background: var(--ws-text-secondary);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="switch-thumb"][data-state="checked"] {
+  translate: .4375rem 0;
+  background: var(--ws-on-action);
+}
+
+:where([data-ui-scope="workspace"]) [data-slot="card"] { box-shadow: 0 0 0 1px var(--ws-divider); }
+
+[data-ui-scope="workspace"][data-slot="dialog-overlay"] {
+  z-index: var(--ws-z-scrim);
+  background: var(--ws-scrim);
+  animation: none;
+}
+
+[data-ui-scope="workspace"][data-slot="dialog-content"] {
+  z-index: var(--ws-z-dialog);
+  box-shadow: var(--ws-shadow-overlay);
+}
+
+[data-ui-scope="workspace"] [data-slot="dialog-close"] { z-index: 1; }
+[data-ui-scope="workspace"][data-slot="dialog-content"]:has(> [data-slot="dialog-close"]) > [data-slot="dialog-header"] {
+  padding-inline-end: 3.25rem;
+}
+
+[data-ui-scope="workspace"][data-slot="select-content"],
+[data-ui-scope="workspace"][data-slot="tooltip-content"] {
+  border: 1px solid var(--ws-divider);
+  background: var(--ws-surface);
+  color: var(--ws-text);
+  box-shadow: var(--ws-shadow-overlay);
+}
+
+[data-ui-scope="workspace"][data-slot="select-content"] {
+  z-index: var(--ws-z-popup);
+  min-width: min(max(8rem, var(--radix-select-trigger-width, 8rem)), var(--radix-select-content-available-width, 100vw));
+  max-width: var(--radix-select-content-available-width, calc(100vw - 1rem));
+}
+[data-ui-scope="workspace"][data-slot="tooltip-content"] { z-index: var(--ws-z-tooltip); }
+[data-ui-scope="workspace"] [data-tooltip-arrow] { fill: var(--ws-surface); background: var(--ws-surface); }
+
+[data-ui-scope="workspace"] [data-slot="select-item"] {
+  min-height: var(--ws-control-dense-floor);
+  padding-inline-end: 2rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-ui-scope="workspace"] [data-slot="select-item"]:focus-visible {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: -2px;
+}
+
+:is(body:has([data-daymark-workspace]) [data-sonner-toaster], body [data-sonner-toaster][data-ui-scope="workspace"]) {
+  z-index: var(--ws-z-toast);
+  max-width: calc(100% - 1rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+  font-family: var(--font-sans);
+  --normal-bg-hover: var(--ws-subdued);
+  --success-bg: var(--ws-selected);
+  --success-text: var(--ws-on-selected);
+  --success-border: var(--ws-action);
+  --info-bg: var(--ws-subdued);
+  --info-text: var(--ws-text);
+  --info-border: var(--ws-control-outline);
+  --warning-bg: var(--ws-warning-surface);
+  --warning-text: var(--ws-warning-text);
+  --warning-border: var(--ws-warning-text);
+  --error-bg: var(--ws-danger-surface);
+  --error-text: var(--ws-danger-text);
+  --error-border: var(--ws-danger-text);
+
+  &[data-x-position="right"] { right: max(var(--offset-right), env(safe-area-inset-right)); }
+
+  & [data-sonner-toast][data-styled="true"] {
+    min-height: 3.25rem;
+    padding-inline-end: 3.5rem;
+    font-size: var(--ws-type-ui);
+    line-height: var(--ws-leading-ui);
+    box-shadow: var(--ws-shadow-overlay);
+    overflow-wrap: anywhere;
+  }
+
+  & [data-sonner-toast] [data-description] { color: inherit; }
+
+  & [data-sonner-toast][data-styled="true"] [data-close-button] {
+    inset: .25rem .25rem auto auto;
+    width: var(--ws-control-touch);
+    height: var(--ws-control-touch);
+    transform: none;
+    border-color: transparent;
+    border-radius: var(--ws-radius-control);
+    background: transparent;
+    color: inherit;
+  }
+
+  & [data-sonner-toast][data-styled="true"] [data-close-button]:hover { background: var(--ws-subdued); }
+
+  &:focus-visible,
+  & [data-sonner-toast] :focus-visible {
+    outline: 2px solid var(--ws-focus);
+    outline-offset: 2px;
+  }
+
+  @media (width < 64rem) {
+    &[data-y-position="bottom"] { bottom: calc(var(--daymark-compact-bar-size, var(--ws-compact-bar-size)) + .5rem); }
+  }
+
+  @media (max-width: 600px) {
+    &[data-x-position] {
+      left: max(.5rem, env(safe-area-inset-left));
+      right: max(.5rem, env(safe-area-inset-right));
+      width: auto;
+    }
+
+    & [data-sonner-toast] { left: 0; right: auto; width: 100%; }
+  }
+}
+
+@media (forced-colors: active) {
+  :where([data-ui-scope="workspace"]) :focus-visible,
+  :is(body:has([data-daymark-workspace]) [data-sonner-toaster], body [data-sonner-toaster][data-ui-scope="workspace"]) :focus-visible {
+    outline-color: Highlight;
+  }
+
+  :where([data-ui-scope="workspace"]) [data-slot="switch-thumb"] { forced-color-adjust: none; background: CanvasText; }
+  :where([data-ui-scope="workspace"]) [data-slot="switch"][data-state="checked"]::before { border-color: Highlight; }
+}

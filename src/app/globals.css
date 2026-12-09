@@ -26,6 +26,7 @@
   --selected-border: var(--sage);
   --selected-wash: color-mix(in oklab, var(--lime) 14%, transparent);
   --field: var(--paper);
+  --ui-field-fill: color-mix(in oklab, var(--input) 20%, transparent);
 
   /* App chrome and desktop rail are themed with the rest of the workspace. */
   --chrome: var(--paper);
@@ -124,6 +125,7 @@
   --selected-border: var(--lime);
   --selected-wash: color-mix(in oklab, var(--lime) 10%, transparent);
   --field: #151a15;
+  --ui-field-fill: color-mix(in oklab, var(--input) 30%, transparent);
 
   --chrome: #1b211b;
   --chrome-border: #3a4438;

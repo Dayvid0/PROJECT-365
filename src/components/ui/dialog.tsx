@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { XIcon } from "lucide-react"
+import { useWorkspaceUiScope } from "@/components/providers/workspace-ui-scope"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -34,9 +35,11 @@ function DialogOverlay({
   className,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+  const scope = useWorkspaceUiScope()
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
+      data-ui-scope={scope}
       className={cn(
         "fixed inset-0 z-50 bg-black/50 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
@@ -56,13 +59,15 @@ function DialogContent({
   showCloseButton?: boolean
   closeDisabled?: boolean
 }) {
+  const scope = useWorkspaceUiScope()
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-ui-scope={scope}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-card p-5 text-sm/relaxed text-card-foreground shadow-xl duration-100 outline-none sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-[var(--ws-dialog-y,50%)] left-[var(--ws-dialog-x,50%)] z-50 grid w-full max-h-[var(--ws-dialog-height,none)] max-w-[var(--ws-dialog-width,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-[var(--ws-dialog-overflow,visible)] rounded-xl border border-border bg-card p-5 text-sm/relaxed text-card-foreground shadow-xl duration-100 outline-none sm:max-w-[min(var(--ws-dialog-max,32rem),var(--ws-dialog-width,calc(100%-2rem)))] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -74,7 +79,7 @@ function DialogContent({
               variant="ghost"
               size="icon-sm"
               disabled={closeDisabled}
-              className="absolute top-3 right-3 text-muted-foreground hover:text-foreground"
+              className={cn("absolute top-3 right-3 text-muted-foreground hover:text-foreground", scope && "size-11")}
             >
               <XIcon />
               <span className="sr-only">Close</span>
@@ -113,7 +118,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-serif text-xl font-medium tracking-tight text-foreground", className)}
+      className={cn("font-serif text-[length:var(--ws-type-section,1.25rem)] leading-[var(--ws-leading-section,1.75rem)] font-medium tracking-[-.02em] text-foreground", className)}
       {...props}
     />
   )

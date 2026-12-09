@@ -90,6 +90,7 @@ it("retains every field and history filter on Keep editing or save failure, then
   openHistory();
   fireEvent.click(prompt().getByRole("button", { name: "Save" }));
   expect(await prompt().findByRole("alert")).toHaveTextContent("Try again when connected.");
+  expect(prompt().getByRole("button", { name: "Keep editing" })).toHaveFocus();
   for (const [name, value] of Object.entries(draft)) expect(field(name)).toHaveValue(value);
   expect(field("Search journal")).toHaveValue("saved");
 

@@ -11,5 +11,6 @@ export function useOverview(userId: string, date: string) {
     queryKey: workspaceKeys.overview(userId, date),
     queryFn: () => apiFetch<OverviewResponse>(`/api/workspace/overview?date=${encodeURIComponent(date)}`, scopedRequest(userId)),
     networkMode: "always",
+    enabled: Boolean(userId && date),
   });
 }

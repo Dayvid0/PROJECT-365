@@ -1,3 +1,5 @@
+import { addDays, localDateForInstant } from "./schedule";
+
 export const FOCUS_STATUSES = ["running", "paused", "completed", "cancelled"] as const;
 export type FocusStatus = (typeof FOCUS_STATUSES)[number];
 export const FOCUS_KINDS = ["focus", "break"] as const;
@@ -46,4 +48,43 @@ export function isCountedFocusWorkSession(session: Pick<FocusSession, "kind" | "
 export function focusWorkSeconds(session: Pick<FocusSession, "kind" | "status" | "startedAt" | "durationSeconds">, now: Date): number {
   if (!isCountedFocusWorkSession(session)) return 0;
   return elapsedFocusSeconds(session, now);
+}
+
+export interface FocusDayBucket {
+  date: string;
+  seconds: number;
+}
+
+/**
+ * Recorded focus-work seconds per local day for the trailing seven days ending
+ * on `endDate` (inclusive). Uses the same counting rules as the Focus summary
+ * (focus kind only, cancelled excluded, running sessions contribute elapsed
+ * time) and attributes each session to its anchor date — endedAt when present,
+ * else startedAt — converted into the user's timezone. Sessions are never
+ * split or double-counted: each contributes its full counted seconds once.
+ */
+export function focusSecondsByDay(
+  sessions: FocusSession[],
+  options: { endDate: string; timezone: string; now: Date; days?: number },
+): FocusDayBucket[] {
+  const days = options.days ?? 7;
+  const buckets: FocusDayBucket[] = [];
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    buckets.push({ date: addDays(options.endDate, -offset), seconds: 0 });
+  }
+  const byDate = new Map(buckets.map((bucket) => [bucket.date, bucket]));
+  for (const session of sessions) {
+    const seconds = focusWorkSeconds(session, options.now);
+    if (seconds <= 0) continue;
+    const anchor = session.endedAt ?? session.startedAt;
+    let date: string;
+    try {
+      date = localDateForInstant(anchor, options.timezone, 0);
+    } catch {
+      continue;
+    }
+    const bucket = byDate.get(date);
+    if (bucket) bucket.seconds += seconds;
+  }
+  return buckets;
 }

@@ -2,7 +2,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "web-app": false,
+      "web-app": true,
       "wp10-2-remediation": false
     }
   },

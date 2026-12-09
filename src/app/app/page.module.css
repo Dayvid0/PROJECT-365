@@ -1,0 +1,459 @@
+.page {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.lead {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.support {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  align-content: start;
+}
+
+.lower {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+@container (min-width: 60rem) {
+  .page {
+    grid-template-columns: minmax(34rem, 2fr) minmax(17.5rem, 1fr);
+    gap: 2rem;
+    align-items: start;
+  }
+
+  .lower {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: start;
+  }
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.sectionTitle svg {
+  flex: none;
+  color: var(--accent-icon);
+}
+
+.sectionMeta {
+  margin: 0.25rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.scheduleList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.scheduleRow {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 5.25rem) minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.75rem 0;
+  border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+
+.scheduleRow:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.timeBlock {
+  padding-top: 0.0625rem;
+}
+
+.timePrimary {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.timeSecondary {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.itemTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.itemTitleDone {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+}
+
+.itemMeta {
+  margin: 0.1875rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.statusMarker {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-top: 0.35rem;
+  margin-right: 0.5rem;
+  border-radius: 999px;
+  vertical-align: top;
+  flex: none;
+}
+
+.statusDone {
+  background: var(--color-complete);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-complete) 16%, transparent);
+}
+
+.statusPartial {
+  background: var(--color-partial);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-partial) 16%, transparent);
+}
+
+.statusOpen {
+  background: var(--ws-control-outline);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ws-control-outline) 14%, transparent);
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.actionStack {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-width: 2.25rem;
+}
+
+.deadlineList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.deadlineRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.625rem 0;
+  border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+
+.deadlineRow:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.deadlineMeta {
+  margin: 0.1875rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.overdue {
+  color: var(--ws-danger-text);
+}
+
+.dueToday {
+  color: var(--muted-foreground);
+}
+
+.habitSummary {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.habitBar {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ws-subdued);
+}
+
+.habitBarFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-icon);
+  transition: width 180ms ease;
+}
+
+.focusPanel {
+  border-radius: 0.75rem;
+  background: var(--ink);
+  color: var(--cream);
+  padding: 1.25rem;
+}
+
+.focusEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ws-on-ink-accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.focusState {
+  margin: 1rem 0 0;
+  color: var(--ws-on-ink-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.focusTitle {
+  margin: 0.25rem 0 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.focusBody {
+  margin: 0.5rem 0 0;
+  color: var(--ws-on-ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.focusRetry {
+  margin-top: 0.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ws-on-ink-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.focusRetry:hover {
+  text-decoration-thickness: 2px;
+}
+
+.focusActions {
+  margin-top: 1rem;
+}
+
+.compactList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.compactRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+
+.compactRow:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.compactMeta {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.inlineLink {
+  color: var(--label-accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.skeleton {
+  border-radius: 0.75rem;
+  background: var(--ws-subdued);
+}
+
+.skeletonLead { min-height: 18rem; }
+.skeletonSupport { min-height: 10rem; }
+.skeletonLower { min-height: 12rem; }
+
+.quoteLine {
+  margin: 0.75rem 0 0;
+  max-width: 65ch;
+}
+
+.quoteText {
+  margin: 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.0625rem;
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+
+.quoteCredit {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.ringGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.5rem;
+}
+
+.ringItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.625rem 0.5rem;
+  border-radius: 0.75rem;
+  color: inherit;
+  text-align: center;
+}
+
+.ringItem:hover {
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+
+.ringItem:focus-visible {
+  outline: 2px solid var(--label-accent);
+  outline-offset: 2px;
+}
+
+.ringSvg {
+  width: 3.5rem;
+  height: 3.5rem;
+  transform: rotate(-90deg);
+}
+
+.ringTrack {
+  fill: none;
+  stroke: color-mix(in oklab, var(--ws-control-outline) 45%, transparent);
+  stroke-width: 3.5;
+}
+
+.ringDone,
+.ringPartial,
+.ringOpen {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.ringDone { stroke: var(--color-complete); }
+.ringPartial { stroke: var(--color-partial); }
+.ringOpen { stroke: var(--ws-control-outline); }
+
+.ringName {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ringStatus {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+
+.focusChart {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-items: end;
+  height: 7rem;
+}
+
+.focusBarWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  height: 100%;
+  min-width: 0;
+}
+
+.focusBar {
+  width: 100%;
+  max-width: 2rem;
+  border-radius: 0.375rem 0.375rem 0 0;
+  background: var(--accent-icon);
+}
+
+.focusBarToday {
+  background: var(--label-accent);
+}
+
+.focusDayLabel {
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 29.99rem) {
+  .scheduleRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .actionStack {
+    justify-content: flex-start;
+  }
+}
