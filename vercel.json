@@ -1,14 +1,23 @@
 {
   "git": {
     "deploymentEnabled": {
-      "main": false,
+      "main": true,
       "web-app": true,
       "wp10-2-remediation": false
     }
   },
   "crons": [
-    { "path": "/api/cron/push", "schedule": "0 0 * * *" },
-    { "path": "/api/cron/quotes", "schedule": "0 3 * * *" },
-    { "path": "/api/cron/recurrence", "schedule": "0 2 * * *" }
+    {
+      "path": "/api/cron/push",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/quotes",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/recurrence",
+      "schedule": "0 2 * * *"
+    }
   ]
 }
