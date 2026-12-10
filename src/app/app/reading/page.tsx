@@ -646,6 +646,22 @@ export default function ReadingHubPreviewPage() {
     }
   };
 
+  const resetProgress = async () => {
+    if (!accountBook) return;
+    try {
+      await updateBook.mutateAsync({ bookId: accountBook.id, patch: { currentPage: 0 } });
+      try {
+        window.localStorage.removeItem(`daymark-reading-pos:${accountBook.id}`);
+      } catch {
+        // Storage may be unavailable (private mode); server page still resets.
+      }
+      setPageInput("0");
+      setFeedback("Progress reset to page 1. The reader will resume from the start.");
+    } catch {
+      setFeedback("Could not reset progress. Try again.");
+    }
+  };
+
   const linkHabit = async (value: string) => {
     if (!accountBook) return;
     const habitId = value === "none" ? null : value;
@@ -951,6 +967,9 @@ export default function ReadingHubPreviewPage() {
                   </Button>
                   <Button size="sm" variant="outline" onClick={undoTodaysSession}>
                     Undo today
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => void resetProgress()} disabled={!accountBook || currentPage === 0}>
+                    Reset progress
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
