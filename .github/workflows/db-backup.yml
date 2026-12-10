@@ -1,0 +1,36 @@
+name: Daily database backup
+
+# Full-database JSON dump (scripts/db-dump.mjs) uploaded as a 90-day
+# GitHub artifact. Requires repo secrets TURSO_DATABASE_URL and
+# TURSO_AUTH_TOKEN (Settings → Secrets and variables → Actions).
+# Treat artifacts as sensitive: they contain password hashes and all
+# workspace data. Download and store offline/encrypted, then the
+# artifact copy can be left to expire.
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install libSQL client only
+        run: npm install --no-save @libsql/client@^0.18.0
+      - name: Dump database
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node scripts/db-dump.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daymark-db-backup-${{ github.run_id }}
+          path: .backups/daymark-dump-*.json
+          retention-days: 90
+          if-no-files-found: error

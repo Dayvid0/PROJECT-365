@@ -63,10 +63,12 @@ import {
   habits,
   monthlySnapshots,
   partnerInvites,
+  partnerReports,
   publicChallengeHides,
   publicChallengeParticipants,
   publicChallenges,
   pushSubscriptions,
+  quoteFavorites,
   readingBooks,
   readingNotes,
   readingSessions,
@@ -1786,6 +1788,19 @@ export const workspaceRepository = {
       await tx.delete(focusSessions).where(eq(focusSessions.userId, userId));
       await tx.delete(journalEntries).where(eq(journalEntries.userId, userId));
       await tx.delete(userPreferences).where(eq(userPreferences.userId, userId));
+      // Explicit deletes for tables that otherwise rely only on FK cascades
+      // (daily reflections, partner-report payloads, reading data, quote
+      // favorites, push subscriptions) so erasure holds even where foreign
+      // key enforcement is unavailable.
+      await tx.delete(dailyReflections).where(eq(dailyReflections.userId, userId));
+      await tx.delete(partnerReports).where(
+        or(eq(partnerReports.ownerUserId, userId), eq(partnerReports.recipientUserId, userId))
+      );
+      await tx.delete(readingSessions).where(eq(readingSessions.userId, userId));
+      await tx.delete(readingNotes).where(eq(readingNotes.userId, userId));
+      await tx.delete(readingBooks).where(eq(readingBooks.userId, userId));
+      await tx.delete(quoteFavorites).where(eq(quoteFavorites.userId, userId));
+      await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
 
       await tx.delete(publicChallengeParticipants).where(
         eq(publicChallengeParticipants.userId, userId)

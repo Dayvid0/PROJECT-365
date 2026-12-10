@@ -31,7 +31,7 @@ import { insightsRepository } from "@/server/dal/insights-repository";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { goalRepository } from "@/server/dal/goal-repository";
 import { journalRepository } from "@/server/dal/journal-repository";
-import { users } from "@/server/db/schema";
+import { dailyReflections, partnerReports, pushSubscriptions, quoteFavorites, quotes, readingBooks, readingNotes, readingSessions, users } from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "@/server/dal/errors";
 
 const userA = "focus-user-a";
@@ -155,5 +155,36 @@ describe("insights", () => {
     expect(insights.personalDevelopment.journalEntriesInRange).toBeGreaterThanOrEqual(1);
     // insufficient-data/nullable states are represented, not fake percentages
     expect(insights.habitConsistency.completionRatePercent === null || typeof insights.habitConsistency.completionRatePercent === "number").toBe(true);
+  });
+});
+
+describe("account deletion erasure", () => {
+  it("removes cascade-reliant tables explicitly (reflections, partner reports, reading, favorites, push)", async () => {
+    const db = testState.connection!.db;
+    const userC = "focus-user-c";
+    const now = new Date();
+    await db.insert(users).values({ id: userC, name: "C", email: "fc@example.test", emailVerified: false, image: null, timezone: "UTC", createdAt: now, updatedAt: now });
+    await db.insert(dailyReflections).values({ userId: userC, date: "2026-12-07", itemId: "daily-reflection-v2", phase: "saved", note: "private reflection" });
+    await db.insert(partnerReports).values({
+      id: "test-report-del", ownerUserId: userC, recipientUserId: userB, weekStart: "2026-12-07",
+      payload: { version: 1, entries: [{ grantId: "g1", fields: [{ field: "name", label: "Habit name", value: "Secret habit" }] }] },
+    });
+    await db.insert(readingBooks).values({ id: "test-book-del", userId: userC, title: "T", author: "A", totalPages: 100 });
+    await db.insert(readingSessions).values({ id: "test-session-del", userId: userC, bookId: "test-book-del", date: "2026-12-07", startPage: 1, endPage: 5, pagesRead: 4, minutes: 10 });
+    await db.insert(readingNotes).values({ id: "test-note-del", userId: userC, bookId: "test-book-del", date: "2026-12-07", page: 3, body: "private reading note" });
+    const [quote] = await db.insert(quotes).values({ text: "Q", author: "A", textHash: "hash-del", sourceUrl: "https://example.test/q", license: "CC0", attribution: "QuoteSlate" }).returning();
+    await db.insert(quoteFavorites).values({ userId: userC, quoteId: quote!.id });
+    await db.insert(pushSubscriptions).values({ userId: userC, endpoint: "https://push.example/del", keys: { p256dh: "x", auth: "y" } });
+
+    await workspaceRepository.deleteAccount(userC, "fc@example.test");
+
+    const { eq, or } = await import("drizzle-orm");
+    expect((await db.select().from(dailyReflections).where(eq(dailyReflections.userId, userC))).length).toBe(0);
+    expect((await db.select().from(partnerReports).where(or(eq(partnerReports.ownerUserId, userC), eq(partnerReports.recipientUserId, userC)))).length).toBe(0);
+    expect((await db.select().from(readingBooks).where(eq(readingBooks.userId, userC))).length).toBe(0);
+    expect((await db.select().from(readingSessions).where(eq(readingSessions.userId, userC))).length).toBe(0);
+    expect((await db.select().from(readingNotes).where(eq(readingNotes.userId, userC))).length).toBe(0);
+    expect((await db.select().from(quoteFavorites).where(eq(quoteFavorites.userId, userC))).length).toBe(0);
+    expect((await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userC))).length).toBe(0);
   });
 });
