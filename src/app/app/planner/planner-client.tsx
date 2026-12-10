@@ -120,6 +120,21 @@ function isTimed(item: PlannerItem): item is PlannerItem & { startMinute: number
 
 function isAllDay(item: PlannerItem): boolean { return item.isAllDay || item.startMinute == null; }
 
+/**
+ * Preview-only dedupe for calendar cells: identical kind+title+time records
+ * (e.g. a duplicated launch event) render once in the cell preview. The
+ * complete day list dialog still shows every record separately.
+ */
+function dedupePreview(items: PlannerItem[]): PlannerItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = `${item.kind}:${item.title}:${item.startMinute ?? "day"}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function countLabel(count: number, noun: string): string { return `${count} ${noun}${count === 1 ? "" : "s"}`; }
 
 type View = "month" | "week" | "day";
@@ -469,7 +484,7 @@ export function PlannerClient() {
               const items = itemsByDate.get(day) ?? [];
               const groups = groupsByDate.get(day);
               const allDay = groups ? [...groups.events.filter(isAllDay), ...groups.allDayTasks] : [];
-              const shown = allDay.slice(0, CALENDAR_PREVIEW_LIMIT);
+              const shown = dedupePreview(allDay).slice(0, CALENDAR_PREVIEW_LIMIT);
               const timedCount = items.filter(isTimed).length;
               return (
                 <div key={day} className={planner.allDayCell}>
@@ -524,7 +539,7 @@ export function PlannerClient() {
             const groups = groupsByDate.get(day);
             const timed = items.filter((item) => !isAllDay(item));
             const allDay = groups ? [...groups.events.filter(isAllDay), ...groups.allDayTasks] : [];
-            const visible = [...timed, ...allDay.slice(0, CALENDAR_PREVIEW_LIMIT)];
+            const visible = [...dedupePreview(timed), ...dedupePreview(allDay).slice(0, CALENDAR_PREVIEW_LIMIT)];
             return (
               <div key={day} className={planner.agendaDay}>
                 <div className={planner.agendaHead}>
@@ -567,7 +582,7 @@ export function PlannerClient() {
             const commitments = groups
               ? [...groups.events.filter(isAllDay), ...groups.allDayTasks, ...groups.events.filter((item) => !isAllDay(item)), ...groups.scheduledTasks]
               : [];
-            const visible = commitments.slice(0, CALENDAR_PREVIEW_LIMIT);
+            const visible = dedupePreview(commitments).slice(0, CALENDAR_PREVIEW_LIMIT);
             const habits = groups?.habits.length ?? 0;
             const inMonth = day.slice(0, 7) === date.slice(0, 7);
             return (

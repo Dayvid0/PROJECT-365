@@ -112,7 +112,7 @@ function PickerList({
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const pool = needle ? options.filter((option) => option.label.toLowerCase().includes(needle)) : options;
-    return pool.slice(0, 8);
+    return pool.slice(0, 50);
   }, [options, search]);
 
   if (value) {
