@@ -707,6 +707,30 @@ export default function ReadingHubPreviewPage() {
               </Button>
               <span className="text-xs text-muted-foreground">Creates a book from the PDF and opens it in the reader.</span>
             </div>
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-xs font-medium text-muted-foreground">Or add a paper book manually</p>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Title
+                  <Input className="mt-1" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
+                </label>
+                <label className="text-xs font-medium text-muted-foreground">
+                  Author
+                  <Input className="mt-1" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
+                </label>
+                <label className="text-xs font-medium text-muted-foreground">
+                  Total pages
+                  <Input className="mt-1" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
+                </label>
+                <label className="text-xs font-medium text-muted-foreground">
+                  Current page
+                  <Input className="mt-1" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
+                </label>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void createManualBook()} disabled={createBook.isPending}>
+                <Plus className="size-4" aria-hidden="true" /> Add book manually
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
