@@ -228,7 +228,7 @@ export default function FocusPage() {
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-[1fr_1fr]">
-              <div className="grid gap-1.5">
+              <div className="grid gap-1.5 self-start">
                 <Label>Link (optional)</Label>
                 <Select value={linkType} onValueChange={(v) => { setLinkType(v as typeof linkType); if (v === "none") { setLinkId(""); setHandoffIntent(null); setLinkValidation({ status: "idle" }); } }}>
                   <SelectTrigger aria-label="Link type"><SelectValue /></SelectTrigger>
