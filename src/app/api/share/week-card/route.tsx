@@ -20,6 +20,7 @@ interface WeekCardData {
   rows: { label: string; color: string; cells: GridCell[] }[];
   performancePercent: number | null;
   solo: boolean;
+  period: "week" | "month";
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -110,19 +111,27 @@ export async function GET(request: Request) {
   try {
     const { user } = await requireLiveSession();
     assertExpectedWorkspace(request, user.id);
-    const { partnerId, week } = z
+    const { partnerId, week, month } = z
       .object({
         partnerId: z.string().trim().min(1).max(128).optional(),
         week: dateSchema.optional(),
+        month: z
+          .string()
+          .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be YYYY-MM.")
+          .optional(),
       })
       .strict()
       .parse(Object.fromEntries(new URL(request.url).searchParams.entries()));
     const profile = await workspaceRepository.getProfile(user.id).catch(() => null);
     const timezone = user.timezone ?? profile?.timezone ?? "UTC";
-    // No partner tagged: the owner's own full week grid (solo download).
-    const grid = partnerId
-      ? await partnerReportRepository.getWeekGrid(user.id, partnerId, timezone, week)
-      : await partnerReportRepository.getOwnWeekGrid(user.id, timezone, week);
+    // No partner tagged: the owner's own full grid (solo download).
+    const grid = month
+      ? partnerId
+        ? await partnerReportRepository.getMonthGrid(user.id, partnerId, timezone, month)
+        : await partnerReportRepository.getOwnMonthGrid(user.id, timezone, month)
+      : partnerId
+        ? await partnerReportRepository.getWeekGrid(user.id, partnerId, timezone, week)
+        : await partnerReportRepository.getOwnWeekGrid(user.id, timezone, week);
     data = {
       weekStart: grid.weekStart,
       weekEnd: grid.weekEnd,
@@ -131,6 +140,7 @@ export async function GET(request: Request) {
       rows: grid.rows,
       performancePercent: grid.performancePercent,
       solo: !partnerId,
+      period: month ? "month" : "week",
     };
   } catch (error) {
     return routeErrorResponse(error);
@@ -154,13 +164,13 @@ export async function GET(request: Request) {
       >
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", fontSize: 30, fontWeight: 700 }}>{`${data.firstName}’s week`}</div>
+            <div style={{ display: "flex", fontSize: 30, fontWeight: 700 }}>{data.period === "month" ? `${data.firstName}’s month` : `${data.firstName}’s week`}</div>
             <div style={{ display: "flex", fontSize: 20, color: "#6b7563", marginTop: 6 }}>
               {`${data.weekStart} → ${data.weekEnd}`}
             </div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-            <div style={{ display: "flex", fontSize: 17, fontWeight: 600, letterSpacing: 1, color: "#6b7563" }}>WEEKLY PERFORMANCE</div>
+            <div style={{ display: "flex", fontSize: 17, fontWeight: 600, letterSpacing: 1, color: "#6b7563" }}>{data.period === "month" ? "MONTHLY PERFORMANCE" : "WEEKLY PERFORMANCE"}</div>
             <div
               style={{
                 display: "flex",
@@ -243,10 +253,10 @@ export async function GET(request: Request) {
       </div>
     ),
     {
-      width: 1200,
+      width: data.days.length > 7 ? 96 + LABEL_WIDTH + data.days.length * 36 + (data.days.length - 1) * 6 : 1200,
       height: cardHeight,
       headers: {
-        "Content-Disposition": `attachment; filename="daymark-week-${data.weekStart}.png"`,
+        "Content-Disposition": `attachment; filename="daymark-${data.period}-${data.weekStart.slice(0, data.period === "month" ? 7 : 10)}.png"`,
         "Cache-Control": "private, no-store",
       },
     },

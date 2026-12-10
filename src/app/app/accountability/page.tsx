@@ -92,7 +92,7 @@ function formatDate(value: string): string {
 
 export default function AccountabilityPage() {
   const userId = useWorkspaceUserId();
-  const { data: bootstrap } = useBootstrap(userId);
+  const { data: bootstrap, isLoading: bootstrapLoading } = useBootstrap(userId);
   const habits = bootstrap?.habits ?? [];
   const invites = usePartnerInvites(userId);
   const partners = usePartners(userId);
@@ -110,7 +110,8 @@ export default function AccountabilityPage() {
   const createReport = useCreateSafetyReport(userId);
 
   const [inviteEmail, setInviteEmail] = useState("");
-  const [habitId, setHabitId] = useState("");
+  const [habitIds, setHabitIds] = useState<string[]>([]);
+  const [habitQuery, setHabitQuery] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [alias, setAlias] = useState("");
   const [fields, setFields] = useState<ShareField[]>(["status"]);
@@ -124,8 +125,20 @@ export default function AccountabilityPage() {
   const [reportDetail, setReportDetail] = useState("");
 
   const partnerList = partners.data?.partners ?? [];
-  const selectedHabit = habits.find((habit) => habit.id === habitId);
+  const activeHabits = habits.filter((habit) => habit.isActive);
+  const selectedHabits = activeHabits.filter((habit) => habitIds.includes(habit.id));
   const selectedPartner = partnerList.find((partner) => partner.userId === partnerId);
+  const alreadySharedIds = new Set(
+    (grants.data?.grants ?? [])
+      .filter((grant) => !grant.revokedAt && grant.recipientId === partnerId)
+      .map((grant) => grant.habitId),
+  );
+
+  const aliasFor = (habitName: string) =>
+    fields.includes("alias") ? alias.trim() || habitName : null;
+
+  const toggleHabit = (id: string) =>
+    setHabitIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
 
   const toggleField = (field: ShareField) => {
     setFields((current) =>
@@ -145,16 +158,17 @@ export default function AccountabilityPage() {
   };
 
   const showPreview = async () => {
-    if (!selectedHabit || !selectedPartner || fields.length === 0) {
-      toast.error("Choose a habit, a partner, and at least one field.");
+    const first = selectedHabits[0];
+    if (!first || !selectedPartner || fields.length === 0) {
+      toast.error("Choose at least one habit, a partner, and at least one field.");
       return;
     }
     try {
       const result = await previewGrant.mutateAsync({
         audience: "partner",
         recipientId: selectedPartner.userId,
-        habitId: selectedHabit.id,
-        alias: alias.trim() || null,
+        habitId: first.id,
+        alias: aliasFor(first.name),
         fields,
         frequency,
         consentVersion: 1,
@@ -166,20 +180,33 @@ export default function AccountabilityPage() {
   };
 
   const confirmGrant = async () => {
-    if (!selectedHabit || !selectedPartner || !preview) return;
-    try {
-      await createGrant.mutateAsync({
-        audience: "partner",
-        recipientId: selectedPartner.userId,
-        habitId: selectedHabit.id,
-        alias: alias.trim() || null,
-        fields,
-        frequency,
-        consentVersion: 1,
-      });
+    if (!selectedHabits.length || !selectedPartner || !preview) return;
+    let created = 0;
+    let firstError: string | null = null;
+    for (const habit of selectedHabits) {
+      try {
+        await createGrant.mutateAsync({
+          audience: "partner",
+          recipientId: selectedPartner.userId,
+          habitId: habit.id,
+          alias: aliasFor(habit.name),
+          fields,
+          frequency,
+          consentVersion: 1,
+        });
+        created += 1;
+      } catch (error) {
+        firstError ??= errorMessage(error);
+      }
+    }
+    if (created > 0) {
       setPreview(null);
-    } catch {
-      // Toast handled by the mutation hook.
+      toast.success(
+        created === 1 ? "Sharing enabled" : `${created} habits shared`,
+        firstError ? { description: `Some habits could not be shared: ${firstError}` } : undefined,
+      );
+    } else if (firstError) {
+      toast.error("Could not share", { description: firstError });
     }
   };
 
@@ -344,17 +371,53 @@ export default function AccountabilityPage() {
         <CardContent className="space-y-4">
           <div className={styles.formGrid}>
             <div className="space-y-2">
-              <Label htmlFor="grant-habit">Habit</Label>
-              <Select value={habitId} onValueChange={setHabitId}>
-                <SelectTrigger id="grant-habit" className="min-h-11 w-full">
-                  <SelectValue placeholder="Choose a habit" />
-                </SelectTrigger>
-                <SelectContent>
-                  {habits.map((habit) => (
-                    <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="grant-habit-search">Habits</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setHabitIds(activeHabits.map((habit) => habit.id))}
+                >
+                  Select all active
+                </Button>
+              </div>
+              <Input
+                id="grant-habit-search"
+                aria-label="Search habits to share"
+                placeholder={selectedHabits.length ? `${selectedHabits.length} selected — search to add more` : "Search habits to share…"}
+                value={habitQuery}
+                onChange={(event) => setHabitQuery(event.target.value)}
+              />
+              {bootstrapLoading ? (
+                <div className="h-44 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+              ) : (
+              <ul className="max-h-56 space-y-0.5 overflow-y-auto rounded-md border border-border p-1" aria-label="Habits to share">
+                {activeHabits
+                  .filter((habit) => habit.name.toLowerCase().includes(habitQuery.trim().toLowerCase()))
+                  .map((habit) => (
+                    <li key={habit.id}>
+                      <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted/60">
+                        <input
+                          type="checkbox"
+                          checked={habitIds.includes(habit.id)}
+                          onChange={() => toggleHabit(habit.id)}
+                        />
+                        <span className="min-w-0 flex-1 truncate">{habit.name}</span>
+                        {alreadySharedIds.has(habit.id) ? (
+                          <span className="shrink-0 text-xs text-muted-foreground">Already shared</span>
+                        ) : null}
+                      </label>
+                    </li>
                   ))}
-                </SelectContent>
-              </Select>
+                {activeHabits.length === 0 ? (
+                  <li className="px-2 py-1.5 text-sm text-muted-foreground">No active habits yet.</li>
+                ) : null}
+              </ul>
+              )}
+              <p className={styles.rowMeta}>
+                {selectedHabits.length} selected. One preview covers the same fields for every selected habit.
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="grant-partner">Partner</Label>
@@ -624,6 +687,9 @@ export default function AccountabilityPage() {
             <DialogDescription className={styles.panelDescription}>
               {preview?.audienceLabel ?? "Partner"} · {preview?.frequencyLabel ?? ""}. Nothing else
               is included.
+              {habitIds.length > 1
+                ? ` This preview shows the first of ${habitIds.length} selected habits; the same fields apply to all of them.`
+                : ""}
             </DialogDescription>
           </DialogHeader>
           <div className={styles.previewSurface}>

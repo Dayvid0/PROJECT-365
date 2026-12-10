@@ -33,6 +33,11 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const [week, setWeek] = useState<string>();
+  const [period, setPeriod] = useState<"week" | "month">("week");
+  const [month, setMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
   const partnerId = partners.some((partner) => partner.userId === selected) ? selected : partners[0]?.userId ?? "";
   const report = usePartnerReportWeek(userId, partnerId, week, online);
   const publish = usePublishPartnerReport(userId);
@@ -43,10 +48,35 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
     `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`,
   );
   const downloadWeek = data?.weekStart ?? currentWeekStart;
-  const downloadHref = partnerId && data?.draft.length
-    ? `/api/share/week-card?partnerId=${encodeURIComponent(partnerId)}&week=${encodeURIComponent(downloadWeek)}`
-    : `/api/share/week-card?week=${encodeURIComponent(downloadWeek)}`;
-  const soloDownload = !(partnerId && data?.draft.length);
+  const partnerMode = Boolean(partnerId) && (period === "month" || Boolean(data?.draft.length));
+  const downloadHref = period === "month"
+    ? `/api/share/week-card?${partnerMode ? `partnerId=${encodeURIComponent(partnerId)}&` : ""}month=${encodeURIComponent(month)}`
+    : partnerId && data?.draft.length
+      ? `/api/share/week-card?partnerId=${encodeURIComponent(partnerId)}&week=${encodeURIComponent(downloadWeek)}`
+      : `/api/share/week-card?week=${encodeURIComponent(downloadWeek)}`;
+  const soloDownload = !partnerMode;
+  const downloadName = period === "month" ? `daymark-month-${month}.png` : `daymark-week-${downloadWeek}.png`;
+  const monthLabel = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date(`${month}-15T12:00:00`));
+  const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+  const shiftMonth = (delta: number) => {
+    const [y, m] = month.split("-").map(Number);
+    const next = new Date(Date.UTC(y!, m! - 1 + delta, 1));
+    setMonth(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`);
+  };
+  const publishMonth = async () => {
+    if (!partnerId) return;
+    const [y, m] = month.split("-").map(Number);
+    const monthEnd = `${month}-${String(new Date(Date.UTC(y!, m!, 0)).getUTCDate()).padStart(2, "0")}`;
+    let cursor = weekStartFor(`${month}-01`);
+    while (cursor <= monthEnd) {
+      try {
+        await publish.mutateAsync({ recipientId: partnerId, weekStart: cursor });
+      } catch {
+        // Per-week toast from the mutation hook explains failures.
+      }
+      cursor = shiftWeekStart(cursor, 1);
+    }
+  };
 
   return (
     <>
@@ -62,6 +92,14 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
               summaries. Your private weekly reflection is never included.
             </DialogDescription>
           </DialogHeader>
+          <div className="flex gap-2" role="group" aria-label="Share period">
+            <Button variant={period === "week" ? "default" : "outline"} size="sm" onClick={() => setPeriod("week")} aria-pressed={period === "week"}>
+              Week
+            </Button>
+            <Button variant={period === "month" ? "default" : "outline"} size="sm" onClick={() => setPeriod("month")} aria-pressed={period === "month"}>
+              Month
+            </Button>
+          </div>
           {!online ? (
             <p className="text-sm text-muted-foreground" role="status">Reconnect to share a week.</p>
           ) : partnersQuery.isPending ? (
@@ -84,7 +122,19 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
                   </SelectContent>
                 </Select>
               </div>
-              {report.isError ? (
+              {period === "month" ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2" aria-label="Report month">
+                    <Button variant="outline" size="sm" onClick={() => shiftMonth(-1)}>Previous month</Button>
+                    <span className="text-sm tabular-nums">{monthLabel}</span>
+                    <Button variant="outline" size="sm" disabled={month >= currentMonth} onClick={() => shiftMonth(1)}>Next month</Button>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    The download shows the full month grid. Publishing sends your partner one weekly
+                    report for each week of {monthLabel}.
+                  </p>
+                </>
+              ) : report.isError ? (
                 <p className="text-sm text-destructive" role="alert">Partner reports are unavailable right now.</p>
               ) : report.isPending || !data ? (
                 <p className="text-sm text-muted-foreground" role="status">Loading this week…</p>
@@ -124,20 +174,28 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
             </div>
           )}
           {soloDownload ? (
-            <p className="text-xs text-muted-foreground">Downloading your own week card — no partner fields.</p>
+            <p className="text-xs text-muted-foreground">
+              {period === "month" ? "Downloading your own month card — no partner fields." : "Downloading your own week card — no partner fields."}
+            </p>
           ) : null}
           <DialogFooter className="sm:justify-between">
             <Button variant="outline" asChild>
-              <a href={downloadHref} download={`daymark-week-${downloadWeek}.png`}>
+              <a href={downloadHref} download={downloadName}>
                 <Download className="size-4" aria-hidden="true" /> Download image
               </a>
             </Button>
-            <Button
-              disabled={!data?.draft.length || publish.isPending}
-              onClick={() => partnerId && data && publish.mutate({ recipientId: partnerId, weekStart: data.weekStart })}
-            >
-              {publish.isPending ? "Publishing…" : data?.published ? "Update published report" : "Publish in Daymark"}
-            </Button>
+            {period === "month" ? (
+              <Button disabled={!partnerId || publish.isPending} onClick={() => void publishMonth()}>
+                {publish.isPending ? "Publishing…" : "Publish month"}
+              </Button>
+            ) : (
+              <Button
+                disabled={!data?.draft.length || publish.isPending}
+                onClick={() => partnerId && data && publish.mutate({ recipientId: partnerId, weekStart: data.weekStart })}
+              >
+                {publish.isPending ? "Publishing…" : data?.published ? "Update published report" : "Publish in Daymark"}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

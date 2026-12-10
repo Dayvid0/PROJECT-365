@@ -89,17 +89,20 @@ type WeekGridRow = { label: string; color: string; cells: (1 | 0.5 | 0 | "excuse
 async function computeWeekGrid(
   ownerId: string,
   labeled: { habitId: string; grant: Awaited<ReturnType<typeof weeklyGrants>>[number] | null; label?: string }[],
-  weekStart: string,
+  from: string,
+  to: string,
   today: string,
   now: Date,
   includeUnscheduled: boolean,
 ) {
-  const weekEnd = weekEndFor(weekStart);
+  const weekStart = from;
+  const weekEnd = to;
   const days: string[] = [];
-  for (let i = 0; i < 7; i += 1) {
-    const d = new Date(`${weekStart}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + i);
-    days.push(d.toISOString().slice(0, 10));
+  for (let cursor = from; cursor <= to; ) {
+    days.push(cursor);
+    const d = new Date(`${cursor}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    cursor = d.toISOString().slice(0, 10);
   }
   if (!labeled.length) {
     return { weekStart, weekEnd, days, rows: [] as WeekGridRow[], performancePercent: null as number | null };
@@ -156,6 +159,17 @@ async function computeWeekGrid(
   };
 }
 
+
+function monthRange(month: string, timezone: string, now: Date) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError("Month must be YYYY-MM.");
+  const from = `${month}-01`;
+  const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0));
+  const to = last.toISOString().slice(0, 10);
+  const today = localDateForInstant(now, timezone, 0);
+  if (from > today) throw new ValidationError("Choose the current month or an earlier month.");
+  return { from, to, today };
+}
+
 export const partnerReportRepository = {
   async getWeek(viewerId: string, partnerId: string, timezone: string, week?: string): Promise<PartnerReportWeek> {
     const now = new Date();
@@ -185,7 +199,7 @@ export const partnerReportRepository = {
     const byHabit = new Map<string, (typeof grants)[number]>();
     for (const grant of grants) byHabit.set(grant.habitId, grant);
     const labeled = [...byHabit.values()].map((grant) => ({ habitId: grant.habitId, grant, label: undefined as string | undefined }));
-    return computeWeekGrid(ownerId, labeled, weekStart, today, now, true);
+    return computeWeekGrid(ownerId, labeled, weekStart, weekEndFor(weekStart), today, now, true);
   },
 
   /**
@@ -199,7 +213,29 @@ export const partnerReportRepository = {
     const labeled = habits
       .filter((habit) => habit.isActive)
       .map((habit) => ({ habitId: habit.id, grant: null, label: habit.name as string | undefined }));
-    return computeWeekGrid(ownerId, labeled, weekStart, today, now, false);
+    return computeWeekGrid(ownerId, labeled, weekStart, weekEndFor(weekStart), today, now, false);
+  },
+
+  async getMonthGrid(ownerId: string, recipientId: string, timezone: string, month: string) {
+    const now = new Date();
+    await requireReportPartner(ownerId, recipientId, now);
+    const { from, to, today } = monthRange(month, timezone, now);
+    const grants = (await weeklyGrants(ownerId, recipientId)).filter((grant) => shareableFields(grant, now).length);
+    const byHabit = new Map<string, (typeof grants)[number]>();
+    for (const grant of grants) byHabit.set(grant.habitId, grant);
+    const labeled = [...byHabit.values()].map((grant) => ({ habitId: grant.habitId, grant, label: undefined as string | undefined }));
+    return computeWeekGrid(ownerId, labeled, from, to, today, now, true);
+  },
+
+  /** Owner's own full-month grid for solo downloads (no partner tagged). */
+  async getOwnMonthGrid(ownerId: string, timezone: string, month: string) {
+    const now = new Date();
+    const { from, to, today } = monthRange(month, timezone, now);
+    const habits = await workspaceRepository.listHabits(ownerId);
+    const labeled = habits
+      .filter((habit) => habit.isActive)
+      .map((habit) => ({ habitId: habit.id, grant: null, label: habit.name as string | undefined }));
+    return computeWeekGrid(ownerId, labeled, from, to, today, now, false);
   },
 
   async publish(ownerId: string, recipientId: string, timezone: string, week: string): Promise<PartnerReportView> {
