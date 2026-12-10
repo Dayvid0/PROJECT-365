@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, ImagePlus, Plus } from "lucide-react";
+import { ArrowLeft, BookOpen, ImagePlus, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,10 @@ import { formatPercent } from "@/domain/calculations";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
-import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingSession, useReadingBooks, useUpsertReadingSession } from "@/lib/hooks/use-reading";
+import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingSession, useReadingBooks, useUpdateReadingBook, useUpsertReadingSession } from "@/lib/hooks/use-reading";
+import { PdfReader, type ReaderProgressDelta } from "@/components/reading/pdf-reader";
+import { hasBookFile, putBookFile } from "@/lib/reading/pdf-store";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface ReadingSession {
   id: string;
@@ -195,6 +198,7 @@ export default function ReadingHubPreviewPage() {
   const booksQuery = useReadingBooks(userId);
   const createBook = useCreateReadingBook(userId);
   const upsertSession = useUpsertReadingSession(userId);
+  const updateBook = useUpdateReadingBook(userId);
   const deleteSession = useDeleteReadingSession(userId);
   const createNote = useCreateReadingNote(userId);
   const accountBook = booksQuery.data?.books[0] ?? null;
@@ -233,6 +237,18 @@ export default function ReadingHubPreviewPage() {
   const [notePage, setNotePage] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [hasPdf, setHasPdf] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+  const readerRemainderRef = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!accountBook) return;
+    hasBookFile(accountBook.id).then((found) => { if (!cancelled) setHasPdf(found); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [accountBook?.id]);
 
   useEffect(() => {
     return () => {
@@ -294,6 +310,102 @@ export default function ReadingHubPreviewPage() {
   const percent = totalPages > 0 ? Math.min(1, currentPage / totalPages) : 0;
   const todayCheckIn = book ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null;
 
+  const persistSession = async (nextSession: ReadingSession): Promise<boolean> => {
+    if (!book) return false;
+    const date = nextSession.date;
+    const didQualify = ruleMet(completionRule, nextSession.pagesRead, nextSession.minutes);
+    setReading((current) => ({
+      ...current,
+      currentPage: Math.max(current.currentPage, nextSession.endPage),
+      sessions: current.sessions.some((session) => session.date === date)
+        ? current.sessions.map((session) => (session.date === date ? nextSession : session))
+        : [...current.sessions, nextSession],
+      linkedCheckIns: didQualify
+        ? {
+            ...current.linkedCheckIns,
+            [linkKey(book.habitId, date)]: {
+              habitId: book.habitId,
+              date,
+              status: 1,
+              pagesRead: nextSession.pagesRead,
+              minutes: nextSession.minutes,
+              rule: completionRule,
+            },
+          }
+        : current.linkedCheckIns,
+    }));
+    if (accountBook) {
+      try {
+        await upsertSession.mutateAsync({
+          bookId: accountBook.id,
+          date,
+          startPage: nextSession.startPage,
+          endPage: nextSession.endPage,
+          pagesRead: nextSession.pagesRead,
+          minutes: nextSession.minutes,
+          note: nextSession.note,
+          completionRule,
+        });
+      } catch {
+        setFeedback("Saved locally in preview, but the account sync failed.");
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const handleReaderProgress = (delta: ReaderProgressDelta) => {
+    if (!book) return;
+    const date = localDayKey();
+    const previous = sessions.find((session) => session.date === date) ?? null;
+    readerRemainderRef.current += delta.minutesDeltaSeconds;
+    const wholeMinutes = Math.floor(readerRemainderRef.current / 60);
+    readerRemainderRef.current -= wholeMinutes * 60;
+    const nextSession: ReadingSession = {
+      id: previous?.id ?? `s-${date}`,
+      date,
+      startPage: previous?.startPage ?? delta.burstStartPage,
+      endPage: Math.max(previous?.endPage ?? delta.burstStartPage, delta.furthestPage),
+      pagesRead: (previous?.pagesRead ?? 0) + delta.pagesReadDelta,
+      minutes: (previous?.minutes ?? 0) + wholeMinutes,
+      note: previous?.note ?? null,
+    };
+    void persistSession(nextSession);
+  };
+
+  const onPdfFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !accountBook) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setPdfStatus("That file is not a PDF.");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setPdfStatus("PDFs must be 50 MB or smaller on this device.");
+      return;
+    }
+    setPdfStatus("Reading PDF…");
+    try {
+      const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
+      GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      const buffer = await file.arrayBuffer();
+      const doc = await getDocument({ data: buffer.slice(0) }).promise;
+      const pages = doc.numPages;
+      await putBookFile(accountBook.id, file);
+      // Never overwrite the user's title with PDF metadata (print-to-PDF
+      // files often carry junk titles like "about:blank").
+      await updateBook.mutateAsync({
+        bookId: accountBook.id,
+        patch: { totalPages: pages },
+      });
+      setHasPdf(true);
+      setPdfStatus(`PDF attached — ${pages} pages. Open Read to start; progress tracks automatically.`);
+    } catch {
+      setPdfStatus("Could not read that PDF. Try another file.");
+    }
+  };
+
   const saveProgress = async () => {
     if (!book) return;
     const parsed = Number.parseInt(pageInput, 10);
@@ -322,45 +434,8 @@ export default function ReadingHubPreviewPage() {
     };
 
     const didQualify = ruleMet(completionRule, nextSession.pagesRead, nextSession.minutes);
-
-    setReading((current) => ({
-      ...current,
-      currentPage: nextSession.endPage,
-      sessions: previous
-        ? current.sessions.map((session) => (session.date === date ? nextSession : session))
-        : [...current.sessions, nextSession],
-      linkedCheckIns: didQualify
-        ? {
-            ...current.linkedCheckIns,
-            [linkKey(book.habitId, date)]: {
-              habitId: book.habitId,
-              date,
-              status: 1,
-              pagesRead: nextSession.pagesRead,
-              minutes: nextSession.minutes,
-              rule: completionRule,
-            },
-          }
-        : current.linkedCheckIns,
-    }));
-
-    if (accountBook) {
-      try {
-        await upsertSession.mutateAsync({
-          bookId: accountBook.id,
-          date,
-          startPage: nextSession.startPage,
-          endPage: nextSession.endPage,
-          pagesRead: nextSession.pagesRead,
-          minutes: nextSession.minutes,
-          note: nextSession.note,
-          completionRule,
-        });
-      } catch {
-        setFeedback("Saved locally in preview, but the account sync failed.");
-        return;
-      }
-    }
+    const persisted = await persistSession(nextSession);
+    if (!persisted) return;
 
     setPageInput(String(nextSession.endPage));
     setMinutesInput("");
@@ -676,11 +751,50 @@ export default function ReadingHubPreviewPage() {
               </label>
             </div>
 
+            {accountBook ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={pdfInputRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="sr-only"
+                  aria-label="Upload PDF for this book"
+                  onChange={(event) => void onPdfFile(event)}
+                />
+                <Button variant="outline" onClick={() => pdfInputRef.current?.click()}>
+                  <Upload className="size-4" aria-hidden="true" /> {hasPdf ? "Replace PDF" : "Upload PDF"}
+                </Button>
+                <Button disabled={!hasPdf} onClick={() => setReaderOpen(true)}>
+                  <BookOpen className="size-4" aria-hidden="true" /> Read PDF
+                </Button>
+                {pdfStatus ? (
+                  <span role="status" className="text-sm text-muted-foreground">{pdfStatus}</span>
+                ) : null}
+              </div>
+            ) : null}
+
             {feedback ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {feedback}
               </p>
             ) : null}
+
+            <Dialog open={readerOpen} onOpenChange={setReaderOpen}>
+              <DialogContent showCloseButton={false} className="flex h-[92vh] max-w-5xl flex-col p-0">
+                <DialogHeader className="sr-only">
+                  <DialogTitle>Read {book?.title ?? "book"}</DialogTitle>
+                </DialogHeader>
+                {accountBook ? (
+                  <PdfReader
+                    bookId={accountBook.id}
+                    title={accountBook.title}
+                    storedCurrentPage={reading.currentPage}
+                    onProgress={handleReaderProgress}
+                    onClose={() => setReaderOpen(false)}
+                  />
+                ) : null}
+              </DialogContent>
+            </Dialog>
           </CardContent>
         </Card>
       </div>

@@ -13,14 +13,70 @@ import { shiftWeekStart, weekEndFor } from "@/domain/weekly-review";
 import { usePartnerReportWeek, usePublishPartnerReport } from "@/lib/hooks/use-accountability";
 import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 
-function ReportEntries({ entries }: { entries: PartnerReportEntry[] }) {
+const WEEKDAY_INITIALS = ["M", "T", "W", "T", "F", "S", "S"];
+
+function dayCellClass(day: PartnerReportEntry["days"] extends (infer T)[] | undefined ? T : never): string {
+  switch (day) {
+    case 1:
+      return "bg-[#dfe9d2] text-[#2e5b34]";
+    case 0:
+      return "bg-[#f4dcd4] text-[#a03a2c]";
+    case 0.5:
+      return "bg-[#f1e7cc] text-[#7a5c14]";
+    case "excused":
+      return "border border-dashed border-[#c3c9b8] bg-white text-[#8a927f]";
+    default:
+      return "bg-muted/40 text-muted-foreground/60";
+  }
+}
+
+function daySymbol(day: PartnerReportEntry["days"] extends (infer T)[] | undefined ? T : never): string {
+  switch (day) {
+    case 1:
+      return "✓";
+    case 0:
+      return "✗";
+    case 0.5:
+      return "◐";
+    case "excused":
+      return "△";
+    default:
+      return "–";
+  }
+}
+
+export function ReportEntries({ entries, weekStart }: { entries: PartnerReportEntry[]; weekStart?: string }) {
   return (
     <ul className={styles.rowList}>
-      {entries.map(({ label, fields }, index) => (
-        <li key={`${label}-${index}`} className={`${styles.row} flex-col items-stretch`}>
-          <p className={`${styles.rowTitle} break-words`}>{label}</p>
-          <dl className="space-y-1 text-sm">
-            {fields.map(({ field, label, value }) => (
+      {entries.map((entry, index) => (
+        <li key={`${entry.label}-${index}`} className={`${styles.row} flex-col items-stretch`}>
+          <p className={`${styles.rowTitle} break-words`}>{entry.label}</p>
+          {entry.days && entry.days.length === 7 ? (
+            <div className="mt-2" role="img" aria-label={`Week grid for ${entry.label}${weekStart ? `, week of ${weekStart}` : ""}`}>
+              <div className="flex gap-1" aria-hidden="true">
+                {entry.days.map((_, dayIndex) => (
+                  <div key={dayIndex} className="flex flex-1 flex-col items-center">
+                    <span className="text-[11px] font-semibold tabular-nums">
+                      {weekStart ? Number(new Date(Date.UTC(Number(weekStart.slice(0, 4)), Number(weekStart.slice(5, 7)) - 1, Number(weekStart.slice(8, 10)) + dayIndex)).toISOString().slice(8, 10)) : ""}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">{WEEKDAY_INITIALS[dayIndex]}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-1" aria-hidden="true">
+                {entry.days.map((day, dayIndex) => (
+                  <div
+                    key={dayIndex}
+                    className={`flex h-8 flex-1 items-center justify-center rounded text-[13px] font-bold ${dayCellClass(day)}`}
+                  >
+                    {daySymbol(day)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <dl className="mt-2 space-y-1 text-sm">
+            {entry.fields.map(({ field, label, value }) => (
               <div key={field}>
                 <dt className="inline font-medium">{label}: </dt>
                 <dd className="inline whitespace-pre-wrap break-words text-muted-foreground">{value}</dd>
@@ -78,7 +134,7 @@ export function PartnerReportsPanel({ userId, partners }: { userId: string; part
                   <h3 className={styles.subsectionTitle}>Report preview</h3>
                   {data.draft.length ? (
                     <>
-                      <ReportEntries entries={data.draft} />
+                      <ReportEntries entries={data.draft} weekStart={data.weekStart} />
                       <Button disabled={publish.isPending || report.isFetching} onClick={() => publish.mutate({ recipientId: partnerId, weekStart: data.weekStart })}>
                         {data.published ? "Update published report" : "Publish in Daymark"}
                       </Button>
@@ -88,7 +144,7 @@ export function PartnerReportsPanel({ userId, partners }: { userId: string; part
                 </section>
                 <section className="space-y-2 border-t border-border pt-4" aria-label="Received partner report">
                   <h3 className={styles.subsectionTitle}>From your partner</h3>
-                  {data.received ? <ReportEntries entries={data.received.entries} /> : <p className={styles.empty}>No shared report for this week.</p>}
+                  {data.received ? <ReportEntries entries={data.received.entries} weekStart={data.received.weekStart} /> : <p className={styles.empty}>No shared report for this week.</p>}
                 </section>
               </>
             ) : null}

@@ -15,6 +15,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { shiftWeekStart, weekEndFor, weekStartFor } from "@/domain/weekly-review";
+import { ReportEntries } from "@/components/accountability/partner-reports-panel";
 import { usePartners, usePartnerReportWeek, usePublishPartnerReport } from "@/lib/hooks/use-accountability";
 import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 
@@ -146,18 +147,9 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
                     {week ? <Button variant="outline" size="sm" onClick={() => setWeek(undefined)}>Current week</Button> : null}
                   </div>
                   {data.draft.length ? (
-                    <ul className="space-y-3" aria-label="Week preview">
-                      {data.draft.map((entry) => (
-                        <li key={entry.label} className="min-w-0">
-                          <p className="truncate text-sm font-medium">{entry.label}</p>
-                          {entry.fields.map((field) => (
-                            <p key={field.field} className="truncate text-xs text-muted-foreground">
-                              <span className="font-medium text-foreground">{field.label}:</span> {field.value}
-                            </p>
-                          ))}
-                        </li>
-                      ))}
-                    </ul>
+                    <div aria-label="Week preview">
+                      <ReportEntries entries={data.draft} weekStart={data.weekStart} />
+                    </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       Nothing to share yet. Choose “Weekly summary” when granting fields to this partner in{" "}

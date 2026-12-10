@@ -13,14 +13,18 @@ export interface PartnerReportField {
   value: string;
 }
 
+export type PartnerReportDay = 1 | 0.5 | 0 | "excused" | null;
+
 export interface PartnerReportEntry {
   label: string;
   fields: PartnerReportField[];
+  /** Per-day statuses Mon–Sun for the report week, when captured. */
+  days?: PartnerReportDay[];
 }
 
 export interface PartnerReportPayload {
   version: 1;
-  entries: { grantId: string; fields: PartnerReportField[] }[];
+  entries: { grantId: string; fields: PartnerReportField[]; days?: PartnerReportDay[] }[];
 }
 
 /** Public DTO: no owner, recipient, habit, grant, or user identifiers. */
@@ -70,7 +74,7 @@ function reportFields(grant: ShareGrant, now: Date): ShareField[] {
  */
 export function capturePartnerReport(
   sources: readonly PartnerReportSource[],
-  options: { now?: Date } = {}
+  options: { now?: Date; daysByGrantId?: ReadonlyMap<string, PartnerReportDay[]> } = {}
 ): PartnerReportPayload {
   const now = options.now ?? new Date();
   const entries: PartnerReportPayload["entries"] = [];
@@ -89,18 +93,20 @@ export function capturePartnerReport(
       fields.push({ field, label: FIELD_LABELS[field], value: value.trim() });
     }
     if (!fields.length) continue;
-    entries.push({ grantId: grant.id, fields });
+    const days = options.daysByGrantId?.get(grant.id);
+    entries.push(days ? { grantId: grant.id, fields, days } : { grantId: grant.id, fields });
   }
   return { version: 1, entries };
 }
 
 export function partnerReportEntries(payload: PartnerReportPayload): PartnerReportEntry[] {
-  return payload.entries.map(({ fields }) => ({
+  return payload.entries.map(({ fields, days }) => ({
     label:
       fields.find((field) => field.field === "alias")?.value ??
       fields.find((field) => field.field === "name")?.value ??
       "Shared habit",
     fields,
+    ...(days ? { days } : {}),
   }));
 }
 
