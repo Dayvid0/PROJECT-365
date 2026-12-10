@@ -255,25 +255,25 @@ export function TasksClient() {
       />
 
       <div className="space-y-3">
-        <div className={cn("flex items-center gap-2", styles.actions)}>
+        <div className={cn("flex max-w-md items-center gap-2", styles.actions)}>
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <Input type="search" aria-label="Search tasks" placeholder="Search tasks" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <div className="flex flex-wrap gap-2">
-          <select aria-label="Status filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className="h-7 w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-0.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-input/30 md:text-xs/relaxed w-40">
+          <select aria-label="Status filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className="h-9 w-[calc(50%-0.25rem)] min-w-0 rounded-md border border-input bg-input/20 px-2 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-input/30 sm:w-40">
             <option value="active">Active</option>
             <option value="all">All statuses</option>
             {TASK_STATUSES.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
           </select>
-          <select aria-label="Priority filter" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as "all" | TaskPriority)} className="h-7 w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-0.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-input/30 md:text-xs/relaxed w-36">
+          <select aria-label="Priority filter" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value as "all" | TaskPriority)} className="h-9 w-[calc(50%-0.25rem)] min-w-0 rounded-md border border-input bg-input/20 px-2 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-input/30 sm:w-36">
             <option value="all">All priorities</option>
             {TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
-          <select aria-label="Energy filter" value={energyFilter} onChange={(e) => setEnergyFilter(e.target.value as "all" | TaskEnergy)} className="h-7 w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-0.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-input/30 md:text-xs/relaxed w-36">
+          <select aria-label="Energy filter" value={energyFilter} onChange={(e) => setEnergyFilter(e.target.value as "all" | TaskEnergy)} className="h-9 w-[calc(50%-0.25rem)] min-w-0 rounded-md border border-input bg-input/20 px-2 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 dark:bg-input/30 sm:w-36">
             <option value="all">All energy</option>
             {TASK_ENERGIES.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
-          <Button variant={includeArchived ? "secondary" : "outline"} onClick={() => setIncludeArchived((v) => !v)}>
+          <Button variant={includeArchived ? "secondary" : "outline"} className="h-9" onClick={() => setIncludeArchived((v) => !v)}>
             {includeArchived ? "Hide archived" : "Show archived"}
           </Button>
         </div>
