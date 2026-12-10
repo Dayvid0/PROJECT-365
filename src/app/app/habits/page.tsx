@@ -161,7 +161,7 @@ export default function HabitsPage() {
           </div>
         </div>
         <Button variant="outline" size="sm" asChild>
-          <Link href="/app/preview/reading">Open reading hub</Link>
+          <Link href="/app/reading">Open reading hub</Link>
         </Button>
       </div>
 

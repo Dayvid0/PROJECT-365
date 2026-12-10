@@ -1,6 +1,6 @@
 import {
   BarChart3, Bell, BookOpen, CalendarCheck2, CalendarDays, Compass, Grid3X3,
-  HeartHandshake, LayoutDashboard, ListChecks, ListTodo, NotebookPen, Settings,
+  HeartHandshake, Images, LayoutDashboard, ListChecks, ListTodo, NotebookPen, Settings,
   ShieldCheck, Target, Timer, Users, WalletCards, type LucideIcon,
 } from "lucide-react";
 
@@ -38,7 +38,8 @@ const grow = {
   id: "grow", label: "Grow", icon: Target, items: [
     { href: "/app/goals", label: "Goals", icon: Target },
     { href: "/app/journal", label: "Journal", icon: NotebookPen },
-    { href: "/app/library", label: "Reading / Library", icon: BookOpen },
+    { href: "/app/reading", label: "Reading", icon: BookOpen },
+    { href: "/app/library", label: "Library", icon: Images },
   ],
 } satisfies NavSection;
 const finance = { href: "/app/finance", label: "Finance", icon: WalletCards };

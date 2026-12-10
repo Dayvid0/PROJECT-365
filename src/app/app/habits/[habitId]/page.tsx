@@ -31,7 +31,8 @@ import {
   scheduledDatesForRange,
   scheduledOpportunitiesForRange,
 } from "@/domain/schedule";
-import type { HabitSchedule, HabitStatus } from "@/domain/types";
+import type { HabitCategory, HabitSchedule, HabitStatus } from "@/domain/types";
+import { pickImageForCategory, type ImageCategory } from "@/lib/image-library";
 import type { HabitReminderInput } from "@/domain/validation";
 import { reminderTimeIn, minuteOfDay, withinQuietHours } from "@/domain/reminders";
 import { WEEKDAY_LABELS } from "@/lib/constants";
@@ -43,6 +44,15 @@ import {
 } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import { HabitsSectionNav } from "@/components/habits/habits-section-nav";
+
+const CATEGORY_IMAGE: Record<HabitCategory, ImageCategory> = {
+  health: "movement",
+  learning: "reading",
+  mindset: "reflection",
+  work: "strength",
+  routine: "recovery",
+  other: "reflection",
+};
 
 const STATUS_TONE: Record<HabitStatus | "none", string | undefined> = {
   1: styles.gridDone,
@@ -264,6 +274,17 @@ export default function HabitDetailPage() {
       <Button variant="ghost" size="sm" asChild>
         <Link href="/app/habits"><ArrowLeft className="size-4" /> Back to habits</Link>
       </Button>
+
+      <div className="relative overflow-hidden rounded-xl border border-border" aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element -- self-hosted library imagery */}
+        <img
+          src={pickImageForCategory(CATEGORY_IMAGE[habit.category], { slot: habit.id }).src}
+          alt=""
+          loading="lazy"
+          className="h-32 w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/25 to-transparent" />
+      </div>
 
       <Card className={cn("border-border bg-card", styles.stat)} style={{ borderTopColor: habit.color }}>
         <CardHeader>

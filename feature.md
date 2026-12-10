@@ -56,7 +56,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Reading & richer habit previews
 
-- **Reading hub preview (`/app/preview/reading`)** — Bookshelf/detail view, progress/page tracking, completion rule (1 page / 10 pages / 15 min), dated sessions, private notes, demo cover preview, undo/edit same-day session. Books can attach a PDF stored on-device (IndexedDB) and read it in the built-in PDF.js reader with automatic session/progress tracking. (Preview)
+- **Reading hub (`/app/reading`)** — Bookshelf/detail view, progress/page tracking, completion rule (1 page / 10 pages / 15 min), dated sessions, private notes, undo/edit same-day session. Books can attach a PDF stored on-device (IndexedDB) and read it in the built-in PDF.js reader with automatic session/progress tracking; covers fall back to curated library imagery. (Live; a demo book shows only until your first real book is added)
 - **Reading backend** — Tables/APIs/hooks for books, sessions, notes; idempotent session upsert can sync to a linked reading habit log (`source="reading"`) when a book is linked to a habit. (Backend-ready/partial wiring)
 - **Reusable habit-module preview** — Front-end demo patterns for Movement, Learning, Meditation, Hydration with shared `habitId + date` completion contract. (Preview, demo only)
 
@@ -95,7 +95,7 @@ Living reference for what the product currently includes. Update this file when 
 - **Owner usage dashboard (`/usage-dashboard`)** — Owner-only registered-account directory and opt-in browser usage reports. The selected period shows a summary and separate states for missing data, disabled collection, and reporting errors. Accounts are not joined to browser observations. (Live, owner-gated; collection requires `DAYMARK_OWNER_ID` and `DAYMARK_USAGE_ENABLED`.)
 - **DB migrations** — Run `corepack pnpm db:migrate` against the target DB. If the app already added `user_preferences.week_starts_on`, the command verifies that it matches migration `0017` before recording the migration, without changing saved preferences.
 - **Cron** — Vercel cron configured for push sweep and task-recurrence maintenance (`vercel.json`; `/api/cron/recurrence` secured by `CRON_SECRET`).
-- **Preview routes** — `/app/preview` and `/app/preview/reading` are intentional, reversible concept surfaces.
+- **Preview routes** — `/app/preview` is an intentional, reversible concept surface; `/app/preview/reading` permanently redirects to the confirmed Reading hub at `/app/reading`.
 
 ## Recently added (update this section as work lands)
 
@@ -104,6 +104,7 @@ Living reference for what the product currently includes. Update this file when 
 - 2026-12-09: WP11.4 (Review) restores focus after failed Journal saves (dialog and editor paths), makes the journal history Delete button visible on touch devices instead of hover-only, and styles the journal body with ruled notebook lines.
 - 2026-12-09: Grid gains “Share week”: publish the consent-filtered weekly partner report in Daymark or download the same snapshot as a server-rendered PNG card for partners outside Daymark.
 - 2026-12-10: Reading books can attach a PDF (stored on-device, zero hosting cost) and read it in Daymark with automatic furthest-page/session tracking through the existing completion-rule habit sync. Partner reports now carry per-day grid cells and render a mini-grid for the recipient.
+- 2026-12-10: Reading hub promoted from preview to a confirmed feature at `/app/reading` (old preview URL redirects), with Reading and Library as separate Grow entries and library imagery used for book covers and habit-detail banners.
 - 2026-12-09: WP11.2 rebuilds Overview as a schedule-first page: stable H1, browser-local date without a greeting, one Focus panel, separated all-day commitments and habit rollup, and preserved finance/domain semantics.
 - 2026-12-08: WP10.2 corrects unsaved Journal switches, dense Planner overflow, Overview/Insights finance reconciliation, and Goals dialog reachability. Broader release is subject to the WP10.2 browser gates.
 - 2026-12-08: WP10 visual/UX redesign (no schema, API, or routing changes). Design system: larger control/type scale, unified `PageHeader`/`SectionNav`/`StatCard`, consistent card/dialog/badge/input/select. Screens: Overview anchored on today's schedule; Planner rebuilt as a real time-grid (week/day) with item detail dialog; Today gains a direct habit check-in list that opens the existing per-occurrence editor; Goals with progress bars and a next-milestone callout; Focus with a hero timer and clear states; Journal with an inline writing surface and history rail; Insights/Analytics flattened into editorial sections with real-data charts.

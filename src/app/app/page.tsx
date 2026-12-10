@@ -618,7 +618,7 @@ export default function OverviewPage() {
             <Card>
               <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
                 <SectionHeading icon={BookOpen} title="Continue reading" meta="From your reading hub." />
-                <Link href="/app/preview/reading" className={styles.inlineLink}>Open Reading <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+                <Link href="/app/reading" className={styles.inlineLink}>Open Reading <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
               </CardHeader>
               <CardContent className="space-y-3">
                 {readingUnavailable ? (
@@ -627,11 +627,11 @@ export default function OverviewPage() {
                     <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
                   </div>
                 ) : !reading || !reading.current ? (
-                  <p className="text-sm text-muted-foreground">No book in progress. <Link href="/app/preview/reading" className={styles.inlineLink}>Open Reading</Link></p>
+                  <p className="text-sm text-muted-foreground">No book in progress. <Link href="/app/reading" className={styles.inlineLink}>Open Reading</Link></p>
                 ) : (
                   <div className="space-y-2">
                     <div className="min-w-0">
-                      <Link href="/app/preview/reading" className={cn(styles.itemTitle, "block hover:underline")}>{reading.current.title}</Link>
+                      <Link href="/app/reading" className={cn(styles.itemTitle, "block hover:underline")}>{reading.current.title}</Link>
                       <p className={styles.itemMeta}>
                         {reading.current.author}
                         {reading.current.totalPages > 0 ? ` · Page ${reading.current.currentPage} of ${reading.current.totalPages}` : ` · Page ${reading.current.currentPage}`}

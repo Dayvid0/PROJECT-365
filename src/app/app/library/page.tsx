@@ -90,7 +90,7 @@ export default function LibraryPage() {
           </p>
         </div>
         <Link
-          href="/app/preview/reading"
+          href="/app/reading"
           className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
         >
           <BookOpen className="size-4" aria-hidden="true" /> Go to Reading hub

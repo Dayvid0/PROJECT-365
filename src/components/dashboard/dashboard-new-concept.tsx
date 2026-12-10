@@ -167,7 +167,7 @@ export default function DashboardNewConcept() {
             <RefreshCw className={cn("size-4", refreshing && "animate-spin motion-reduce:animate-none")} />
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link href="/app/preview/reading">Reading hub</Link>
+            <Link href="/app/reading">Reading hub</Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
             <Link href="/app">Current dashboard</Link>
