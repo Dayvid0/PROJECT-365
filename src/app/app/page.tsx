@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useEffect, useSyncExternalStore, useState } from "react";
 import {
+  Activity,
   ArrowUpRight,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   Circle,
   Clock3,
+  Flame,
   ListTodo,
   Play,
   RotateCcw,
@@ -83,6 +85,21 @@ function plannerDayHref(date: string): string {
   return `/app/planner?view=day&date=${encodeURIComponent(date)}`;
 }
 
+function PulseTile({ label, value, sub, progress }: { label: string; value: string; sub?: string; progress?: number | null }) {
+  return (
+    <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+      <dt className="text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase">{label}</dt>
+      <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
+      {sub ? <dd className="mt-0.5 text-xs text-muted-foreground">{sub}</dd> : null}
+      {progress != null ? (
+        <div className={styles.habitBar} aria-hidden="true" style={{ marginTop: 8 }}>
+          <div className={styles.habitBarFill} style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function SectionHeading({ icon: Icon, title, meta }: { icon: typeof CalendarDays; title: string; meta?: string }) {
   return (
     <div>
@@ -146,12 +163,20 @@ export default function OverviewPage() {
   const focus = data && !unavailable(data.focus) ? data.focus : null;
   const goals = data && !unavailable(data.goals) ? data.goals : null;
   const reading = data && !unavailable(data.reading) ? data.reading : null;
+  const pulse = data && !unavailable(data.pulse) ? data.pulse : null;
   const plannerUnavailable = Boolean(data && unavailable(data.planner));
   const tasksUnavailable = Boolean(data && unavailable(data.tasks));
   const habitsUnavailable = Boolean(data && unavailable(data.habits));
   const focusUnavailable = Boolean(data && unavailable(data.focus));
   const goalsUnavailable = Boolean(data && unavailable(data.goals));
   const readingUnavailable = Boolean(data && unavailable(data.reading));
+  const pulseUnavailable = Boolean(data && unavailable(data.pulse));
+  const weekRateDelta =
+    pulse && pulse.last7Days.habitRatePercent != null && pulse.last7Days.previousHabitRatePercent != null
+      ? pulse.last7Days.habitRatePercent - pulse.last7Days.previousHabitRatePercent
+      : null;
+  const missedYesterday = pulse?.missedYesterday ?? [];
+  const needsAttention = Boolean(pulse && (missedYesterday.length > 0 || pulse.overdueTaskCount > 0));
   const habitDays = habits?.today ?? [];
   const focusWeek = focus?.last7Days ?? [];
   const focusWeekTotal = focusWeek.reduce((sum, day) => sum + day.seconds, 0);
@@ -160,7 +185,6 @@ export default function OverviewPage() {
   const overdue = tasks ? tasks.overdue.filter((t) => t.status !== "completed" && t.status !== "cancelled") : [];
   const overdueIds = new Set(overdue.map((t) => t.id));
   const dueToday = tasks ? tasks.today.filter((t) => t.status !== "completed" && t.status !== "cancelled" && t.dueOn === today && !overdueIds.has(t.id)) : [];
-  const completedFromTodayList = tasks ? tasks.today.filter((t) => t.status === "completed") : [];
 
   const scheduleItems = planner ? planner.today : [];
   const timed = scheduleItems
@@ -242,6 +266,114 @@ export default function OverviewPage() {
         </Card>
       ) : (
         <>
+          <Card style={{ gridColumn: "1 / -1" }}>
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+              <SectionHeading icon={Activity} title="Today at a glance" meta="How today is going, whether the week is holding, and what needs attention." />
+              <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                <Link href="/app/insights" className={styles.inlineLink}>Insights</Link>
+                <Link href="/app/analytics" className={styles.inlineLink}>Analytics</Link>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {pulseUnavailable ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Today&apos;s summary unavailable right now.</p>
+                  <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                </div>
+              ) : pulse ? (
+                <div className="space-y-4">
+                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <PulseTile
+                      label="Habits today"
+                      value={pulse.today.habitsScheduled > 0 ? `${pulse.today.habitsCompleted} of ${pulse.today.habitsScheduled}` : "—"}
+                      sub={
+                        pulse.today.habitsScheduled > 0
+                          ? `${Math.round((pulse.today.habitsCompleted / pulse.today.habitsScheduled) * 100)}% complete${pulse.today.habitsPartial > 0 ? ` · ${pulse.today.habitsPartial} partial` : ""}`
+                          : "Nothing scheduled today"
+                      }
+                      progress={pulse.today.habitsScheduled > 0 ? pulse.today.habitsCompleted / pulse.today.habitsScheduled : null}
+                    />
+                    <PulseTile
+                      label="Tasks today"
+                      value={`${pulse.today.tasksCompleted} done`}
+                      sub={`${pulse.today.tasksDueOpen} open due${pulse.overdueTaskCount > 0 ? ` · ${pulse.overdueTaskCount} overdue` : ""}`}
+                    />
+                    <PulseTile
+                      label="Focus today"
+                      value={fmtDuration(pulse.today.focusSeconds)}
+                      sub={`${fmtDuration(pulse.last7Days.focusSeconds)} this week`}
+                    />
+                    <PulseTile
+                      label="Habits this week"
+                      value={pulse.last7Days.habitRatePercent != null ? `${pulse.last7Days.habitRatePercent}%` : "—"}
+                      sub={
+                        pulse.last7Days.habitsScheduled > 0
+                          ? `${pulse.last7Days.habitsCompleted} of ${pulse.last7Days.habitsScheduled} completed${
+                              weekRateDelta == null
+                                ? ""
+                                : weekRateDelta > 0
+                                  ? ` · up ${weekRateDelta} pts vs prior week`
+                                  : weekRateDelta < 0
+                                    ? ` · down ${-weekRateDelta} pts vs prior week`
+                                    : " · same as prior week"
+                            }`
+                          : "No habits scheduled this week"
+                      }
+                    />
+                    <PulseTile
+                      label="Reading this week"
+                      value={`${pulse.last7Days.readingPages} ${pulse.last7Days.readingPages === 1 ? "page" : "pages"}`}
+                      sub={`${pulse.last7Days.readingMinutes} min read`}
+                    />
+                  </dl>
+                  {needsAttention ? (
+                    <p className="text-sm">
+                      <span className="font-medium text-destructive">Needs attention:</span>{" "}
+                      {missedYesterday.length > 0 ? (
+                        <>
+                          Missed yesterday:{" "}
+                          {missedYesterday.map((habit, index) => (
+                            <span key={habit.habitId}>
+                              {index > 0 ? ", " : ""}
+                              <Link href={`/app/habits/${encodeURIComponent(habit.habitId)}`} className={styles.inlineLink}>
+                                {habit.name}
+                              </Link>
+                            </span>
+                          ))}
+                          .{" "}
+                        </>
+                      ) : null}
+                      {pulse.overdueTaskCount > 0 ? (
+                        <>
+                          <Link href="/app/tasks" className={styles.inlineLink}>
+                            {pulse.overdueTaskCount} overdue task{pulse.overdueTaskCount === 1 ? "" : "s"}
+                          </Link>
+                          .
+                        </>
+                      ) : null}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Nothing needs attention — no habits missed yesterday and no overdue tasks.</p>
+                  )}
+                  {pulse.streaks.length > 0 ? (
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                      <Flame className="size-4 text-muted-foreground" aria-hidden="true" />
+                      <span className="font-medium text-foreground">Current streaks:</span>
+                      {pulse.streaks.map((streak, index) => (
+                        <span key={streak.habitId}>
+                          {index > 0 ? "· " : ""}
+                          <Link href={`/app/habits/${encodeURIComponent(streak.habitId)}`} className={styles.inlineLink}>
+                            {streak.name} — {streak.currentStreakDays} days
+                          </Link>
+                        </span>
+                      ))}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
           <div className={styles.lead}>
             <Card>
               <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
@@ -472,22 +604,6 @@ export default function OverviewPage() {
               )}
             </div>
 
-            <Card>
-              <CardHeader>
-                <h2 className="font-serif text-xl font-medium">Daily context</h2>
-                <p className="text-sm text-muted-foreground">A small check-in, without another dashboard.</p>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {tasks ? (
-                  <p className="text-sm text-muted-foreground">Completed from today&apos;s list: <span className="font-medium text-foreground">{completedFromTodayList.length}</span></p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Task completion unavailable.</p>
-                )}
-                <p className="text-sm text-muted-foreground">
-                  Need a wider view? <Link href="/app/insights" className={styles.inlineLink}>Open Insights</Link>
-                </p>
-              </CardContent>
-            </Card>
           </aside>
 
           <div className={styles.lower}>

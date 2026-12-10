@@ -1,4 +1,6 @@
-import type { OverviewFinanceSection, OverviewGoalPreview, OverviewHabitsSection, OverviewPlannerSection, OverviewReadingSection, OverviewResponse, OverviewSection, OverviewTaskSection } from "@/domain/overview";
+import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import type { HabitLog } from "@/domain/types";
+import type { OverviewFinanceSection, OverviewGoalPreview, OverviewHabitsSection, OverviewPlannerSection, OverviewPulseSection, OverviewReadingSection, OverviewResponse, OverviewSection, OverviewTaskSection } from "@/domain/overview";
 import { goalProgressPercent, goalProgressText, nextUncompletedMilestone } from "@/domain/goals";
 import { focusSecondsByDay } from "@/domain/focus";
 import { habitDayStatus, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
@@ -8,6 +10,19 @@ import { goalRepository } from "@/server/dal/goal-repository";
 import { plannerRepository } from "@/server/dal/planner-repository";
 import { taskRepository } from "@/server/dal/task-repository";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
+import { db } from "@/server/db";
+import { tasks as tasksSchema } from "@/server/db/schema";
+
+function dateInTimezone(instant: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(instant);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
 
 function unavailable<T>(): OverviewSection<T> {
   return { unavailable: true };
@@ -25,7 +40,7 @@ export class OverviewRepository {
     const timezone = profile?.timezone ?? "UTC";
     const now = new Date();
 
-    const [tasksSection, habitsSection, plannerSection, financeSection, focusSection, goalsSection, readingSection] = await Promise.all([
+    const [tasksSection, habitsSection, plannerSection, financeSection, focusSection, goalsSection, readingSection, pulseSection] = await Promise.all([
       (async (): Promise<OverviewSection<OverviewTaskSection>> => {
         try {
           const [todayList, overdueList] = await Promise.all([
@@ -178,9 +193,169 @@ export class OverviewRepository {
           return unavailable<OverviewReadingSection>();
         }
       })(),
+      (async (): Promise<OverviewSection<OverviewPulseSection>> => {
+        try {
+          const from7 = addDays(date, -6);
+          const prev7To = addDays(date, -7);
+          const prev7From = addDays(date, -13);
+          const from30 = addDays(date, -29);
+          const yesterday = addDays(date, -1);
+          const months = [...new Set([from30.slice(0, 7), date.slice(0, 7)])];
+
+          const [habitsAll, schedules, exceptions, focusSessionsAll, books] = await Promise.all([
+            workspaceRepository.listHabits(userId),
+            workspaceRepository.listSchedules(userId),
+            workspaceRepository.listExceptions(userId),
+            focusRepository.list(userId, 200),
+            workspaceRepository.listReadingBooks(userId),
+          ]);
+          const monthLogs = await Promise.all(months.map((month) => workspaceRepository.listLogs(userId, month)));
+          const logs: HabitLog[] = monthLogs.flat();
+          const logsByHabitDay = new Map<string, HabitLog[]>();
+          for (const log of logs) {
+            const key = `${log.habitId}|${log.date}`;
+            const bucket = logsByHabitDay.get(key);
+            if (bucket) bucket.push(log);
+            else logsByHabitDay.set(key, [log]);
+          }
+
+          const active = habitsAll.filter((h) => h.isActive);
+          let todayScheduled = 0;
+          let todayCompleted = 0;
+          let todayPartial = 0;
+          const missedYesterday: OverviewPulseSection["missedYesterday"] = [];
+          const streaks: OverviewPulseSection["streaks"] = [];
+
+          for (const habit of active) {
+            const opportunities30 = scheduledOpportunitiesForRange(schedules, exceptions, from30, date, habit.id);
+            if (opportunities30.length === 0) continue;
+
+            const todaySummary = summarizeOpportunities(logs, opportunities30.filter((o) => o.date === date));
+            todayScheduled += todaySummary.scheduled;
+            todayCompleted += todaySummary.completed;
+            todayPartial += todaySummary.partial;
+
+            const byDay = new Map<string, number[]>();
+            for (const opportunity of opportunities30) {
+              const bucket = byDay.get(opportunity.date);
+              if (bucket) bucket.push(opportunity.occurrence);
+              else byDay.set(opportunity.date, [opportunity.occurrence]);
+            }
+            const dayStatus = (day: string) =>
+              habitDayStatus(byDay.get(day) ?? [], logsByHabitDay.get(`${habit.id}|${day}`) ?? []);
+
+            if (byDay.has(yesterday)) {
+              const status = dayStatus(yesterday);
+              if (status !== 1 && status !== 0.5) missedYesterday.push({ habitId: habit.id, name: habit.name });
+            }
+
+            let streak = 0;
+            for (const day of [...byDay.keys()].sort().reverse()) {
+              const status = dayStatus(day);
+              if (day === date && status !== 1 && status !== 0.5) continue;
+              if (status === 1 || status === 0.5) streak += 1;
+              else break;
+            }
+            if (streak >= 2) streaks.push({ habitId: habit.id, name: habit.name, currentStreakDays: streak });
+          }
+
+          const activeIds = new Set(active.map((habit) => habit.id));
+          const activeSchedules = schedules.filter((schedule) => activeIds.has(schedule.habitId));
+          const weekTotals = summarizeOpportunities(
+            logs,
+            scheduledOpportunitiesForRange(activeSchedules, exceptions, from7, date),
+          );
+          const prevTotals = summarizeOpportunities(
+            logs,
+            scheduledOpportunitiesForRange(activeSchedules, exceptions, prev7From, prev7To),
+          );
+
+          const windowStart = new Date(`${addDays(prev7From, -1)}T00:00:00.000Z`);
+          const windowEnd = new Date(`${addDays(date, 1)}T23:59:59.999Z`);
+          const [completedRows, dueRows] = await Promise.all([
+            db
+              .select({ completedAt: tasksSchema.completedAt })
+              .from(tasksSchema)
+              .where(
+                and(
+                  eq(tasksSchema.userId, userId),
+                  eq(tasksSchema.status, "completed"),
+                  gte(tasksSchema.completedAt, windowStart),
+                  lte(tasksSchema.completedAt, windowEnd),
+                ),
+              ),
+            db
+              .select({ dueOn: tasksSchema.dueOn })
+              .from(tasksSchema)
+              .where(
+                and(
+                  eq(tasksSchema.userId, userId),
+                  inArray(tasksSchema.status, ["pending", "in_progress"]),
+                  isNull(tasksSchema.archivedAt),
+                  lte(tasksSchema.dueOn, date),
+                ),
+              ),
+          ]);
+
+          let tasksCompletedToday = 0;
+          let tasksCompleted7 = 0;
+          for (const row of completedRows) {
+            if (!row.completedAt) continue;
+            const completedDay = dateInTimezone(row.completedAt, timezone);
+            if (completedDay === date) tasksCompletedToday += 1;
+            if (completedDay >= from7 && completedDay <= date) tasksCompleted7 += 1;
+          }
+          const overdueTaskCount = dueRows.filter((row) => row.dueOn != null && row.dueOn < date).length;
+
+          const focusBuckets = focusSecondsByDay(focusSessionsAll, { endDate: date, timezone, now });
+          const focusToday = focusBuckets.find((bucket) => bucket.date === date)?.seconds ?? 0;
+          const focusWeek = focusBuckets.reduce((sum, bucket) => sum + bucket.seconds, 0);
+
+          let readingPages = 0;
+          let readingMinutes = 0;
+          for (const book of books) {
+            for (const session of book.sessions) {
+              if (session.date >= from7 && session.date <= date) {
+                readingPages += session.pagesRead;
+                readingMinutes += session.minutes;
+              }
+            }
+          }
+
+          streaks.sort((a, b) => b.currentStreakDays - a.currentStreakDays || a.name.localeCompare(b.name));
+
+          return {
+            today: {
+              habitsScheduled: todayScheduled,
+              habitsCompleted: todayCompleted,
+              habitsPartial: todayPartial,
+              tasksCompleted: tasksCompletedToday,
+              tasksDueOpen: dueRows.length,
+              focusSeconds: focusToday,
+            },
+            last7Days: {
+              from: from7,
+              habitsScheduled: weekTotals.scheduled,
+              habitsCompleted: weekTotals.completed,
+              habitsPartial: weekTotals.partial,
+              habitRatePercent: weekTotals.scheduled > 0 ? Math.round(weekTotals.completionRate * 100) : null,
+              previousHabitRatePercent: prevTotals.scheduled > 0 ? Math.round(prevTotals.completionRate * 100) : null,
+              tasksCompleted: tasksCompleted7,
+              focusSeconds: focusWeek,
+              readingPages,
+              readingMinutes,
+            },
+            missedYesterday: missedYesterday.slice(0, 5),
+            streaks: streaks.slice(0, 5),
+            overdueTaskCount,
+          };
+        } catch {
+          return unavailable<OverviewPulseSection>();
+        }
+      })(),
     ]);
 
-    return { date, timezone, tasks: tasksSection, habits: habitsSection, planner: plannerSection, finance: financeSection, focus: focusSection, goals: goalsSection, reading: readingSection, generatedAt: now.toISOString() };
+    return { date, timezone, tasks: tasksSection, habits: habitsSection, planner: plannerSection, finance: financeSection, focus: focusSection, goals: goalsSection, reading: readingSection, pulse: pulseSection, generatedAt: now.toISOString() };
   }
 }
 

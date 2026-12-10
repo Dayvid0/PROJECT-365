@@ -81,6 +81,44 @@ export interface OverviewReadingSection {
   current: OverviewReadingCurrent | null;
 }
 
+/**
+ * "Is today going well, is the week holding, and what needs attention?"
+ * Additive section computed from the same authoritative records as the
+ * sections above. Habit rates use earned ÷ scheduled (partial counts 0.5),
+ * matching summarizeOpportunities. A streak counts consecutive scheduled
+ * days with any logged progress (complete or partial); a pending today does
+ * not break a streak.
+ */
+export interface OverviewPulseSection {
+  today: {
+    habitsScheduled: number;
+    habitsCompleted: number;
+    habitsPartial: number;
+    /** Tasks whose completedAt falls on `date` in the profile timezone. */
+    tasksCompleted: number;
+    /** Open tasks (pending/in_progress, not archived) due on or before `date`. */
+    tasksDueOpen: number;
+    focusSeconds: number;
+  };
+  last7Days: {
+    from: string;
+    habitsScheduled: number;
+    habitsCompleted: number;
+    habitsPartial: number;
+    habitRatePercent: number | null;
+    previousHabitRatePercent: number | null;
+    tasksCompleted: number;
+    focusSeconds: number;
+    readingPages: number;
+    readingMinutes: number;
+  };
+  /** Habits scheduled yesterday with no logged progress (status null or explicit miss). */
+  missedYesterday: { habitId: string; name: string }[];
+  /** Longest current streaks (2+ days), longest first, max 5. */
+  streaks: { habitId: string; name: string; currentStreakDays: number }[];
+  overdueTaskCount: number;
+}
+
 export interface OverviewResponse {
   date: string;
   timezone: string;
@@ -91,5 +129,6 @@ export interface OverviewResponse {
   focus: OverviewSection<OverviewFocusSection>;
   goals: OverviewSection<OverviewGoalsSection>;
   reading: OverviewSection<OverviewReadingSection>;
+  pulse: OverviewSection<OverviewPulseSection>;
   generatedAt: string;
 }
