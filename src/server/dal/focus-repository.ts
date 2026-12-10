@@ -1,9 +1,11 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { ulid } from "ulidx";
 import { elapsedFocusSeconds, isCountedFocusWorkSession, type FocusSession, type FocusSummary } from "@/domain/focus";
+import { localDateForInstant, scheduleVersionForDate, scheduledOpportunitiesForRange } from "@/domain/schedule";
 import { db } from "@/server/db";
 import { focusSessions, goals, habits, tasks, type FocusSessionRow } from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
+import { workspaceRepository } from "./workspace-repository";
 
 function toSession(r: FocusSessionRow): FocusSession {
   return {
@@ -29,6 +31,52 @@ async function assertLinkOwned(userId: string, type: "task" | "habit" | "goal", 
   const userCol = type === "task" ? tasks.userId : type === "habit" ? habits.userId : goals.userId;
   const [row] = await db.select({ id: idCol }).from(table).where(and(eq(userCol, userId), eq(idCol, id))).limit(1);
   if (!row) throw new ValidationError("Linked record was not found in your workspace.");
+}
+
+/**
+ * When a completed focus session linked to a timer habit reaches the habit's
+ * target duration, log today's check-in for the first not-yet-done occurrence
+ * (same fields the Grid timer writes: value seconds, source "timer").
+ * Check-in-kind habits and tasks/goals are never auto-completed.
+ */
+async function syncTimerHabitCheckIn(userId: string, session: FocusSession, now: Date): Promise<void> {
+  if (session.kind !== "focus" || session.linkedEntityType !== "habit" || !session.linkedEntityId) return;
+  const durationSeconds = session.durationSeconds;
+  if (durationSeconds <= 0) return;
+  const [habitsList, schedules, exceptions] = await Promise.all([
+    workspaceRepository.listHabits(userId),
+    workspaceRepository.listSchedules(userId),
+    workspaceRepository.listExceptions(userId),
+  ]);
+  const habit = habitsList.find((candidate) => candidate.id === session.linkedEntityId);
+  if (!habit || habit.kind !== "timer") return;
+  const profile = await workspaceRepository.getProfile(userId).catch(() => null);
+  const habitSchedules = schedules.filter((schedule) => schedule.habitId === habit.id);
+  const provisionalDate = localDateForInstant(now, profile?.timezone ?? "UTC", 0);
+  const schedule = scheduleVersionForDate(habitSchedules, provisionalDate);
+  const target = schedule?.targetDurationSeconds ?? habit.targetDurationSeconds;
+  if (!target || durationSeconds < target) return;
+  const date = localDateForInstant(now, schedule?.timezone ?? profile?.timezone ?? "UTC", schedule?.dayStartMinute ?? 0);
+  const opportunities = scheduledOpportunitiesForRange(schedules, exceptions, date, date, habit.id);
+  if (!opportunities.length) return;
+  const logs = await workspaceRepository.listLogs(userId, date.slice(0, 7));
+  const byOccurrence = new Map(
+    logs.filter((log) => log.habitId === habit.id && log.date === date).map((log) => [log.occurrence ?? 1, log.status]),
+  );
+  const occurrence = opportunities.map((opportunity) => opportunity.occurrence).find((occ) => byOccurrence.get(occ) !== 1);
+  if (occurrence === undefined) return;
+  await workspaceRepository.upsertLogs(userId, [{
+    habitId: habit.id,
+    date,
+    occurrence,
+    status: 1,
+    value: durationSeconds,
+    unit: "seconds",
+    source: "timer",
+    startedAt: new Date(now.getTime() - durationSeconds * 1000).toISOString(),
+    endedAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  }]);
 }
 
 export class FocusRepository {
@@ -67,7 +115,7 @@ export class FocusRepository {
   }
 
   async applyAction(userId: string, sessionId: string, action: "pause" | "resume" | "complete" | "cancel", note?: string | null, now = new Date()): Promise<FocusSession> {
-    return await db.transaction(async (tx) => {
+    const updated = await db.transaction(async (tx) => {
       const [row] = await tx.select().from(focusSessions).where(and(eq(focusSessions.userId, userId), eq(focusSessions.id, sessionId))).limit(1);
       if (!row) throw new NotFoundError("Focus session not found.");
       const session = toSession(row);
@@ -98,6 +146,19 @@ export class FocusRepository {
       const [updated] = await tx.select().from(focusSessions).where(eq(focusSessions.id, sessionId)).limit(1);
       return toSession(updated!);
     });
+    // A completed session linked to a timer habit logs its check-in when the
+    // session reaches the habit's target duration (tasks/goals never
+    // auto-complete). Best-effort after the session itself has committed:
+    // a logging failure must not turn a completed session into an error.
+    if (action === "complete") {
+      try {
+        await syncTimerHabitCheckIn(userId, updated, now);
+      } catch {
+        // Session completion is the primary outcome; the check-in can be
+        // recorded manually from Today/Grid if this sync ever fails.
+      }
+    }
+    return updated;
   }
 
   async summary(userId: string, now = new Date()): Promise<FocusSummary> {

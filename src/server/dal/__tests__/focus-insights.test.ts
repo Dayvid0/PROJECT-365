@@ -70,6 +70,36 @@ describe("focus sessions", () => {
     expect(done.endedAt).toBeTruthy();
   });
 
+  it("logs a timer-habit check-in when a linked session reaches the target, and only then", async () => {
+    const timerHabit = await workspaceRepository.createHabit(userA, {
+      name: "Meditate QA", category: "health", color: "#237140", order: 90, isActive: true,
+      kind: "timer", targetDurationSeconds: 120,
+      schedule: { cadence: "daily", weekdays: [], timesPerDay: 1, dayStartMinute: 0, effectiveFrom: "2026-12-01", anchorDate: "2026-12-01", timezone: "UTC", targetDurationSeconds: 120 },
+    });
+    const t0 = new Date("2026-12-07T14:00:00.000Z");
+    const short = await focusRepository.start(userA, { kind: "focus", linkedEntityType: "habit", linkedEntityId: timerHabit.id }, t0);
+    await focusRepository.applyAction(userA, short.id, "complete", null, new Date("2026-12-07T14:01:00.000Z"));
+    let logs = (await workspaceRepository.listLogs(userA, "2026-12")).filter((log) => log.habitId === timerHabit.id);
+    expect(logs.some((log) => log.date === "2026-12-07" && log.status === 1)).toBe(false);
+
+    const full = await focusRepository.start(userA, { kind: "focus", label: "Meditate", linkedEntityType: "habit", linkedEntityId: timerHabit.id }, t0);
+    await focusRepository.applyAction(userA, full.id, "complete", null, new Date("2026-12-07T14:02:00.000Z"));
+    logs = (await workspaceRepository.listLogs(userA, "2026-12")).filter((log) => log.habitId === timerHabit.id);
+    const logged = logs.find((log) => log.date === "2026-12-07");
+    expect(logged?.status).toBe(1);
+    expect(logged?.value).toBe(120);
+    expect(logged?.source).toBe("timer");
+
+    const plainHabit = await workspaceRepository.createHabit(userA, {
+      name: "Plain QA", category: "health", color: "#237140", order: 91, isActive: true, kind: "check_in",
+      schedule: { cadence: "daily", weekdays: [], timesPerDay: 1, dayStartMinute: 0, effectiveFrom: "2026-12-01", anchorDate: "2026-12-01", timezone: "UTC" },
+    });
+    const plain = await focusRepository.start(userA, { kind: "focus", linkedEntityType: "habit", linkedEntityId: plainHabit.id }, t0);
+    await focusRepository.applyAction(userA, plain.id, "complete", null, new Date("2026-12-07T14:10:00.000Z"));
+    const plainLogs = (await workspaceRepository.listLogs(userA, "2026-12")).filter((log) => log.habitId === plainHabit.id);
+    expect(plainLogs.some((log) => log.date === "2026-12-07")).toBe(false);
+  });
+
   it("prevents multiple active sessions and invalid transitions", async () => {
     const now = new Date("2026-12-07T11:00:00.000Z");
     const a = await focusRepository.start(userA, { kind: "focus" }, now);

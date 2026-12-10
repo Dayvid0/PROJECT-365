@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { localDateForInstant, scheduledOpportunitiesForRange } from "@/domain/schedule";
 import { useGoals } from "@/lib/hooks/use-goals";
 import { useTasks } from "@/lib/hooks/use-tasks";
 import { useHabits } from "@/lib/hooks/use-workspace";
@@ -67,11 +68,22 @@ function TaskPicker({ userId, ...props }: PickerProps & { userId: string }) {
 }
 
 function HabitPicker({ userId, ...props }: PickerProps & { userId: string }) {
-  const { habits, isLoading } = useHabits(userId);
-  const options = useMemo<Option[]>(
-    () => habits.filter((habit) => habit.isActive).map((habit) => ({ id: habit.id, label: habit.name })),
-    [habits],
-  );
+  const { habits, schedules, exceptions, user, isLoading } = useHabits(userId);
+  const options = useMemo<Option[]>(() => {
+    // Match the Grid/Today list: habits scheduled today first (in habit
+    // order), then the remaining active habits. Previously every active
+    // habit appeared in raw position order, which did not match the
+    // current Grid list users expect.
+    const today = localDateForInstant(new Date(), user?.timezone ?? "UTC", 0);
+    const scheduledToday = new Set(
+      scheduledOpportunitiesForRange(schedules, exceptions, today, today).map((opportunity) => opportunity.habitId),
+    );
+    return habits
+      .filter((habit) => habit.isActive)
+      .map((habit) => ({ id: habit.id, label: habit.name, scheduledToday: scheduledToday.has(habit.id) }))
+      .sort((a, b) => Number(b.scheduledToday) - Number(a.scheduledToday))
+      .map(({ scheduledToday: _scheduledToday, ...option }) => option);
+  }, [habits, schedules, exceptions, user?.timezone]);
   return <PickerList type="habit" options={options} loading={isLoading} {...props} />;
 }
 

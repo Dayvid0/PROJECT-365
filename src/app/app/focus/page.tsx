@@ -117,7 +117,7 @@ export default function FocusPage() {
       <PageHeader
         eyebrow="Focus"
         title="Focus"
-        description="Protect one block of attention at a time. Sessions are separate from habit timers and never auto-complete linked work."
+        description="Protect one block of attention at a time. Sessions never auto-complete linked tasks or goals; reaching a linked timer habit's target logs its check-in."
       />
 
       {handoffIntent && handoffHref ? (
@@ -213,7 +213,7 @@ export default function FocusPage() {
           <CardContent className="space-y-2 pt-5">
             <Label htmlFor="focus-note">Session note (optional)</Label>
             <Input id="focus-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" maxLength={2000} />
-            <p className="text-xs text-muted-foreground">Completing a session does not auto-complete linked tasks, habits, or goals.</p>
+            <p className="text-xs text-muted-foreground">Completing a session does not auto-complete linked tasks or goals. Timer habits are logged when the session reaches their target.</p>
           </CardContent>
         ) : (
           <CardContent className="grid gap-4 pt-5">
