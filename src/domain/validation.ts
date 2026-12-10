@@ -407,13 +407,17 @@ export const dailyReflectionUpsertSchema = z.object({
   note: z.string().trim().max(2000).nullable().optional(),
 });
 
+const completionRuleSchema = z
+  .string()
+  .regex(/^(?:page|minutes)-[1-9]\d{0,5}$/, "Completion rule must look like page-10 or minutes-15");
+
 export const readingBookSchema = z.object({
   habitId: z.string().trim().min(1).nullable().optional(),
   title: z.string().trim().min(1).max(200),
   author: z.string().trim().min(1).max(200),
   totalPages: z.number().int().min(1).max(100000),
   currentPage: z.number().int().min(0).max(100000).optional(),
-  completionRule: z.enum(["page-1", "page-10", "minutes-15"]).optional(),
+  completionRule: completionRuleSchema.optional(),
   coverImageUrl: z.string().trim().max(2048).nullable().optional(),
 });
 
@@ -430,7 +434,7 @@ export const readingSessionUpsertSchema = z.object({
   pagesRead: z.number().int().min(0).max(100000),
   minutes: z.number().int().min(0).max(1440).optional().default(0),
   note: z.string().trim().max(2000).nullable().optional(),
-  completionRule: z.enum(["page-1", "page-10", "minutes-15"]).optional(),
+  completionRule: completionRuleSchema.optional(),
 });
 
 export const readingNoteSchema = z.object({

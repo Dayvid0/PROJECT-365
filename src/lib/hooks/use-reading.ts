@@ -63,6 +63,19 @@ export function useUpsertReadingSession(userId: string) {
   });
 }
 
+export function useDeleteReadingBook(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (bookId: string) =>
+      apiFetch<{ deleted: boolean }>(`/api/workspace/reading/books/${encodeURIComponent(bookId)}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: workspaceKeys.readingBooks(userId) });
+    },
+  });
+}
+
 export function useDeleteReadingSession(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({

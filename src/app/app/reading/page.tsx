@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BookOpen, ImagePlus, Plus, Upload } from "lucide-react";
+import { BookOpen, ImagePlus, Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,12 +11,13 @@ import { formatPercent } from "@/domain/calculations";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
-import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingSession, useReadingBooks, useUpdateReadingBook, useUpsertReadingSession } from "@/lib/hooks/use-reading";
+import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingBook, useDeleteReadingSession, useReadingBooks, useUpdateReadingBook, useUpsertReadingSession } from "@/lib/hooks/use-reading";
+import type { ReadingCompletionRule } from "@/domain/types";
 import { useHabits } from "@/lib/hooks/use-workspace";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PdfReader, type ReaderProgressDelta } from "@/components/reading/pdf-reader";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
-import { getBookCover, getBookFile, hasBookFile, putBookCover, putBookFile } from "@/lib/reading/pdf-store";
+import { deleteBookFile, getBookCover, getBookFile, hasBookFile, putBookCover, putBookFile } from "@/lib/reading/pdf-store";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface ReadingSession {
@@ -45,7 +46,7 @@ interface LinkedCheckIn {
   rule: CompletionRule;
 }
 
-type CompletionRule = "page-1" | "page-10" | "minutes-15";
+type CompletionRule = ReadingCompletionRule;
 
 /** One linked check-in per habit and date, matching the shared completion contract. */
 function linkKey(habitId: string, date: string): string {
@@ -181,20 +182,127 @@ function BookCover({ bookId, coverImageUrl, title, author }: { bookId: string; c
   );
 }
 
+const RULE_PRESETS: Array<{ value: CompletionRule; label: string }> = [
+  { value: "page-1", label: "1 page" },
+  { value: "page-10", label: "10 pages" },
+  { value: "minutes-15", label: "15 min" },
+];
+
+/** Small preset chips plus a custom amount/unit control for the daily rule. Remount (key) when the book/rule changes to resync local input state. */
+function CompletionRuleControls({
+  rule,
+  disabled,
+  onChange,
+}: {
+  rule: CompletionRule;
+  disabled?: boolean;
+  onChange: (rule: CompletionRule) => void;
+}) {
+  const parsed = parseRule(rule);
+  const [amountText, setAmountText] = useState(String(parsed.amount));
+  const [kind, setKind] = useState<"pages" | "minutes">(parsed.kind);
+
+  const commitCustom = () => {
+    const raw = Number.parseInt(amountText, 10);
+    if (!Number.isFinite(raw) || raw < 1) {
+      setAmountText(String(parsed.amount));
+      return;
+    }
+    const amount = Math.min(raw, kind === "minutes" ? 1440 : 100000);
+    setAmountText(String(amount));
+    onChange(kind === "minutes" ? `minutes-${amount}` : `page-${amount}`);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {RULE_PRESETS.map((preset) => (
+          <Button
+            key={preset.value}
+            size="xs"
+            variant={rule === preset.value ? "default" : "outline"}
+            disabled={disabled}
+            onClick={() => onChange(preset.value)}
+          >
+            {preset.label}
+          </Button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Input
+          className="h-8 w-20 text-xs"
+          inputMode="numeric"
+          type="number"
+          min={1}
+          value={amountText}
+          disabled={disabled}
+          onChange={(event) => setAmountText(event.target.value)}
+          onBlur={commitCustom}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commitCustom();
+          }}
+          aria-label="Custom completion rule amount"
+        />
+        <Select
+          value={kind}
+          disabled={disabled}
+          onValueChange={(value) => {
+            const nextKind = value === "minutes" ? "minutes" : "pages";
+            setKind(nextKind);
+            const raw = Number.parseInt(amountText, 10);
+            const amount = Number.isFinite(raw) && raw >= 1 ? Math.min(raw, nextKind === "minutes" ? 1440 : 100000) : parsed.amount;
+            onChange(nextKind === "minutes" ? `minutes-${amount}` : `page-${amount}`);
+          }}
+        >
+          <SelectTrigger size="sm" className="w-36 text-xs" aria-label="Completion rule unit">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="pages">pages / day</SelectItem>
+            <SelectItem value="minutes">minutes / day</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button size="xs" variant="outline" disabled={disabled} onClick={commitCustom}>
+          Set
+        </Button>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Custom: type an amount, pick pages or minutes, then press Enter or Set. Currently: {ruleLabel(rule)}.
+      </p>
+    </div>
+  );
+}
+
 function localDayKey(): string {
   return format(new Date(), "yyyy-MM-dd");
 }
 
+function parseRule(rule: CompletionRule): { kind: "pages" | "minutes"; amount: number } {
+  const [prefix, raw] = rule.split("-");
+  const amount = Number.parseInt(raw ?? "", 10);
+  if (prefix === "minutes") {
+    return { kind: "minutes", amount: Number.isFinite(amount) && amount >= 1 ? amount : 15 };
+  }
+  return { kind: "pages", amount: Number.isFinite(amount) && amount >= 1 ? amount : 10 };
+}
+
 function ruleLabel(rule: CompletionRule): string {
-  if (rule === "page-1") return "1 page";
-  if (rule === "page-10") return "10 pages";
-  return "15 min";
+  const { kind, amount } = parseRule(rule);
+  if (kind === "minutes") return `${amount} min`;
+  return amount === 1 ? "1 page" : `${amount} pages`;
 }
 
 function ruleMet(rule: CompletionRule, pagesRead: number, minutes: number): boolean {
-  if (rule === "page-1") return pagesRead >= 1;
-  if (rule === "page-10") return pagesRead >= 10;
-  return minutes >= 15;
+  const { kind, amount } = parseRule(rule);
+  return kind === "minutes" ? minutes >= amount : pagesRead >= amount;
+}
+
+function formatTimer(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = String(seconds % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
 
 interface ReadingState {
@@ -231,6 +339,7 @@ export default function ReadingHubPreviewPage() {
   const upsertSession = useUpsertReadingSession(userId);
   const updateBook = useUpdateReadingBook(userId);
   const deleteSession = useDeleteReadingSession(userId);
+  const deleteBook = useDeleteReadingBook(userId);
   const createNote = useCreateReadingNote(userId);
   const { habits } = useHabits(userId);
   const habitOptions = [...habits].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
@@ -290,6 +399,13 @@ export default function ReadingHubPreviewPage() {
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const pdfCreateInputRef = useRef<HTMLInputElement>(null);
   const readerRemainderRef = useRef(0);
+  // Reading timer (minutes-mode rule): banks elapsed seconds across pause/resume.
+  const [timerSeconds, setTimerSeconds] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const timerStartRef = useRef<number | null>(null);
+  const timerBankedRef = useRef(0);
+  const timerLoggedMinutesRef = useRef(0);
+  const timerAutoLoggedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -360,6 +476,12 @@ export default function ReadingHubPreviewPage() {
     });
     setPdfStatus(null);
     setFeedback(null);
+    timerBankedRef.current = 0;
+    timerStartRef.current = null;
+    timerLoggedMinutesRef.current = 0;
+    timerAutoLoggedRef.current = false;
+    setTimerSeconds(0);
+    setTimerRunning(false);
   }, [accountBook]);
 
   const todayKey = localDayKey();
@@ -367,6 +489,7 @@ export default function ReadingHubPreviewPage() {
   const pagesRemaining = Math.max(0, totalPages - currentPage);
   const percent = totalPages > 0 ? Math.min(1, currentPage / totalPages) : 0;
   const todayCheckIn = book?.habitId ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null;
+  const parsedRule = parseRule(completionRule);
 
   const persistSession = async (nextSession: ReadingSession): Promise<boolean> => {
     if (!book) return false;
@@ -392,6 +515,8 @@ export default function ReadingHubPreviewPage() {
           }
         : current.linkedCheckIns,
     }));
+    // Keep "Stopped on page" automated: always reflect the furthest page logged.
+    setPageInput(String(nextSession.endPage));
     if (accountBook) {
       try {
         await upsertSession.mutateAsync({
@@ -411,6 +536,100 @@ export default function ReadingHubPreviewPage() {
     }
     return true;
   };
+
+  // Latest-value refs so the timer interval (which outlives individual
+  // renders) always logs against current sessions/page/rule.
+  const timerContextRef = useRef({ sessions, currentPage, completionRule });
+  const persistLatestRef = useRef(persistSession);
+  useEffect(() => {
+    timerContextRef.current = { sessions, currentPage, completionRule };
+    persistLatestRef.current = persistSession;
+  });
+
+  // Monotonic clock for the timer: immune to wall-clock changes (and to
+  // frozen Date mocks in test harnesses).
+  const timerElapsedSeconds = () =>
+    timerBankedRef.current +
+    (timerStartRef.current != null ? Math.max(0, (performance.now() - timerStartRef.current) / 1000) : 0);
+
+  const startTimer = () => {
+    if (timerStartRef.current == null) timerStartRef.current = performance.now();
+    setTimerRunning(true);
+  };
+
+  const pauseTimer = () => {
+    if (timerStartRef.current != null) {
+      timerBankedRef.current += Math.max(0, (performance.now() - timerStartRef.current) / 1000);
+      timerStartRef.current = null;
+    }
+    setTimerSeconds(Math.floor(timerBankedRef.current));
+    setTimerRunning(false);
+  };
+
+  const resetTimer = () => {
+    timerStartRef.current = null;
+    timerBankedRef.current = 0;
+    timerLoggedMinutesRef.current = 0;
+    timerAutoLoggedRef.current = false;
+    setTimerSeconds(0);
+    setTimerRunning(false);
+  };
+
+  /** Log whole minutes banked from the timer that have not been sent yet. */
+  const logElapsedMinutes = async () => {
+    const wholeMinutes = Math.floor(timerElapsedSeconds() / 60);
+    const delta = wholeMinutes - timerLoggedMinutesRef.current;
+    if (delta <= 0) return;
+    const { sessions: latestSessions, currentPage: latestPage } = timerContextRef.current;
+    const date = localDayKey();
+    const previous = latestSessions.find((session) => session.date === date) ?? null;
+    const nextSession: ReadingSession = {
+      id: previous?.id ?? `s-${date}`,
+      date,
+      startPage: previous?.startPage ?? latestPage,
+      endPage: previous?.endPage ?? latestPage,
+      pagesRead: previous?.pagesRead ?? 0,
+      minutes: (previous?.minutes ?? 0) + delta,
+      note: previous?.note ?? null,
+    };
+    const persisted = await persistLatestRef.current(nextSession);
+    if (!persisted) {
+      timerAutoLoggedRef.current = false;
+      return;
+    }
+    timerLoggedMinutesRef.current = wholeMinutes;
+    const target = parseRule(timerContextRef.current.completionRule).amount;
+    setFeedback(
+      nextSession.minutes >= target
+        ? `Timer session logged — ${target} min rule met.`
+        : `Timer minutes logged (${delta} min). ${target - nextSession.minutes} more min to reach the rule.`,
+    );
+  };
+
+  // Tick the timer while running; pause automatically when the tab hides so
+  // hidden time never counts, and auto-log once when the target is reached.
+  useEffect(() => {
+    if (!timerRunning) return;
+    const tick = () => {
+      const elapsed = timerElapsedSeconds();
+      setTimerSeconds(Math.floor(elapsed));
+      const { amount, kind } = parseRule(timerContextRef.current.completionRule);
+      if (kind === "minutes" && !timerAutoLoggedRef.current && elapsed >= amount * 60) {
+        timerAutoLoggedRef.current = true;
+        void logElapsedMinutes();
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") pauseTimer();
+    };
+    const id = setInterval(tick, 250);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timerRunning]);
 
   const handleReaderProgress = (delta: ReaderProgressDelta) => {
     if (!book) return;
@@ -662,6 +881,46 @@ export default function ReadingHubPreviewPage() {
     }
   };
 
+  const changeCompletionRule = async (rule: CompletionRule) => {
+    setReading((current) => ({ ...current, completionRule: rule }));
+    if (!accountBook) return;
+    try {
+      await updateBook.mutateAsync({ bookId: accountBook.id, patch: { completionRule: rule } });
+    } catch {
+      setFeedback("Could not save the completion rule. Try again.");
+    }
+  };
+
+  const deleteCurrentBook = async () => {
+    if (!accountBook || !book) return;
+    if (
+      !window.confirm(
+        `Delete "${book.title}"? Its reading sessions and notes will be removed, and the PDF stored on this device will be deleted. This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    const title = book.title;
+    const bookId = accountBook.id;
+    const wasOnlyBook = accountBooks.length <= 1;
+    try {
+      await deleteBook.mutateAsync(bookId);
+      await deleteBookFile(bookId).catch(() => {});
+      try {
+        window.localStorage.removeItem(`daymark-reading-pos:${bookId}`);
+      } catch {
+        // Storage may be unavailable (private mode).
+      }
+      setReaderOpen(false);
+      setSelectedBookId(null);
+      if (wasOnlyBook) {
+        setPdfStatus(`"${title}" deleted. Upload a PDF or add a book manually to start again.`);
+      }
+    } catch {
+      setFeedback("Could not delete this book. Try again.");
+    }
+  };
+
   const linkHabit = async (value: string) => {
     if (!accountBook) return;
     const habitId = value === "none" ? null : value;
@@ -899,6 +1158,15 @@ export default function ReadingHubPreviewPage() {
                 <Button disabled={!hasPdf} onClick={() => setReaderOpen(true)}>
                   <BookOpen className="size-4" aria-hidden="true" /> Read PDF
                 </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  disabled={deleteBook.isPending}
+                  onClick={() => void deleteCurrentBook()}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" /> Delete book
+                </Button>
                 {pdfStatus ? (
                   <span role="status" className="text-sm text-muted-foreground">{pdfStatus}</span>
                 ) : null}
@@ -979,31 +1247,22 @@ export default function ReadingHubPreviewPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              <div className={styles.statusRow}>
+              <div
+                className={styles.statusRow}
+                style={{ flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
+              >
                 <div>
                   <p className={styles.statusLabel}>Completion rule</p>
-                  <p className={styles.statusHint}>What counts as a qualifying reading day.</p>
+                  <p className={styles.statusHint}>
+                    What counts as a qualifying reading day. Pick a preset or set your own amount.
+                  </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {(
-                    [
-                      ["page-1", "1 page"],
-                      ["page-10", "10 pages"],
-                      ["minutes-15", "15 min"],
-                    ] as Array<[CompletionRule, string]>
-                  ).map(([value, label]) => (
-                    <Button
-                      key={value}
-                      size="sm"
-                      variant={completionRule === value ? "default" : "outline"}
-                      onClick={() =>
-                        setReading((current) => ({ ...current, completionRule: value }))
-                      }
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </div>
+                <CompletionRuleControls
+                  key={`${accountBook?.id ?? "none"}:${completionRule}`}
+                  rule={completionRule}
+                  disabled={!accountBook || updateBook.isPending}
+                  onChange={(rule) => void changeCompletionRule(rule)}
+                />
               </div>
               <div
                 className={styles.statusRow}
@@ -1041,6 +1300,45 @@ export default function ReadingHubPreviewPage() {
               </div>
             </div>
 
+            {parsedRule.kind === "minutes" ? (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-muted-foreground">Reading timer</p>
+                  <p className="text-2xl font-[500] tabular-nums" role="timer">
+                    {formatTimer(timerSeconds)}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      of {parsedRule.amount} min target
+                    </span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {timerRunning
+                      ? "Counting while this tab is visible — a session logs automatically when the target is reached."
+                      : "Start the timer, then read here or in the PDF reader. Page progress still tracks automatically in the reader."}
+                  </p>
+                </div>
+                {timerRunning ? (
+                  <Button size="sm" variant="outline" onClick={pauseTimer}>
+                    Pause
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={startTimer}>
+                    Start timer
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={Math.floor(timerSeconds / 60) === 0}
+                  onClick={() => void logElapsedMinutes()}
+                >
+                  Log minutes
+                </Button>
+                <Button size="xs" variant="ghost" disabled={timerSeconds === 0 && !timerRunning} onClick={resetTimer}>
+                  Reset
+                </Button>
+              </div>
+            ) : null}
+
             <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-3">
               <label className="text-xs font-medium text-muted-foreground">
                 Stopped on page
@@ -1054,6 +1352,11 @@ export default function ReadingHubPreviewPage() {
                   onChange={(event) => setPageInput(event.target.value)}
                   aria-label="Page you stopped on"
                 />
+                <span className="mt-1 block font-normal">
+                  {parsedRule.kind === "pages"
+                    ? "Updates automatically from the PDF reader — type a higher page only for paper books."
+                    : "Tracks from the reader; the timer above logs minutes automatically."}
+                </span>
               </label>
               <label className="text-xs font-medium text-muted-foreground">
                 Minutes read (optional)

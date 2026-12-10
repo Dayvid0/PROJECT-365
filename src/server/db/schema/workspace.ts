@@ -635,9 +635,8 @@ export const readingBooks = sqliteTable(
     author: text("author").notNull(),
     totalPages: integer("total_pages").notNull(),
     currentPage: integer("current_page").notNull().default(0),
-    completionRule: text("completion_rule", { enum: ["page-1", "page-10", "minutes-15"] })
-      .notNull()
-      .default("page-10"),
+    // Rule encoded as "page-<n>" or "minutes-<n>" (validated at the API layer).
+    completionRule: text("completion_rule").notNull().default("page-10"),
     coverImageUrl: text("cover_image_url"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),

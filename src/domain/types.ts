@@ -523,7 +523,8 @@ export interface DailyReflectionState {
   updatedAt: string;
 }
 
-export type ReadingCompletionRule = "page-1" | "page-10" | "minutes-15";
+/** Configurable daily reading rule, e.g. "page-10" or "minutes-20". Stored in the completion_rule text column. */
+export type ReadingCompletionRule = `page-${number}` | `minutes-${number}`;
 
 export interface ReadingBook {
   id: string;

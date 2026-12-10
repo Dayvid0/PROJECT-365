@@ -204,7 +204,7 @@ function toReadingBook(row: ReadingBookRow): ReadingBook {
     author: row.author,
     totalPages: row.totalPages,
     currentPage: row.currentPage,
-    completionRule: row.completionRule,
+    completionRule: row.completionRule as ReadingBook["completionRule"],
     coverImageUrl: row.coverImageUrl,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -238,14 +238,11 @@ function toReadingNote(row: ReadingNoteRow): ReadingNote {
   };
 }
 
-function readingRuleMet(
-  rule: ReadingBook["completionRule"],
-  pagesRead: number,
-  minutes: number
-): boolean {
-  if (rule === "page-1") return pagesRead >= 1;
-  if (rule === "page-10") return pagesRead >= 10;
-  return minutes >= 15;
+function readingRuleMet(rule: string, pagesRead: number, minutes: number): boolean {
+  const [prefix, raw] = rule.split("-");
+  const threshold = Number.parseInt(raw ?? "", 10);
+  if (prefix === "minutes") return minutes >= (Number.isFinite(threshold) && threshold >= 1 ? threshold : 15);
+  return pagesRead >= (Number.isFinite(threshold) && threshold >= 1 ? threshold : 10);
 }
 
 function logId(userId: string, habitId: string, date: string, occurrence: number): string {
