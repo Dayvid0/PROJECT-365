@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
-import { ArrowLeft, BookOpen, ImagePlus, Plus, Upload } from "lucide-react";
+import { BookOpen, ImagePlus, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,6 +13,7 @@ import { format } from "date-fns";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingSession, useReadingBooks, useUpdateReadingBook, useUpsertReadingSession } from "@/lib/hooks/use-reading";
 import { PdfReader, type ReaderProgressDelta } from "@/components/reading/pdf-reader";
+import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 import { pickImageForCategory } from "@/lib/image-library";
 import { hasBookFile, putBookFile } from "@/lib/reading/pdf-store";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -194,6 +194,11 @@ const subscribeNoop = () => () => {};
 
 export default function ReadingHubPreviewPage() {
   const demoBook = DEMO_BOOKS[0] ?? null;
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [newBookTitle, setNewBookTitle] = useState("");
+  const [newBookAuthor, setNewBookAuthor] = useState("");
+  const [newBookPages, setNewBookPages] = useState("300");
+  const [newBookCurrent, setNewBookCurrent] = useState("0");
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const userId = useWorkspaceUserId();
   const booksQuery = useReadingBooks(userId);
@@ -202,7 +207,8 @@ export default function ReadingHubPreviewPage() {
   const updateBook = useUpdateReadingBook(userId);
   const deleteSession = useDeleteReadingSession(userId);
   const createNote = useCreateReadingNote(userId);
-  const accountBook = booksQuery.data?.books[0] ?? null;
+  const accountBooks = booksQuery.data?.books ?? [];
+  const accountBook = accountBooks.find((candidate) => candidate.id === selectedBookId) ?? accountBooks[0] ?? null;
   const book = accountBook
     ? {
         id: accountBook.id,
@@ -228,7 +234,7 @@ export default function ReadingHubPreviewPage() {
           body: note.body,
         })),
       }
-    : demoBook;
+    : null;
 
   const [reading, setReading] = useState<ReadingState>(() => initialReadingState(demoBook));
   const { sessions, notes, currentPage, linkedCheckIns, completionRule } = reading;
@@ -243,6 +249,7 @@ export default function ReadingHubPreviewPage() {
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [readerOpen, setReaderOpen] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const pdfCreateInputRef = useRef<HTMLInputElement>(null);
   const readerRemainderRef = useRef(0);
 
   useEffect(() => {
@@ -506,20 +513,70 @@ export default function ReadingHubPreviewPage() {
     }
   };
 
-  const saveToAccount = async () => {
-    if (accountBook || !demoBook) return;
+  const onPdfFileCreate = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setPdfStatus("That file is not a PDF.");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setPdfStatus("PDFs must be 50 MB or smaller on this device.");
+      return;
+    }
+    setPdfStatus("Reading PDF…");
     try {
-      await createBook.mutateAsync({
-        title: demoBook.title,
-        author: demoBook.author,
-        totalPages: demoBook.totalPages,
-        currentPage: currentPage,
-        completionRule,
+      const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
+      GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      const buffer = await file.arrayBuffer();
+      const doc = await getDocument({ data: buffer.slice(0) }).promise;
+      const pages = doc.numPages;
+      const meta = await doc.getMetadata().catch(() => null);
+      const info = meta?.info as { Title?: string; Author?: string } | undefined;
+      const metaTitle = info?.Title?.trim();
+      const title = metaTitle && metaTitle !== "about:blank" ? metaTitle : file.name.replace(/\.pdf$/i, "");
+      const author = info?.Author?.trim() || "Unknown author";
+      const created = await createBook.mutateAsync({
+        title,
+        author,
+        totalPages: pages,
+        currentPage: 0,
+        completionRule: "page-10",
         coverImageUrl: null,
       });
-      setFeedback("Reading book saved to your account. Future progress will sync to backend.");
+      const newBookId = created.book.id;
+      await putBookFile(newBookId, file);
+      setSelectedBookId(newBookId);
+      setHasPdf(true);
+      setPdfStatus(`"${title}" attached — ${pages} pages.`);
+      setReaderOpen(true);
     } catch {
-      setFeedback("Could not save this book to your account.");
+      setPdfStatus("Could not read that PDF. Try another file.");
+    }
+  };
+
+  const createManualBook = async () => {
+    const title = newBookTitle.trim();
+    const pages = Number.parseInt(newBookPages, 10);
+    const current = Number.parseInt(newBookCurrent, 10) || 0;
+    if (!title || !Number.isFinite(pages) || pages < 1) {
+      setPdfStatus("Enter a title and a total page count.");
+      return;
+    }
+    try {
+      const created = await createBook.mutateAsync({
+        title,
+        author: newBookAuthor.trim() || "Unknown author",
+        totalPages: pages,
+        currentPage: Math.min(Math.max(0, current), pages),
+        completionRule: "page-10",
+        coverImageUrl: null,
+      });
+      setSelectedBookId(created.book.id);
+      setPdfStatus(`"${title}" added to your bookshelf.`);
+    } catch {
+      setPdfStatus("Could not add that book. Try again.");
     }
   };
 
@@ -533,67 +590,123 @@ export default function ReadingHubPreviewPage() {
     );
   }
 
-  if (!book) {
+  if (booksQuery.isPending) {
     return (
       <div className={styles.page}>
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/app/preview">
-            <ArrowLeft className="size-4" /> Back to preview
-          </Link>
-        </Button>
-        <Card className="mt-6">
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No book selected.
+        <GrowSectionNav />
+        <Card>
+          <CardContent className="h-64 animate-pulse motion-reduce:animate-none" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (!accountBook) {
+    return (
+      <div className={styles.page}>
+        <GrowSectionNav />
+        <Card className="mt-6 border-border bg-card">
+          <CardHeader>
+            <CardTitle>Start reading</CardTitle>
+            <CardDescription>
+              Upload a PDF of the book you&rsquo;re reading — Daymark tracks your progress automatically
+              as you read it in the built-in reader. The file stays on this device.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={pdfInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="sr-only"
+                aria-label="Upload a PDF book"
+                onChange={(event) => void onPdfFileCreate(event)}
+              />
+              <Button onClick={() => pdfInputRef.current?.click()} disabled={createBook.isPending}>
+                <Upload className="size-4" aria-hidden="true" /> Upload a PDF book
+              </Button>
+              {pdfStatus ? (
+                <span role="status" className="text-sm text-muted-foreground">{pdfStatus}</span>
+              ) : null}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-muted-foreground">
+                Title
+                <Input className="mt-1" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
+              </label>
+              <label className="text-xs font-medium text-muted-foreground">
+                Author
+                <Input className="mt-1" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
+              </label>
+              <label className="text-xs font-medium text-muted-foreground">
+                Total pages
+                <Input className="mt-1" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
+              </label>
+              <label className="text-xs font-medium text-muted-foreground">
+                Current page
+                <Input className="mt-1" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
+              </label>
+            </div>
+            <Button variant="outline" onClick={() => void createManualBook()} disabled={createBook.isPending}>
+              <Plus className="size-4" aria-hidden="true" /> Add book manually
+            </Button>
           </CardContent>
         </Card>
       </div>
     );
   }
 
+  if (!book) return null;
+
   return (
     <div className={styles.page}>
-      <Button variant="outline" size="sm" asChild>
-        <Link href="/app/preview">
-          <ArrowLeft className="size-4" /> Back to preview
-        </Link>
-      </Button>
+      <GrowSectionNav />
 
       <div className={cn("mt-6 grid gap-6", "lg:grid-cols-[1fr_1.6fr]")}>
         <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle>Bookshelf</CardTitle>
-            <CardDescription>{accountBook ? "Saved to your account." : "Demo shelf — local preview state."}</CardDescription>
+            <CardDescription>Saved to your account. Qualifying sessions can sync to a linked reading habit log.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {(accountBook ? [accountBook] : DEMO_BOOKS).map((demo) => (
-              <div
-                key={demo.id}
-                className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-left"
+            {accountBooks.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => setSelectedBookId(entry.id)}
+                aria-pressed={entry.id === accountBook.id}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-left",
+                  entry.id === accountBook.id && "border-primary bg-primary/5",
+                )}
               >
                 <span className="flex items-center gap-3">
                   <BookOpen className="size-4 text-muted-foreground" aria-hidden="true" />
                   <span>
-                    <span className="block text-sm font-semibold">{demo.title}</span>
-                    <span className="block text-xs text-muted-foreground">{demo.author}</span>
+                    <span className="block text-sm font-semibold">{entry.title}</span>
+                    <span className="block text-xs text-muted-foreground">{entry.author}</span>
                   </span>
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {currentPage}/{demo.totalPages} pages
+                  {entry.id === accountBook.id ? currentPage : entry.currentPage}/{entry.totalPages} pages
                 </span>
-              </div>
+              </button>
             ))}
-            {!accountBook ? (
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">
-                  Preview only until saved: progress, notes, and linked check-in are local unless you save to your account.
-                </p>
-                <Button size="sm" variant="outline" onClick={() => void saveToAccount()} disabled={createBook.isPending}>
-                  {createBook.isPending ? "Saving..." : "Save to account"}
-                </Button>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Account-backed reading data. Qualifying sessions can sync to a linked reading habit log.</p>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={pdfCreateInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="sr-only"
+                aria-label="Upload a new PDF book"
+                onChange={(event) => void onPdfFileCreate(event)}
+              />
+              <Button variant="outline" size="sm" onClick={() => pdfCreateInputRef.current?.click()} disabled={createBook.isPending}>
+                <Upload className="size-4" aria-hidden="true" /> Upload new PDF book
+              </Button>
+              <span className="text-xs text-muted-foreground">Creates a book from the PDF and opens it in the reader.</span>
+            </div>
           </CardContent>
         </Card>
 

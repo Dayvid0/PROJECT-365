@@ -56,7 +56,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Reading & richer habit previews
 
-- **Reading hub (`/app/reading`)** — Bookshelf/detail view, progress/page tracking, completion rule (1 page / 10 pages / 15 min), dated sessions, private notes, undo/edit same-day session. Books can attach a PDF stored on-device (IndexedDB) and read it in the built-in PDF.js reader with automatic session/progress tracking; covers fall back to curated library imagery. (Live; a demo book shows only until your first real book is added)
+- **Reading hub (`/app/reading`)** — Bookshelf/detail view, progress/page tracking, completion rule (1 page / 10 pages / 15 min), dated sessions, private notes, undo/edit same-day session. Uploading a PDF creates a book from it (stored on-device in IndexedDB) and reads it in the built-in PDF.js reader with automatic session/progress tracking; covers fall back to curated library imagery. (Live)
 - **Reading backend** — Tables/APIs/hooks for books, sessions, notes; idempotent session upsert can sync to a linked reading habit log (`source="reading"`) when a book is linked to a habit. (Backend-ready/partial wiring)
 - **Reusable habit-module preview** — Front-end demo patterns for Movement, Learning, Meditation, Hydration with shared `habitId + date` completion contract. (Preview, demo only)
 
