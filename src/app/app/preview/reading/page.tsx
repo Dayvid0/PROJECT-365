@@ -599,6 +599,27 @@ export default function ReadingHubPreviewPage() {
           <CardHeader>
             <CardTitle>{book.title}</CardTitle>
             <CardDescription>{book.author}</CardDescription>
+            {accountBook ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  ref={pdfInputRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="sr-only"
+                  aria-label="Upload PDF for this book"
+                  onChange={(event) => void onPdfFile(event)}
+                />
+                <Button variant="outline" onClick={() => pdfInputRef.current?.click()}>
+                  <Upload className="size-4" aria-hidden="true" /> {hasPdf ? "Replace PDF" : "Upload PDF"}
+                </Button>
+                <Button disabled={!hasPdf} onClick={() => setReaderOpen(true)}>
+                  <BookOpen className="size-4" aria-hidden="true" /> Read PDF
+                </Button>
+                {pdfStatus ? (
+                  <span role="status" className="text-sm text-muted-foreground">{pdfStatus}</span>
+                ) : null}
+              </div>
+            ) : null}
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid gap-6 md:grid-cols-[9rem_1fr]">
@@ -750,28 +771,6 @@ export default function ReadingHubPreviewPage() {
                 />
               </label>
             </div>
-
-            {accountBook ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={pdfInputRef}
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  className="sr-only"
-                  aria-label="Upload PDF for this book"
-                  onChange={(event) => void onPdfFile(event)}
-                />
-                <Button variant="outline" onClick={() => pdfInputRef.current?.click()}>
-                  <Upload className="size-4" aria-hidden="true" /> {hasPdf ? "Replace PDF" : "Upload PDF"}
-                </Button>
-                <Button disabled={!hasPdf} onClick={() => setReaderOpen(true)}>
-                  <BookOpen className="size-4" aria-hidden="true" /> Read PDF
-                </Button>
-                {pdfStatus ? (
-                  <span role="status" className="text-sm text-muted-foreground">{pdfStatus}</span>
-                ) : null}
-              </div>
-            ) : null}
 
             {feedback ? (
               <p role="status" className="text-xs text-muted-foreground">

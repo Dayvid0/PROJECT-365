@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
+import { BookOpen } from "lucide-react";
 import { SavedQuotes } from "@/components/quotes/saved-quotes";
 import {
   getImagesByCategory,
@@ -78,6 +80,22 @@ export default function LibraryPage() {
         </a>
         . The photographer and source are listed beneath every image.
       </p>
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-5">
+        <div className="min-w-0">
+          <h2 className="font-[var(--font-newsreader)] text-xl font-medium">Reading your books</h2>
+          <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+            Upload a PDF of the book you&rsquo;re reading and open it in Daymark&rsquo;s reader —
+            your progress tracks automatically.
+          </p>
+        </div>
+        <Link
+          href="/app/preview/reading"
+          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+        >
+          <BookOpen className="size-4" aria-hidden="true" /> Go to Reading hub
+        </Link>
+      </div>
 
       <div className={styles.savedQuotes}>
         <SavedQuotes />
