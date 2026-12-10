@@ -10,12 +10,15 @@
 
 const DB_NAME = "daymark-reading-files";
 const STORE = "books";
+const COVER_STORE = "covers";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORE, { keyPath: "bookId" });
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "bookId" });
+      if (!db.objectStoreNames.contains(COVER_STORE)) db.createObjectStore(COVER_STORE, { keyPath: "bookId" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -60,10 +63,32 @@ export async function hasBookFile(bookId: string): Promise<boolean> {
   return (await getBookFile(bookId)) !== null;
 }
 
+/** Store the rendered first-page cover thumbnail for a book. */
+export async function putBookCover(bookId: string, blob: Blob): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(COVER_STORE, "readwrite");
+  tx.objectStore(COVER_STORE).put({ bookId, blob, updatedAt: new Date().toISOString() });
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+export async function getBookCover(bookId: string): Promise<Blob | null> {
+  const db = await openDb();
+  const record = await requestToPromise(
+    db.transaction(COVER_STORE).objectStore(COVER_STORE).get(bookId) as IDBRequest<{ blob: Blob } | undefined>,
+  );
+  db.close();
+  return record?.blob ?? null;
+}
+
 export async function deleteBookFile(bookId: string): Promise<void> {
   const db = await openDb();
-  const tx = db.transaction(STORE, "readwrite");
+  const tx = db.transaction([STORE, COVER_STORE], "readwrite");
   tx.objectStore(STORE).delete(bookId);
+  tx.objectStore(COVER_STORE).delete(bookId);
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

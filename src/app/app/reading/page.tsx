@@ -12,10 +12,11 @@ import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingSession, useReadingBooks, useUpdateReadingBook, useUpsertReadingSession } from "@/lib/hooks/use-reading";
+import { useHabits } from "@/lib/hooks/use-workspace";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PdfReader, type ReaderProgressDelta } from "@/components/reading/pdf-reader";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
-import { pickImageForCategory } from "@/lib/image-library";
-import { hasBookFile, putBookFile } from "@/lib/reading/pdf-store";
+import { getBookCover, getBookFile, hasBookFile, putBookCover, putBookFile } from "@/lib/reading/pdf-store";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface ReadingSession {
@@ -35,17 +36,6 @@ interface ReadingNote {
   body: string;
 }
 
-interface DemoBook {
-  id: string;
-  habitId: string;
-  title: string;
-  author: string;
-  totalPages: number;
-  startPage: number;
-  sessions: ReadingSession[];
-  notes: ReadingNote[];
-}
-
 interface LinkedCheckIn {
   habitId: string;
   date: string;
@@ -57,54 +47,139 @@ interface LinkedCheckIn {
 
 type CompletionRule = "page-1" | "page-10" | "minutes-15";
 
-interface PersistedReadingState {
-  version: 1;
-  bookId: string;
-  currentPage: number;
-  sessions: ReadingSession[];
-  notes: ReadingNote[];
-  linkedCheckIns: Record<string, LinkedCheckIn>;
-  completionRule: CompletionRule;
-}
-
-const STORAGE_KEY = "daymark:reading-preview:v1";
-
 /** One linked check-in per habit and date, matching the shared completion contract. */
 function linkKey(habitId: string, date: string): string {
   return `${habitId}:${date}`;
 }
 
-const DEMO_BOOKS: DemoBook[] = [
-  {
-    id: "book-1",
-    habitId: "reading-1",
-    title: "The Design of Everyday Things",
-    author: "Don Norman",
-    totalPages: 256,
-    startPage: 61,
-    sessions: [
-      {
-        id: "s-2026-11-18",
-        date: "2026-11-18",
-        startPage: 41,
-        endPage: 60,
-        pagesRead: 19,
-        minutes: 25,
-        note: "Chapter 3 — affordances.",
-      },
-      {
-        id: "s-2026-11-25",
-        date: "2026-11-25",
-        startPage: 60,
-        endPage: 61,
-        pagesRead: 1,
-        minutes: 5,
-        note: null,
-      },
-    ],
-    notes: [{ id: "n1", date: "2026-11-20", page: 47, body: "Good shelves beat good bins." }],
-  },
-];
+interface PdfPageLike {
+  getViewport: (args: { scale: number }) => { width: number; height: number };
+  render: (args: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) => { promise: Promise<void> };
+}
+
+/** Render a PDF's first page to a small JPEG cover stored on-device. */
+async function renderPdfCover(doc: { getPage: (pageNumber: number) => Promise<PdfPageLike> }): Promise<Blob | null> {
+  try {
+    const page = await doc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: 300 / base.width });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+  } catch {
+    return null;
+  }
+}
+
+const COVER_UPDATED_EVENT = "daymark:book-cover-updated";
+const coverInFlight = new Map<string, Promise<Blob | null>>();
+
+function notifyCoverUpdated(bookId: string) {
+  window.dispatchEvent(new CustomEvent(COVER_UPDATED_EVENT, { detail: bookId }));
+}
+
+/**
+ * Return the stored first-page cover for a book, generating and storing it
+ * from the on-device PDF when missing (e.g. PDFs attached before covers
+ * existed). Never falls back to stock imagery — a book without a PDF simply
+ * has no cover blob.
+ */
+async function ensureBookCover(bookId: string): Promise<Blob | null> {
+  const stored = await getBookCover(bookId).catch(() => null);
+  if (stored) return stored;
+  const existing = coverInFlight.get(bookId);
+  if (existing) return existing;
+  const pending = (async (): Promise<Blob | null> => {
+    try {
+      const file = await getBookFile(bookId);
+      if (!file) return null;
+      const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
+      GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      const buffer = await file.blob.arrayBuffer();
+      const doc = await getDocument({ data: buffer }).promise;
+      const blob = await renderPdfCover(doc as unknown as { getPage: (pageNumber: number) => Promise<PdfPageLike> });
+      if (blob) {
+        await putBookCover(bookId, blob);
+        notifyCoverUpdated(bookId);
+      }
+      return blob;
+    } catch {
+      return null;
+    }
+  })();
+  coverInFlight.set(bookId, pending);
+  try {
+    return await pending;
+  } finally {
+    coverInFlight.delete(bookId);
+  }
+}
+
+/** Object URL for a book's own cover: uploaded image URL, else the PDF's first page. */
+function useBookCoverUrl(bookId: string, coverImageUrl?: string | null): string | null {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (coverImageUrl) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    const load = () => {
+      ensureBookCover(bookId).then((blob) => {
+        if (blob && !cancelled) {
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+          objectUrl = URL.createObjectURL(blob);
+          setBlobUrl(objectUrl);
+        }
+      }).catch(() => {});
+    };
+    load();
+    const onUpdated = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === bookId) load();
+    };
+    window.addEventListener(COVER_UPDATED_EVENT, onUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(COVER_UPDATED_EVENT, onUpdated);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [bookId, coverImageUrl]);
+  return coverImageUrl ?? blobUrl;
+}
+
+function BookThumb({ bookId, coverImageUrl }: { bookId: string; coverImageUrl?: string | null }) {
+  const url = useBookCoverUrl(bookId, coverImageUrl);
+  return (
+    <span className="relative size-12 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- on-device PDF cover thumbnail
+        <img src={url} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center">
+          <BookOpen className="size-5 text-muted-foreground" aria-hidden="true" />
+        </span>
+      )}
+    </span>
+  );
+}
+
+function BookCover({ bookId, coverImageUrl, title, author }: { bookId: string; coverImageUrl?: string | null; title: string; author: string }) {
+  const url = useBookCoverUrl(bookId, coverImageUrl);
+  if (url) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- the book's own PDF first page or uploaded cover
+      <img src={url} alt={`Cover for ${title}`} className="h-full w-full object-cover" />
+    );
+  }
+  return (
+    <div className="absolute inset-0 flex flex-col justify-end gap-1 bg-muted p-3" aria-hidden="true">
+      <span className="font-[var(--font-newsreader)] text-base font-medium leading-tight">{title}</span>
+      <span className="text-[10px] text-muted-foreground">{author}</span>
+    </div>
+  );
+}
 
 function localDayKey(): string {
   return format(new Date(), "yyyy-MM-dd");
@@ -122,43 +197,6 @@ function ruleMet(rule: CompletionRule, pagesRead: number, minutes: number): bool
   return minutes >= 15;
 }
 
-function readPersistedState(book: DemoBook | null): PersistedReadingState | null {
-  if (!book || typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedReadingState> | null;
-    if (!parsed || parsed.version !== 1 || parsed.bookId !== book.id) return null;
-
-    const sessions = Array.isArray(parsed.sessions) ? parsed.sessions : book.sessions;
-    const notes = Array.isArray(parsed.notes) ? parsed.notes : book.notes;
-    const linkedCheckIns =
-      parsed.linkedCheckIns && typeof parsed.linkedCheckIns === "object"
-        ? parsed.linkedCheckIns
-        : {};
-    const currentPage =
-      typeof parsed.currentPage === "number"
-        ? Math.min(book.totalPages, Math.max(book.startPage, parsed.currentPage))
-        : book.startPage;
-    const completionRule: CompletionRule =
-      parsed.completionRule === "page-1" || parsed.completionRule === "minutes-15"
-        ? parsed.completionRule
-        : "page-10";
-
-    return {
-      version: 1,
-      bookId: book.id,
-      currentPage,
-      sessions,
-      notes,
-      linkedCheckIns,
-      completionRule,
-    };
-  } catch {
-    return null;
-  }
-}
-
 interface ReadingState {
   sessions: ReadingSession[];
   notes: ReadingNote[];
@@ -167,25 +205,13 @@ interface ReadingState {
   completionRule: CompletionRule;
 }
 
-function initialReadingState(book: DemoBook | null): ReadingState {
-  const stored = readPersistedState(book);
-  if (stored) {
-    return {
-      sessions: stored.sessions,
-      notes: stored.notes,
-      currentPage: stored.currentPage,
-      linkedCheckIns: stored.linkedCheckIns,
-      completionRule: stored.completionRule,
-    };
-  }
-  return {
-    sessions: book?.sessions ?? [],
-    notes: book?.notes ?? [],
-    currentPage: book?.startPage ?? 0,
-    linkedCheckIns: {},
-    completionRule: "page-10",
-  };
-}
+const EMPTY_READING_STATE: ReadingState = {
+  sessions: [],
+  notes: [],
+  currentPage: 0,
+  linkedCheckIns: {},
+  completionRule: "page-10",
+};
 
 // Stable no-op subscription for mount detection: server and hydration render
 // false, then the client renders true, so locally saved state never causes a
@@ -193,7 +219,6 @@ function initialReadingState(book: DemoBook | null): ReadingState {
 const subscribeNoop = () => () => {};
 
 export default function ReadingHubPreviewPage() {
-  const demoBook = DEMO_BOOKS[0] ?? null;
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [newBookTitle, setNewBookTitle] = useState("");
   const [newBookAuthor, setNewBookAuthor] = useState("");
@@ -207,12 +232,26 @@ export default function ReadingHubPreviewPage() {
   const updateBook = useUpdateReadingBook(userId);
   const deleteSession = useDeleteReadingSession(userId);
   const createNote = useCreateReadingNote(userId);
+  const { habits } = useHabits(userId);
+  const habitOptions = [...habits].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  const [newBookHabitId, setNewBookHabitId] = useState("none");
   const accountBooks = booksQuery.data?.books ?? [];
-  const accountBook = accountBooks.find((candidate) => candidate.id === selectedBookId) ?? accountBooks[0] ?? null;
+  // Only fall back to the first book when nothing is selected, or when a
+  // selected id has settled as missing (deleted elsewhere). If a specific
+  // book was just created but the refetch has not landed yet, showing the
+  // first (wrong) book leaks its page/progress into the new book's reader.
+  const selectedMissing =
+    Boolean(selectedBookId) &&
+    !accountBooks.some((candidate) => candidate.id === selectedBookId) &&
+    !booksQuery.isPending &&
+    !booksQuery.isFetching;
+  const accountBook =
+    accountBooks.find((candidate) => candidate.id === selectedBookId) ??
+    (!selectedBookId || selectedMissing ? accountBooks[0] ?? null : null);
   const book = accountBook
     ? {
         id: accountBook.id,
-        habitId: accountBook.habitId ?? "reading-account",
+        habitId: accountBook.habitId ?? "",
         title: accountBook.title,
         author: accountBook.author,
         totalPages: accountBook.totalPages,
@@ -236,7 +275,7 @@ export default function ReadingHubPreviewPage() {
       }
     : null;
 
-  const [reading, setReading] = useState<ReadingState>(() => initialReadingState(demoBook));
+  const [reading, setReading] = useState<ReadingState>(EMPTY_READING_STATE);
   const { sessions, notes, currentPage, linkedCheckIns, completionRule } = reading;
   const [pageInput, setPageInput] = useState(() => String(reading.currentPage));
   const [minutesInput, setMinutesInput] = useState("");
@@ -265,11 +304,25 @@ export default function ReadingHubPreviewPage() {
     };
   }, [coverPreview]);
 
-  const syncedBookId = useRef<string | null>(null);
+  // Sync server state into local reading state only when the server snapshot
+  // actually changes (book switch, refetch, linked habit, rule). Keying on a
+  // server fingerprint — not local currentPage — prevents optimistic local
+  // progress from being reverted, and prevents a previous book's page (the
+  // old demo startPage 61) from leaking into a freshly created book.
+  const syncedServerKey = useRef<string | null>(null);
   useEffect(() => {
     if (!accountBook) return;
-    if (syncedBookId.current === accountBook.id && reading.currentPage === accountBook.currentPage) return;
-    syncedBookId.current = accountBook.id;
+    const serverKey = [
+      accountBook.id,
+      accountBook.habitId ?? "",
+      accountBook.currentPage,
+      accountBook.totalPages,
+      accountBook.completionRule,
+      accountBook.sessions.map((s) => `${s.id}:${s.endPage}:${s.pagesRead}:${s.minutes}`).join(","),
+      accountBook.notes.map((n) => n.id).join(","),
+    ].join("|");
+    if (syncedServerKey.current === serverKey) return;
+    syncedServerKey.current = serverKey;
     const nextState: ReadingState = {
       sessions: accountBook.sessions.map((session) => ({
         id: session.id,
@@ -292,32 +345,28 @@ export default function ReadingHubPreviewPage() {
     };
     setReading(nextState);
     setPageInput(String(accountBook.currentPage));
-  }, [accountBook, reading.currentPage]);
+  }, [accountBook]);
 
-  // Persist demo-only state locally when no account-backed book is active.
+  // Reset per-book local UI only when the selected book actually changes, so
+  // one book's cover preview/status cannot show on another.
+  const lastBookIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!demoBook || accountBook) return;
-    const payload: PersistedReadingState = {
-      version: 1,
-      bookId: demoBook.id,
-      currentPage: reading.currentPage,
-      sessions: reading.sessions,
-      notes: reading.notes,
-      linkedCheckIns: reading.linkedCheckIns,
-      completionRule: reading.completionRule,
-    };
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Storage may be unavailable (private mode); in-memory state still works.
-    }
-  }, [demoBook, accountBook, reading]);
+    if (!accountBook) return;
+    if (lastBookIdRef.current === accountBook.id) return;
+    lastBookIdRef.current = accountBook.id;
+    setCoverPreview((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
+    setPdfStatus(null);
+    setFeedback(null);
+  }, [accountBook]);
 
   const todayKey = localDayKey();
   const totalPages = book?.totalPages ?? 0;
   const pagesRemaining = Math.max(0, totalPages - currentPage);
   const percent = totalPages > 0 ? Math.min(1, currentPage / totalPages) : 0;
-  const todayCheckIn = book ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null;
+  const todayCheckIn = book?.habitId ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null;
 
   const persistSession = async (nextSession: ReadingSession): Promise<boolean> => {
     if (!book) return false;
@@ -329,7 +378,7 @@ export default function ReadingHubPreviewPage() {
       sessions: current.sessions.some((session) => session.date === date)
         ? current.sessions.map((session) => (session.date === date ? nextSession : session))
         : [...current.sessions, nextSession],
-      linkedCheckIns: didQualify
+      linkedCheckIns: didQualify && book.habitId
         ? {
             ...current.linkedCheckIns,
             [linkKey(book.habitId, date)]: {
@@ -370,6 +419,9 @@ export default function ReadingHubPreviewPage() {
     readerRemainderRef.current += delta.minutesDeltaSeconds;
     const wholeMinutes = Math.floor(readerRemainderRef.current / 60);
     readerRemainderRef.current -= wholeMinutes * 60;
+    // Opening and closing the reader without turning a page (or banking a
+    // full minute) must not log a phantom session at the resume page.
+    if (delta.pagesReadDelta === 0 && wholeMinutes === 0) return;
     const nextSession: ReadingSession = {
       id: previous?.id ?? `s-${date}`,
       date,
@@ -402,6 +454,11 @@ export default function ReadingHubPreviewPage() {
       const doc = await getDocument({ data: buffer.slice(0) }).promise;
       const pages = doc.numPages;
       await putBookFile(accountBook.id, file);
+      const cover = await renderPdfCover(doc as unknown as { getPage: (pageNumber: number) => Promise<PdfPageLike> });
+      if (cover) {
+        await putBookCover(accountBook.id, cover);
+        notifyCoverUpdated(accountBook.id);
+      }
       // Never overwrite the user's title with PDF metadata (print-to-PDF
       // files often carry junk titles like "about:blank").
       await updateBook.mutateAsync({
@@ -450,9 +507,11 @@ export default function ReadingHubPreviewPage() {
     setMinutesInput("");
     setSessionNote("");
     setFeedback(
-      didQualify
-        ? `Logged and linked${accountBook ? " to your account reading habit" : " to your reading habit"} — ${ruleLabel(completionRule)} rule met.`
-        : `Logged. ${ruleLabel(completionRule)} not met yet, so no completion was recorded.`
+      didQualify && book.habitId
+        ? `Logged and linked to your reading habit — ${ruleLabel(completionRule)} rule met.`
+        : didQualify
+          ? `Logged — ${ruleLabel(completionRule)} rule met. Link a habit below to log check-ins automatically.`
+          : `Logged. ${ruleLabel(completionRule)} not met yet, so no completion was recorded.`
     );
   };
 
@@ -540,6 +599,7 @@ export default function ReadingHubPreviewPage() {
       const created = await createBook.mutateAsync({
         title,
         author,
+        habitId: newBookHabitId === "none" ? null : newBookHabitId,
         totalPages: pages,
         currentPage: 0,
         completionRule: "page-10",
@@ -547,6 +607,11 @@ export default function ReadingHubPreviewPage() {
       });
       const newBookId = created.book.id;
       await putBookFile(newBookId, file);
+      const cover = await renderPdfCover(doc as unknown as { getPage: (pageNumber: number) => Promise<PdfPageLike> });
+      if (cover) {
+        await putBookCover(newBookId, cover);
+        notifyCoverUpdated(newBookId);
+      }
       setSelectedBookId(newBookId);
       setHasPdf(true);
       setPdfStatus(`"${title}" attached — ${pages} pages.`);
@@ -568,6 +633,7 @@ export default function ReadingHubPreviewPage() {
       const created = await createBook.mutateAsync({
         title,
         author: newBookAuthor.trim() || "Unknown author",
+        habitId: newBookHabitId === "none" ? null : newBookHabitId,
         totalPages: pages,
         currentPage: Math.min(Math.max(0, current), pages),
         completionRule: "page-10",
@@ -577,6 +643,22 @@ export default function ReadingHubPreviewPage() {
       setPdfStatus(`"${title}" added to your bookshelf.`);
     } catch {
       setPdfStatus("Could not add that book. Try again.");
+    }
+  };
+
+  const linkHabit = async (value: string) => {
+    if (!accountBook) return;
+    const habitId = value === "none" ? null : value;
+    try {
+      await updateBook.mutateAsync({ bookId: accountBook.id, patch: { habitId } });
+      const habitName = habitOptions.find((habit) => habit.id === habitId)?.name;
+      setFeedback(
+        habitId
+          ? `Linked to “${habitName ?? "habit"}” — qualifying reading sessions will log a check-in there.`
+          : "Habit unlinked — reading sessions will no longer log check-ins.",
+      );
+    } catch {
+      setFeedback("Could not update the linked habit. Try again.");
     }
   };
 
@@ -591,6 +673,19 @@ export default function ReadingHubPreviewPage() {
   }
 
   if (booksQuery.isPending) {
+    return (
+      <div className={styles.page}>
+        <GrowSectionNav />
+        <Card>
+          <CardContent className="h-64 animate-pulse motion-reduce:animate-none" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (selectedBookId && !accountBook) {
+    // A book was just created/selected but its detail has not arrived yet —
+    // show a skeleton instead of flashing the empty state or another book.
     return (
       <div className={styles.page}>
         <GrowSectionNav />
@@ -647,6 +742,23 @@ export default function ReadingHubPreviewPage() {
                 Current page
                 <Input className="mt-1" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
               </label>
+              <label className="text-xs font-medium text-muted-foreground sm:col-span-2">
+                Link to habit (optional)
+                <Select value={newBookHabitId} onValueChange={setNewBookHabitId}>
+                  <SelectTrigger className="mt-1 w-full" aria-label="Link new book to habit">
+                    <SelectValue placeholder="No linked habit" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No linked habit</SelectItem>
+                    {habitOptions.map((habit) => (
+                      <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <span className="mt-1 block font-normal">
+                  Qualifying reading sessions log a check-in on this habit. You can change it later on the book.
+                </span>
+              </label>
             </div>
             <Button variant="outline" onClick={() => void createManualBook()} disabled={createBook.isPending}>
               <Plus className="size-4" aria-hidden="true" /> Add book manually
@@ -681,15 +793,18 @@ export default function ReadingHubPreviewPage() {
                   entry.id === accountBook.id && "border-primary bg-primary/5",
                 )}
               >
-                <span className="flex items-center gap-3">
-                  <BookOpen className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span>
-                    <span className="block text-sm font-semibold">{entry.title}</span>
-                    <span className="block text-xs text-muted-foreground">{entry.author}</span>
+                <span className="flex min-w-0 items-center gap-3">
+                  <BookThumb bookId={entry.id} coverImageUrl={entry.coverImageUrl} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{entry.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{entry.author}</span>
                   </span>
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="shrink-0 text-right text-xs text-muted-foreground">
                   {entry.id === accountBook.id ? currentPage : entry.currentPage}/{entry.totalPages} pages
+                  <span className="block">
+                    {formatPercent(entry.totalPages > 0 ? Math.min(1, (entry.id === accountBook.id ? currentPage : entry.currentPage) / entry.totalPages) : 0)} complete
+                  </span>
                 </span>
               </button>
             ))}
@@ -725,6 +840,20 @@ export default function ReadingHubPreviewPage() {
                 <label className="text-xs font-medium text-muted-foreground">
                   Current page
                   <Input className="mt-1" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
+                </label>
+                <label className="col-span-2 text-xs font-medium text-muted-foreground">
+                  Link to habit (optional)
+                  <Select value={newBookHabitId} onValueChange={setNewBookHabitId}>
+                    <SelectTrigger className="mt-1 w-full" aria-label="Link new book to habit">
+                      <SelectValue placeholder="No linked habit" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No linked habit</SelectItem>
+                      {habitOptions.map((habit) => (
+                        <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </label>
               </div>
               <Button variant="outline" size="sm" onClick={() => void createManualBook()} disabled={createBook.isPending}>
@@ -767,42 +896,35 @@ export default function ReadingHubPreviewPage() {
                   className="relative aspect-[9/12] w-full max-w-[9rem] overflow-hidden rounded-lg border border-border bg-[var(--cream)] shadow-sm"
                 >
                   {coverPreview ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- demo-only local object URL preview; not a persisted asset.
-                    <img src={coverPreview} alt={`Cover preview for ${book.title}`} className="h-full w-full object-cover" />
+                    // eslint-disable-next-line @next/next/no-img-element -- user-uploaded cover stored on this device
+                    <img src={coverPreview} alt={`Cover for ${book.title}`} className="h-full w-full object-cover" />
                   ) : (
-                    <div className="absolute inset-0" aria-hidden="true">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- self-hosted library imagery */}
-                      <img
-                        src={accountBook?.coverImageUrl ?? pickImageForCategory("reading", { slot: book.id }).src}
-                        alt=""
-                        className="absolute inset-0 h-full w-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
-                      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-3 text-white">
-                        <span className="font-[var(--font-newsreader)] text-base font-medium leading-tight">
-                          {book.title}
-                        </span>
-                        <span className="text-[10px] opacity-80">{book.author}</span>
-                      </div>
-                    </div>
+                    <BookCover key={book.id} bookId={book.id} coverImageUrl={accountBook?.coverImageUrl} title={book.title} author={book.author} />
                   )}
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
                   <ImagePlus className="size-3" aria-hidden="true" />
-                  <span>Preview cover</span>
+                  <span>Upload cover</span>
                   <input
                     type="file"
                     accept="image/*"
                     className="sr-only"
+                    aria-label="Upload a cover image for this book"
                     onChange={(event) => {
                       const file = event.target.files?.[0];
+                      event.target.value = "";
                       if (!file) return;
                       const url = URL.createObjectURL(file);
                       setCoverPreview((current) => {
                         if (current) URL.revokeObjectURL(current);
                         return url;
                       });
-                      setFeedback("Cover preview updated locally. This demo does not upload or store images.");
+                      if (accountBook) {
+                        putBookCover(accountBook.id, file)
+                          .then(() => notifyCoverUpdated(accountBook.id))
+                          .catch(() => {});
+                        setFeedback("Cover updated on this device. Without an uploaded cover, the book's PDF first page is shown.");
+                      }
                     }}
                   />
                 </label>
@@ -864,18 +986,39 @@ export default function ReadingHubPreviewPage() {
                   ))}
                 </div>
               </div>
-              <div className={styles.statusRow}>
+              <div
+                className={styles.statusRow}
+                style={{ flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
+              >
                 <div>
-                  <p className={styles.statusLabel}>Linked check-in</p>
+                  <p className={styles.statusLabel}>Linked habit</p>
                   <p className={styles.statusHint}>
-                    One check-in per habit and date; saved when a rule qualifies.
+                    Sessions that meet the rule log a check-in on this habit.
                   </p>
+                  {todayCheckIn ? (
+                    <Badge variant="outline" className="mt-1 text-[10px]">
+                      {`Today · ${ruleLabel(todayCheckIn.rule)} met`}
+                    </Badge>
+                  ) : null}
                 </div>
-                <Badge variant="outline" className="text-[10px]">
-                  {todayCheckIn
-                    ? `Linked · ${ruleLabel(todayCheckIn.rule)} met`
-                    : "Not linked yet"}
-                </Badge>
+                <Select
+                  value={accountBook?.habitId ?? "none"}
+                  onValueChange={(value) => void linkHabit(value)}
+                  disabled={!accountBook || updateBook.isPending}
+                >
+                  <SelectTrigger className="w-full" aria-label="Linked habit for this book">
+                    <SelectValue placeholder="No linked habit" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No linked habit</SelectItem>
+                    {accountBook?.habitId && !habitOptions.some((habit) => habit.id === accountBook.habitId) ? (
+                      <SelectItem value={accountBook.habitId}>Linked habit (unavailable)</SelectItem>
+                    ) : null}
+                    {habitOptions.map((habit) => (
+                      <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -930,9 +1073,13 @@ export default function ReadingHubPreviewPage() {
                 </DialogHeader>
                 {accountBook ? (
                   <PdfReader
+                    // Remount per book and resume from this book's server page:
+                    // local reading state can still hold the previous book's
+                    // page in the first tick after switching/creating.
+                    key={accountBook.id}
                     bookId={accountBook.id}
                     title={accountBook.title}
-                    storedCurrentPage={reading.currentPage}
+                    storedCurrentPage={accountBook.currentPage}
                     onProgress={handleReaderProgress}
                     onClose={() => setReaderOpen(false)}
                   />
