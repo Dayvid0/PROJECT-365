@@ -48,7 +48,9 @@ export const auth = betterAuth({
     accountLinking: {
       enabled: true,
       trustedProviders: ["google"],
-      requireLocalEmailVerified: false,
+      // Prevent pre-hijacking: an unverified local account registered with
+      // someone else's email must not absorb their later Google sign-in.
+      requireLocalEmailVerified: true,
     },
   },
   session: {

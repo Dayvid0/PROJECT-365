@@ -36,7 +36,7 @@
     "tailwind-merge": "^3.5.0",
     "ulidx": "^2.4.1",
     "web-push": "^4.0.0",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
