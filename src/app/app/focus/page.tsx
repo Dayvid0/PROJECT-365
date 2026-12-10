@@ -15,7 +15,8 @@ import { StatCard } from "@/components/ui/stat-card";
 import { elapsedFocusSeconds } from "@/domain/focus";
 import { apiFetch } from "@/lib/api";
 import { useFocus, useFocusAction, useStartFocus } from "@/lib/hooks/use-focus";
-import { scopedRequest } from "@/lib/hooks/use-workspace";
+import { LinkedEntityPicker } from "@/components/focus/linked-entity-picker";
+import { scopedRequest, useHabits } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
 
@@ -40,6 +41,7 @@ function fmtClock(total: number): string {
 export default function FocusPage() {
   const userId = useWorkspaceUserId();
   const { data, isLoading, isError } = useFocus(userId);
+  const { habits } = useHabits(userId);
   const start = useStartFocus(userId);
   const action = useFocusAction(userId);
   const [now, setNow] = useState(() => new Date());
@@ -69,15 +71,19 @@ export default function FocusPage() {
           const res = await apiFetch<{ goal: { title?: string } }>(`/api/workspace/goals/${encodeURIComponent(id)}`, scopedRequest(userId));
           if (!cancelled) setLinkValidation({ status: "valid", resolvedLabel: res.goal?.title });
         } else {
-          const res = await apiFetch<{ habit: { title?: string } }>(`/api/workspace/habits/${encodeURIComponent(id)}`, scopedRequest(userId));
-          if (!cancelled) setLinkValidation({ status: "valid", resolvedLabel: res.habit?.title });
+          // No GET habit-detail endpoint; resolve from the bootstrap habit list.
+          const habit = habits.find((candidate) => candidate.id === id);
+          if (!cancelled) {
+            if (habit) setLinkValidation({ status: "valid", resolvedLabel: habit.name });
+            else setLinkValidation({ status: "invalid", message: `Linked ${type} was not found or is not accessible. Remove or correct the link before starting.` });
+          }
         }
       } catch {
         if (!cancelled) setLinkValidation({ status: "invalid", message: `Linked ${type} was not found or is not accessible. Remove or correct the link before starting.` });
       }
     })();
     return () => { cancelled = true; };
-  }, [linkType, linkId, userId]);
+  }, [linkType, linkId, userId, habits]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -229,7 +235,16 @@ export default function FocusPage() {
                   <SelectContent><SelectItem value="none">None</SelectItem><SelectItem value="task">Task</SelectItem><SelectItem value="habit">Habit</SelectItem><SelectItem value="goal">Goal</SelectItem></SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-1.5"><Label htmlFor="focus-link-id">Linked ID</Label><Input id="focus-link-id" value={linkId} onChange={(e) => { setLinkId(e.target.value); setHandoffIntent(null); }} placeholder="Entity ID" disabled={linkType === "none"} /></div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="focus-linked-record">Linked record</Label>
+                <LinkedEntityPicker
+                  userId={userId}
+                  type={linkType}
+                  value={linkId}
+                  resolvedLabel={linkValidation.resolvedLabel}
+                  onChange={(id) => { setLinkId(id); setHandoffIntent(null); }}
+                />
+              </div>
             </div>
             {linkType !== "none" && linkId.trim() ? (
               <div className="text-xs">
