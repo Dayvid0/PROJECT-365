@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore, useState } from "react";
+import { useEffect, useSyncExternalStore, useState } from "react";
 import {
   ArrowUpRight,
   BookOpen,
@@ -109,6 +109,23 @@ export default function OverviewPage() {
   const name = displayName?.trim();
   const dateLabel = today ? fmtDate(today) : "Loading date…";
 
+  // Time-of-day greeting, restored per owner. It is client-only (browser
+  // local hour), so it renders after mount: server and first client markup
+  // both omit it, avoiding the hydration mismatch the original greeting
+  // caused. A minute interval keeps it correct across day-part boundaries.
+  const [greeting, setGreeting] = useState<string | null>(null);
+  useEffect(() => {
+    const update = () => {
+      const hour = new Date().getHours();
+      const part = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+      const first = name?.split(/\s+/)[0];
+      setGreeting(first ? `${part}, ${first}` : part);
+    };
+    update();
+    const timer = setInterval(update, 60_000);
+    return () => clearInterval(timer);
+  }, [name]);
+
   async function toggleTask(taskId: string, status: string, label: string) {
     if (pendingTaskId) return;
     setTaskError(null);
@@ -178,8 +195,9 @@ export default function OverviewPage() {
   return (
     <div className={styles.page}>
       <div style={{ gridColumn: "1 / -1" }}>
+        {greeting ? <p className={styles.greeting}>{greeting}</p> : null}
         <PageHeader
-          eyebrow={name ? `For ${name}` : "Your workspace"}
+          eyebrow={greeting ? "Your workspace" : name ? `For ${name}` : "Your workspace"}
           title="Overview"
           description={dateLabel}
           actions={
