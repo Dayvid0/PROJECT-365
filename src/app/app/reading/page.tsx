@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BookOpen, ImagePlus, Plus, Search, Trash2, Upload } from "lucide-react";
+import { BookOpen, CheckCircle2, ImagePlus, Plus, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -481,6 +481,7 @@ export default function ReadingHubPreviewPage() {
   // Reading timer (minutes-mode rule): banks elapsed seconds across pause/resume.
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [loggedTimerMinutes, setLoggedTimerMinutes] = useState(0);
   const timerStartRef = useRef<number | null>(null);
   const timerBankedRef = useRef(0);
   const timerLoggedMinutesRef = useRef(0);
@@ -561,13 +562,28 @@ export default function ReadingHubPreviewPage() {
     timerAutoLoggedRef.current = false;
     setTimerSeconds(0);
     setTimerRunning(false);
+    setLoggedTimerMinutes(0);
   }, [accountBook]);
 
   const todayKey = localDayKey();
   const totalPages = book?.totalPages ?? 0;
   const pagesRemaining = Math.max(0, totalPages - currentPage);
   const percent = totalPages > 0 ? Math.min(1, currentPage / totalPages) : 0;
-  const todayCheckIn = book?.habitId ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null;
+  // Local optimistic check-in, falling back to the server's linked log so the
+  // "met today" signal survives reloads.
+  const todayCheckIn =
+    (book?.habitId ? linkedCheckIns[linkKey(book.habitId, todayKey)] ?? null : null) ??
+    (accountBook?.linkedCheckIn && accountBook.habitId
+      ? {
+          habitId: accountBook.habitId,
+          date: accountBook.linkedCheckIn.date,
+          status: 1,
+          pagesRead: accountBook.linkedCheckIn.value ?? 0,
+          minutes: 0,
+          rule: accountBook.completionRule,
+        }
+      : null);
+  const todaySessionMinutes = sessions.find((session) => session.date === todayKey)?.minutes ?? 0;
   const parsedRule = parseRule(completionRule);
 
   const persistSession = async (nextSession: ReadingSession): Promise<boolean> => {
@@ -652,13 +668,23 @@ export default function ReadingHubPreviewPage() {
     timerAutoLoggedRef.current = false;
     setTimerSeconds(0);
     setTimerRunning(false);
+    setLoggedTimerMinutes(0);
   };
 
   /** Log whole minutes banked from the timer that have not been sent yet. */
   const logElapsedMinutes = async () => {
     const wholeMinutes = Math.floor(timerElapsedSeconds() / 60);
     const delta = wholeMinutes - timerLoggedMinutesRef.current;
-    if (delta <= 0) return;
+    if (delta <= 0) {
+      // Never fail silently: explain whether minutes are already logged or not yet banked.
+      const target = parseRule(timerContextRef.current.completionRule).amount;
+      setFeedback(
+        timerLoggedMinutesRef.current > 0
+          ? `Already logged — ${timerLoggedMinutesRef.current} timer min recorded today${timerLoggedMinutesRef.current >= target ? ` and the ${target} min rule is met` : ""}.`
+          : "No timer minutes to log yet — start the timer and let it run first.",
+      );
+      return;
+    }
     const { sessions: latestSessions, currentPage: latestPage } = timerContextRef.current;
     const date = localDayKey();
     const previous = latestSessions.find((session) => session.date === date) ?? null;
@@ -677,6 +703,7 @@ export default function ReadingHubPreviewPage() {
       return;
     }
     timerLoggedMinutesRef.current = wholeMinutes;
+    setLoggedTimerMinutes(wholeMinutes);
     const target = parseRule(timerContextRef.current.completionRule).amount;
     setFeedback(
       nextSession.minutes >= target
@@ -1480,6 +1507,24 @@ export default function ReadingHubPreviewPage() {
                       ? "Counting while this tab is visible — a session logs automatically when the target is reached."
                       : "Start the timer, then read here or in the PDF reader. Page progress still tracks automatically in the reader."}
                   </p>
+                  <div className={cn(styles.barTrack, "mt-2 max-w-64")} aria-hidden="true">
+                    <div
+                      className={styles.barFill}
+                      style={{ width: `${Math.min(100, Math.round((timerSeconds / (parsedRule.amount * 60)) * 100))}%` }}
+                    />
+                  </div>
+                  {todaySessionMinutes >= parsedRule.amount ? (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-green-700 dark:text-green-400">
+                      <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      {parsedRule.amount} min logged today{book.habitId ? " — linked habit checked in" : ""}.
+                    </p>
+                  ) : loggedTimerMinutes > 0 ? (
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      {loggedTimerMinutes} min logged from the timer — {Math.max(0, parsedRule.amount - todaySessionMinutes)} more min to reach today&apos;s target.
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-muted-foreground">Not logged yet today.</p>
+                  )}
                 </div>
                 {timerRunning ? (
                   <Button size="sm" variant="outline" onClick={pauseTimer}>
@@ -1493,7 +1538,7 @@ export default function ReadingHubPreviewPage() {
                 <Button
                   size="xs"
                   variant="outline"
-                  disabled={Math.floor(timerSeconds / 60) === 0}
+                  disabled={Math.floor(timerSeconds / 60) <= loggedTimerMinutes}
                   onClick={() => void logElapsedMinutes()}
                 >
                   Log minutes
