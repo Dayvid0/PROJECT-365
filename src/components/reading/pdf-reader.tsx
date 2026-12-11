@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize, Minimize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getBookFile } from "@/lib/reading/pdf-store";
@@ -53,6 +53,7 @@ export function PdfReader({
   onClose: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const docRef = useRef<{ numPages: number; getPage: (n: number) => Promise<unknown> } | null>(null);
   const renderTaskRef = useRef<{ cancel: () => void } | null>(null);
@@ -69,7 +70,11 @@ export function PdfReader({
   const [page, setPage] = useState(() => Math.max(1, storedCurrentPage || 1));
   const [pageInput, setPageInput] = useState("");
   const [containerWidth, setContainerWidth] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(0);
   const [zoom, setZoom] = useState(1);
+  const [viewMode, setViewMode] = useState<"fit-width" | "fit-page" | "actual">("fit-width");
+  const [displayZoomPercent, setDisplayZoomPercent] = useState<number | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -121,14 +126,33 @@ export function PdfReader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookId]);
 
-  // Track container width for fit-to-width scaling.
+  // Track container size for fit-to-width / fit-to-page scaling (also reacts
+  // to fullscreen entry/exit, which resizes the container).
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setContainerWidth(el.clientWidth));
+    const observer = new ResizeObserver(() => {
+      setContainerWidth(el.clientWidth);
+      setContainerHeight(el.clientHeight);
+    });
     observer.observe(el);
     setContainerWidth(el.clientWidth);
+    setContainerHeight(el.clientHeight);
     return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    void rootRef.current?.requestFullscreen?.().catch(() => {});
   }, []);
 
   const goTo = useCallback((next: number) => {
@@ -153,8 +177,18 @@ export function PdfReader({
         const pdfPage = await doc.getPage(page);
         if (cancelled) return;
         const base = pdfPage.getViewport({ scale: 1 });
-        const fitScale = containerWidth / base.width;
-        const viewport = pdfPage.getViewport({ scale: fitScale * zoom });
+        // View modes: fit-width fills the pane width; fit-page fits both
+        // dimensions (whole page visible, letterboxed); actual is 100%
+        // (96dpi, scale 4/3). The zoom multiplier stacks on any mode.
+        const baseScale =
+          viewMode === "fit-page" && containerHeight > 0
+            ? Math.min(containerWidth / base.width, containerHeight / base.height)
+            : viewMode === "actual"
+              ? 4 / 3
+              : containerWidth / base.width;
+        const effectiveScale = baseScale * zoom;
+        setDisplayZoomPercent(Math.round((effectiveScale / (4 / 3)) * 100));
+        const viewport = pdfPage.getViewport({ scale: effectiveScale });
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
@@ -176,7 +210,7 @@ export function PdfReader({
       cancelled = true;
       renderTaskRef.current?.cancel();
     };
-  }, [page, numPages, containerWidth, zoom]);
+  }, [page, numPages, containerWidth, containerHeight, zoom, viewMode]);
 
   // Active-time tracking + periodic flush.
   useEffect(() => {
@@ -222,7 +256,7 @@ export function PdfReader({
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={rootRef} className="flex h-full flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{title}</p>
         <Button variant="outline" size="sm" onClick={() => goTo(page - 1)} disabled={page <= 1} aria-label="Previous page">
@@ -247,7 +281,32 @@ export function PdfReader({
           <ChevronRight className="size-4" aria-hidden="true" />
         </Button>
         <Button variant="outline" size="sm" onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.25) * 100) / 100))} aria-label="Zoom out">−</Button>
+        <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground" aria-label="Current zoom">
+          {displayZoomPercent != null ? `${displayZoomPercent}%` : "–"}
+        </span>
         <Button variant="outline" size="sm" onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.25) * 100) / 100))} aria-label="Zoom in">+</Button>
+        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          <span className="sr-only">Reader view</span>
+          <select
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+            aria-label="Reader view"
+            value={viewMode}
+            onChange={(event) => setViewMode(event.target.value as typeof viewMode)}
+          >
+            <option value="fit-width">Fit width</option>
+            <option value="fit-page">Fit page</option>
+            <option value="actual">Actual size</option>
+          </select>
+        </label>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={toggleFullscreen}
+          aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+        >
+          {isFullscreen ? <Minimize className="size-4" aria-hidden="true" /> : <Maximize className="size-4" aria-hidden="true" />}
+        </Button>
         <Button variant="ghost" size="icon-sm" onClick={close} aria-label="Close reader">
           <X className="size-4" aria-hidden="true" />
         </Button>

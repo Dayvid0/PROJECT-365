@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BookOpen, ImagePlus, Plus, Trash2, Upload } from "lucide-react";
+import { BookOpen, ImagePlus, Plus, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import styles from "@/components/dashboard/dashboard-new-concept.module.css";
+import bookStyles from "./reading-3d.module.css";
+import { getImageById, pickImageForCategory } from "@/lib/image-library";
 import { formatPercent } from "@/domain/calculations";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -150,38 +152,6 @@ function useBookCoverUrl(bookId: string, coverImageUrl?: string | null): string 
   return coverImageUrl ?? blobUrl;
 }
 
-function BookThumb({ bookId, coverImageUrl }: { bookId: string; coverImageUrl?: string | null }) {
-  const url = useBookCoverUrl(bookId, coverImageUrl);
-  return (
-    <span className="relative size-12 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
-      {url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- on-device PDF cover thumbnail
-        <img src={url} alt="" className="h-full w-full object-cover" />
-      ) : (
-        <span className="flex h-full w-full items-center justify-center">
-          <BookOpen className="size-5 text-muted-foreground" aria-hidden="true" />
-        </span>
-      )}
-    </span>
-  );
-}
-
-function BookCover({ bookId, coverImageUrl, title, author }: { bookId: string; coverImageUrl?: string | null; title: string; author: string }) {
-  const url = useBookCoverUrl(bookId, coverImageUrl);
-  if (url) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- the book's own PDF first page or uploaded cover
-      <img src={url} alt={`Cover for ${title}`} className="h-full w-full object-cover" />
-    );
-  }
-  return (
-    <div className="absolute inset-0 flex flex-col justify-end gap-1 bg-muted p-3" aria-hidden="true">
-      <span className="font-[var(--font-newsreader)] text-base font-medium leading-tight">{title}</span>
-      <span className="text-[10px] text-muted-foreground">{author}</span>
-    </div>
-  );
-}
-
 const RULE_PRESETS: Array<{ value: CompletionRule; label: string }> = [
   { value: "page-1", label: "1 page" },
   { value: "page-10", label: "10 pages" },
@@ -270,6 +240,105 @@ function CompletionRuleControls({
         Custom: type an amount, pick pages or minutes, then press Enter or Set. Currently: {ruleLabel(rule)}.
       </p>
     </div>
+  );
+}
+
+const COVER_PALETTES = [
+  "linear-gradient(150deg,#7a2230,#4d1220)",
+  "linear-gradient(150deg,#1f4a5e,#122f3e)",
+  "linear-gradient(150deg,#9a6a35,#6f4a22)",
+  "linear-gradient(150deg,#46305e,#2b1d3e)",
+  "linear-gradient(150deg,#20503c,#123324)",
+  "linear-gradient(150deg,#5e3b22,#3c2413)",
+];
+
+function coverPalette(title: string): string {
+  let hash = 0;
+  for (let i = 0; i < title.length; i++) hash = (hash * 31 + title.charCodeAt(i)) >>> 0;
+  return COVER_PALETTES[hash % COVER_PALETTES.length] ?? "linear-gradient(150deg,#7a2230,#4d1220)";
+}
+
+/** Book front face: the real cover image when available, else a cloth-style generated cover (never stock photography). */
+function BookArt({
+  bookId,
+  coverImageUrl,
+  title,
+  author,
+  className,
+}: {
+  bookId: string;
+  coverImageUrl?: string | null;
+  title: string;
+  author: string;
+  className?: string;
+}) {
+  const url = useBookCoverUrl(bookId, coverImageUrl);
+  if (url) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- the book's own PDF first page or uploaded cover
+      <img src={url} alt={`Cover for ${title}`} className={cn("h-full w-full object-cover", className)} />
+    );
+  }
+  return (
+    <div
+      className={cn("flex h-full w-full flex-col justify-between p-3 text-white", className)}
+      style={{ background: coverPalette(title) }}
+      aria-hidden="true"
+    >
+      <span className="text-[8px] font-semibold tracking-[0.22em] uppercase opacity-70">Daymark · Reading room</span>
+      <span className="font-[var(--font-newsreader)] text-base leading-snug font-medium">{title}</span>
+      <span className="text-[9px] tracking-[0.14em] uppercase opacity-80">{author}</span>
+    </div>
+  );
+}
+
+/** A book standing on the shelf: front cover with spine + page-block faces for depth. */
+function ShelfBook({
+  bookId,
+  coverImageUrl,
+  title,
+  author,
+  selected,
+  pagesLabel,
+  percent,
+  onSelect,
+}: {
+  bookId: string;
+  coverImageUrl?: string | null;
+  title: string;
+  author: string;
+  selected: boolean;
+  pagesLabel: string;
+  percent: number;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      data-selected={selected}
+      className={bookStyles.bookCard}
+    >
+      <span className={cn(bookStyles.book3d, "block")}>
+        <span className={bookStyles.spine} aria-hidden="true" />
+        <span className={bookStyles.pages} aria-hidden="true" />
+        <span className={cn(bookStyles.front, "block aspect-[3/4]")}>
+          <BookArt bookId={bookId} coverImageUrl={coverImageUrl} title={title} author={author} />
+        </span>
+      </span>
+      <span className="mt-3 block min-w-0">
+        <span className="block truncate text-sm font-semibold">{title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{author}</span>
+        <span className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span>{pagesLabel}</span>
+          <span className="tabular-nums">{formatPercent(percent)} complete</span>
+        </span>
+        <span className={cn(styles.barTrack, "mt-1 block")} aria-hidden="true">
+          <span className={styles.barFill} style={{ width: `${Math.round(Math.min(1, percent) * 100)}%` }} />
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -393,6 +462,8 @@ export default function ReadingHubPreviewPage() {
   const [notePage, setNotePage] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [shelfQuery, setShelfQuery] = useState("");
+  const [bookTilt, setBookTilt] = useState({ x: 1, y: -13 });
   const [hasPdf, setHasPdf] = useState(false);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [readerOpen, setReaderOpen] = useState(false);
@@ -1046,43 +1117,94 @@ export default function ReadingHubPreviewPage() {
 
   if (!book) return null;
 
+  const visibleBooks = accountBooks.filter((entry) => {
+    const query = shelfQuery.trim().toLowerCase();
+    return !query || entry.title.toLowerCase().includes(query) || entry.author.toLowerCase().includes(query);
+  });
+
   return (
     <div className={styles.page}>
       <GrowSectionNav />
 
-      <div className={cn("mt-6 grid gap-6", "lg:grid-cols-[1fr_1.6fr]")}>
+      <div className="relative mt-6 overflow-hidden rounded-xl border border-border">
+        {/* eslint-disable-next-line @next/next/no-img-element -- self-hosted library hero imagery */}
+        <img
+          src={(getImageById("reading-03") ?? pickImageForCategory("reading", { slot: "reading-hero" })).src}
+          alt=""
+          className="h-44 w-full object-cover sm:h-56"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10" aria-hidden="true" />
+        <div className="absolute inset-0 flex max-w-xl flex-col justify-center p-6 text-white sm:p-8">
+          <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] uppercase">
+            <BookOpen className="size-3.5" aria-hidden="true" /> Your private reading room
+          </p>
+          <h2 className="mt-2 font-[var(--font-newsreader)] text-3xl leading-tight font-medium sm:text-4xl">
+            A little more room to read.
+          </h2>
+          <p className="mt-2 text-sm text-white/85">Keep your place, notice what stays with you, and return when you&apos;re ready.</p>
+        </div>
+        <div className="absolute right-4 bottom-4 hidden rounded-lg border border-white/25 bg-black/35 px-3 py-2 text-white backdrop-blur-sm sm:block">
+          <p className="text-[9px] font-semibold tracking-[0.18em] uppercase">The Daymark Library</p>
+          <p className="text-xs">Collected one page at a time</p>
+        </div>
+      </div>
+
+      <div className="space-y-6">
         <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle>Bookshelf</CardTitle>
-            <CardDescription>Saved to your account. Qualifying sessions can sync to a linked reading habit log.</CardDescription>
+          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                Your collection · {String(accountBooks.length).padStart(2, "0")} books
+              </p>
+              <CardTitle className="mt-1 font-[var(--font-newsreader)] text-2xl">On the shelf</CardTitle>
+              <CardDescription>Saved to your account. Qualifying sessions can sync to a linked reading habit log.</CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  className="h-9 w-48 pl-8"
+                  value={shelfQuery}
+                  onChange={(event) => setShelfQuery(event.target.value)}
+                  placeholder="Find a book"
+                  aria-label="Find a book"
+                />
+              </div>
+              <Button variant="outline" size="sm" onClick={() => pdfCreateInputRef.current?.click()} disabled={createBook.isPending}>
+                <Upload className="size-4" aria-hidden="true" /> Add PDF
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {accountBooks.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => setSelectedBookId(entry.id)}
-                aria-pressed={entry.id === accountBook.id}
-                className={cn(
-                  "flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-left",
-                  entry.id === accountBook.id && "border-primary bg-primary/5",
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-3">
-                  <BookThumb bookId={entry.id} coverImageUrl={entry.coverImageUrl} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{entry.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{entry.author}</span>
-                  </span>
-                </span>
-                <span className="shrink-0 text-right text-xs text-muted-foreground">
-                  {entry.id === accountBook.id ? currentPage : entry.currentPage}/{entry.totalPages} pages
-                  <span className="block">
-                    {formatPercent(entry.totalPages > 0 ? Math.min(1, (entry.id === accountBook.id ? currentPage : entry.currentPage) / entry.totalPages) : 0)} complete
-                  </span>
-                </span>
-              </button>
-            ))}
+            {visibleBooks.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {shelfQuery.trim()
+                  ? `No books match “${shelfQuery.trim()}”.`
+                  : "No books on the shelf yet — upload a PDF or add one below."}
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-4 pt-2 pb-1 sm:grid-cols-3 lg:grid-cols-5">
+                  {visibleBooks.map((entry) => {
+                    const entryPage = entry.id === accountBook.id ? currentPage : entry.currentPage;
+                    return (
+                      <ShelfBook
+                        key={entry.id}
+                        bookId={entry.id}
+                        coverImageUrl={entry.coverImageUrl}
+                        title={entry.title}
+                        author={entry.author}
+                        selected={entry.id === accountBook.id}
+                        pagesLabel={`${entryPage} / ${entry.totalPages} pages`}
+                        percent={entry.totalPages > 0 ? Math.min(1, entryPage / entry.totalPages) : 0}
+                        onSelect={() => setSelectedBookId(entry.id)}
+                      />
+                    );
+                  })}
+                </div>
+                <div className={bookStyles.shelfPlank} aria-hidden="true" />
+              </>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={pdfCreateInputRef}
@@ -1138,8 +1260,10 @@ export default function ReadingHubPreviewPage() {
           </CardContent>
         </Card>
 
+        <div className="grid items-start gap-6 lg:grid-cols-[1.7fr_1fr]">
         <Card className="border-border bg-card">
           <CardHeader>
+            <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Currently open</p>
             <CardTitle>{book.title}</CardTitle>
             <CardDescription>{book.author}</CardDescription>
             {accountBook ? (
@@ -1174,17 +1298,33 @@ export default function ReadingHubPreviewPage() {
             ) : null}
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="grid gap-6 md:grid-cols-[9rem_1fr]">
+            <div className="grid gap-6 md:grid-cols-[11rem_1fr]">
               <div className="space-y-2">
                 <div
-                  className="relative aspect-[9/12] w-full max-w-[9rem] overflow-hidden rounded-lg border border-border bg-[var(--cream)] shadow-sm"
+                  className={cn(bookStyles.stage, "pb-3")}
+                  onMouseMove={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const px = (event.clientX - rect.left) / rect.width - 0.5;
+                    const py = (event.clientY - rect.top) / rect.height - 0.5;
+                    setBookTilt({ x: Math.max(-6, Math.min(6, -py * 10)), y: Math.max(-21, Math.min(-5, -13 + px * 14)) });
+                  }}
+                  onMouseLeave={() => setBookTilt({ x: 1, y: -13 })}
                 >
-                  {coverPreview ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- user-uploaded cover stored on this device
-                    <img src={coverPreview} alt={`Cover for ${book.title}`} className="h-full w-full object-cover" />
-                  ) : (
-                    <BookCover key={book.id} bookId={book.id} coverImageUrl={accountBook?.coverImageUrl} title={book.title} author={book.author} />
-                  )}
+                  <div
+                    className={cn(bookStyles.book3d, bookStyles.bookLarge)}
+                    style={{ "--tiltY": `${bookTilt.y}deg`, "--tiltX": `${bookTilt.x}deg` } as React.CSSProperties}
+                  >
+                    <span className={bookStyles.spine} aria-hidden="true" />
+                    <span className={bookStyles.pages} aria-hidden="true" />
+                    <div className={cn(bookStyles.front, "aspect-[9/12] w-full bg-[var(--cream)]")}>
+                      {coverPreview ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- user-uploaded cover stored on this device
+                        <img src={coverPreview} alt={`Cover for ${book.title}`} className="h-full w-full object-cover" />
+                      ) : (
+                        <BookArt key={book.id} bookId={book.id} coverImageUrl={accountBook?.coverImageUrl} title={book.title} author={book.author} />
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
                   <ImagePlus className="size-3" aria-hidden="true" />
@@ -1246,7 +1386,120 @@ export default function ReadingHubPreviewPage() {
               </div>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-3">
+              <label className="text-xs font-medium text-muted-foreground">
+                Stopped on page
+                <Input
+                  className="mt-1"
+                  inputMode="numeric"
+                  min={currentPage}
+                  max={totalPages}
+                  type="number"
+                  value={pageInput}
+                  onChange={(event) => setPageInput(event.target.value)}
+                  aria-label="Page you stopped on"
+                />
+                <span className="mt-1 block font-normal">
+                  {parsedRule.kind === "pages"
+                    ? "Updates automatically from the PDF reader — type a higher page only for paper books."
+                    : "Tracks from the reader; the timer above logs minutes automatically."}
+                </span>
+              </label>
+              <label className="text-xs font-medium text-muted-foreground">
+                Minutes read (optional)
+                <Input
+                  className="mt-1"
+                  inputMode="numeric"
+                  min={0}
+                  type="number"
+                  value={minutesInput}
+                  onChange={(event) => setMinutesInput(event.target.value)}
+                  aria-label="Minutes read"
+                />
+              </label>
+              <label className="text-xs font-medium text-muted-foreground">
+                Session note (optional)
+                <Input
+                  className="mt-1"
+                  value={sessionNote}
+                  onChange={(event) => setSessionNote(event.target.value)}
+                  placeholder="What stood out?"
+                  aria-label="Session note"
+                />
+              </label>
+            </div>
+
+            {feedback ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {feedback}
+              </p>
+            ) : null}
+
+            <Dialog open={readerOpen} onOpenChange={setReaderOpen}>
+              <DialogContent showCloseButton={false} className="flex h-[95dvh] w-full max-w-[95vw] flex-col p-0 sm:w-[95vw] sm:max-w-[95vw]">
+                <DialogHeader className="sr-only">
+                  <DialogTitle>Read {book?.title ?? "book"}</DialogTitle>
+                </DialogHeader>
+                {accountBook ? (
+                  <PdfReader
+                    // Remount per book and resume from this book's server page:
+                    // local reading state can still hold the previous book's
+                    // page in the first tick after switching/creating.
+                    key={accountBook.id}
+                    bookId={accountBook.id}
+                    title={accountBook.title}
+                    storedCurrentPage={accountBook.currentPage}
+                    onProgress={handleReaderProgress}
+                    onClose={() => setReaderOpen(false)}
+                  />
+                ) : null}
+              </DialogContent>
+            </Dialog>
+          </CardContent>
+        </Card>
+        <aside className="space-y-6" aria-label="Reading controls">
+{parsedRule.kind === "minutes" ? (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-muted-foreground">Reading timer</p>
+                  <p className="text-2xl font-[500] tabular-nums" role="timer">
+                    {formatTimer(timerSeconds)}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      of {parsedRule.amount} min target
+                    </span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {timerRunning
+                      ? "Counting while this tab is visible — a session logs automatically when the target is reached."
+                      : "Start the timer, then read here or in the PDF reader. Page progress still tracks automatically in the reader."}
+                  </p>
+                </div>
+                {timerRunning ? (
+                  <Button size="sm" variant="outline" onClick={pauseTimer}>
+                    Pause
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={startTimer}>
+                    Start timer
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={Math.floor(timerSeconds / 60) === 0}
+                  onClick={() => void logElapsedMinutes()}
+                >
+                  Log minutes
+                </Button>
+                <Button size="xs" variant="ghost" disabled={timerSeconds === 0 && !timerRunning} onClick={resetTimer}>
+                  Reset
+                </Button>
+              </div>
+            ) : null}
+
+                      <Card className="border-border bg-card">
+            <CardContent className="space-y-4 pt-6">
+<div className="space-y-4">
               <div
                 className={styles.statusRow}
                 style={{ flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
@@ -1300,116 +1553,10 @@ export default function ReadingHubPreviewPage() {
               </div>
             </div>
 
-            {parsedRule.kind === "minutes" ? (
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-muted-foreground">Reading timer</p>
-                  <p className="text-2xl font-[500] tabular-nums" role="timer">
-                    {formatTimer(timerSeconds)}{" "}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      of {parsedRule.amount} min target
-                    </span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {timerRunning
-                      ? "Counting while this tab is visible — a session logs automatically when the target is reached."
-                      : "Start the timer, then read here or in the PDF reader. Page progress still tracks automatically in the reader."}
-                  </p>
-                </div>
-                {timerRunning ? (
-                  <Button size="sm" variant="outline" onClick={pauseTimer}>
-                    Pause
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={startTimer}>
-                    Start timer
-                  </Button>
-                )}
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={Math.floor(timerSeconds / 60) === 0}
-                  onClick={() => void logElapsedMinutes()}
-                >
-                  Log minutes
-                </Button>
-                <Button size="xs" variant="ghost" disabled={timerSeconds === 0 && !timerRunning} onClick={resetTimer}>
-                  Reset
-                </Button>
-              </div>
-            ) : null}
-
-            <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-3">
-              <label className="text-xs font-medium text-muted-foreground">
-                Stopped on page
-                <Input
-                  className="mt-1"
-                  inputMode="numeric"
-                  min={currentPage}
-                  max={totalPages}
-                  type="number"
-                  value={pageInput}
-                  onChange={(event) => setPageInput(event.target.value)}
-                  aria-label="Page you stopped on"
-                />
-                <span className="mt-1 block font-normal">
-                  {parsedRule.kind === "pages"
-                    ? "Updates automatically from the PDF reader — type a higher page only for paper books."
-                    : "Tracks from the reader; the timer above logs minutes automatically."}
-                </span>
-              </label>
-              <label className="text-xs font-medium text-muted-foreground">
-                Minutes read (optional)
-                <Input
-                  className="mt-1"
-                  inputMode="numeric"
-                  min={0}
-                  type="number"
-                  value={minutesInput}
-                  onChange={(event) => setMinutesInput(event.target.value)}
-                  aria-label="Minutes read"
-                />
-              </label>
-              <label className="text-xs font-medium text-muted-foreground">
-                Session note (optional)
-                <Input
-                  className="mt-1"
-                  value={sessionNote}
-                  onChange={(event) => setSessionNote(event.target.value)}
-                  placeholder="What stood out?"
-                  aria-label="Session note"
-                />
-              </label>
-            </div>
-
-            {feedback ? (
-              <p role="status" className="text-xs text-muted-foreground">
-                {feedback}
-              </p>
-            ) : null}
-
-            <Dialog open={readerOpen} onOpenChange={setReaderOpen}>
-              <DialogContent showCloseButton={false} className="flex h-[92vh] max-w-5xl flex-col p-0">
-                <DialogHeader className="sr-only">
-                  <DialogTitle>Read {book?.title ?? "book"}</DialogTitle>
-                </DialogHeader>
-                {accountBook ? (
-                  <PdfReader
-                    // Remount per book and resume from this book's server page:
-                    // local reading state can still hold the previous book's
-                    // page in the first tick after switching/creating.
-                    key={accountBook.id}
-                    bookId={accountBook.id}
-                    title={accountBook.title}
-                    storedCurrentPage={accountBook.currentPage}
-                    onProgress={handleReaderProgress}
-                    onClose={() => setReaderOpen(false)}
-                  />
-                ) : null}
-              </DialogContent>
-            </Dialog>
-          </CardContent>
-        </Card>
+                        </CardContent>
+          </Card>
+        </aside>
+        </div>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
