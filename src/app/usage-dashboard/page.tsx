@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PlatformUsage } from "@/components/platform-analytics/platform-usage";
 import { ForbiddenError, UnauthorizedError, ValidationError } from "@/server/dal/errors";
-import { loadRegisteredUsers } from "@/server/dal/registered-users";
+import { loadOwnerAccountStats, loadRegisteredUsers } from "@/server/dal/registered-users";
 import { loadOwnerReport } from "@/server/platform-usage/report";
 
 export const dynamic = "force-dynamic";
@@ -39,5 +39,6 @@ export default async function OwnerUsagePage({
     );
   }
   const [usage, directory] = result;
-  return <PlatformUsage {...usage} directory={directory} />;
+  const accountStats = await loadOwnerAccountStats(usage.window);
+  return <PlatformUsage {...usage} directory={directory} accountStats={accountStats} />;
 }

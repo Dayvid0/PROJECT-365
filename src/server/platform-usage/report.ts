@@ -10,7 +10,7 @@ import {
 import { ValidationError } from "@/server/dal/errors";
 import { libsqlClient } from "@/server/db";
 import { requirePlatformOwner } from "@/server/dal/auth-guard";
-import { platformUsageEnabled } from "./config";
+import { usageConfigGaps } from "./config";
 
 const query = (sql: string, args: InArgs) => ({ sql, args });
 const n = (row: Row | undefined, key: string) => Number(row?.[key] ?? 0);
@@ -142,7 +142,8 @@ export async function summarizeUsage(client: Client, window: UsageWindow) {
 
 export type UsageReport = Awaited<ReturnType<typeof summarizeUsage>>;
 export type OwnerReport =
-  | { state: "disabled" | "unavailable" }
+  | { state: "disabled"; missing: string[] }
+  | { state: "unavailable" }
   | { state: "ready"; data: UsageReport };
 
 export async function loadOwnerReport(
@@ -153,7 +154,8 @@ export async function loadOwnerReport(
   const window = usageWindow(range, through);
   if (!window)
     throw new ValidationError("Use a 7, 30 or 90 day range ending within the last 120 UTC days.");
-  if (!platformUsageEnabled()) return { window, report: { state: "disabled" } };
+  const missing = usageConfigGaps();
+  if (missing.length > 0) return { window, report: { state: "disabled", missing } };
   try {
     return { window, report: { state: "ready", data: await summarizeUsage(libsqlClient, window) } };
   } catch {

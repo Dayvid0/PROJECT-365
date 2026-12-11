@@ -13,6 +13,8 @@ import {
   MonitorSmartphone,
   Repeat2,
   ShieldCheck,
+  UserCheck,
+  UserPlus,
   Users,
   Zap,
 } from "lucide-react";
@@ -29,7 +31,7 @@ import {
   type UsageWindow,
 } from "@/domain/platform-analytics";
 import type { OwnerReport, UsageReport } from "@/server/platform-usage/report";
-import type { RegisteredUsers } from "@/server/dal/registered-users";
+import type { OwnerAccountStats, RegisteredUsers } from "@/server/dal/registered-users";
 import { AccountDirectory } from "./account-directory";
 import s from "./platform-usage.module.css";
 
@@ -230,10 +232,12 @@ export function PlatformUsage({
   report,
   window: w,
   directory,
+  accountStats,
 }: {
   report: OwnerReport;
   window: UsageWindow;
   directory: RegisteredUsers;
+  accountStats: OwnerAccountStats;
 }) {
   const d = report.state === "ready" && report.data.oldest !== null ? report.data : undefined;
   const landingVisits = d?.funnel[0] ?? 0;
@@ -253,13 +257,14 @@ export function PlatformUsage({
           : partial
             ? "Partial history"
             : "Measured usage";
+  const missingConfig = report.state === "disabled" ? report.missing : [];
   const note =
     report.state === "disabled"
-      ? "Collection is off on this deployment. No metrics are available."
+      ? "Collection is off on this deployment, so browser metrics cannot be collected yet. Account figures below are unaffected."
       : report.state === "unavailable"
-        ? "Could not read the usage table. Check the database connection and migration, then refresh."
+        ? "Could not read the usage table."
         : !d
-          ? "There are no retained events through this date. Numbers will appear after a browser opts in and uses Daymark."
+          ? "Collection is on, but there are no retained events through this date — no browser has opted in yet, or the selected period ends before the first opt-in."
           : `Earliest retained observation: ${utcDay(oldest!)} UTC. Only opted-in browsers are included. Earlier traffic is unknown.`;
   const kpis = [
     {
@@ -288,6 +293,47 @@ export function PlatformUsage({
     },
   ];
   const classified = d?.devices.reduce((total, v) => total + v.count, 0) ?? 0;
+  const stats = accountStats.state === "ready" ? accountStats : null;
+  const accountCards = stats
+    ? [
+        {
+          label: "Total accounts",
+          value: number(stats.totalAccounts),
+          icon: Users,
+          note: "All registered accounts right now",
+        },
+        {
+          label: "New sign-ups",
+          value: number(stats.signupsInRange),
+          icon: UserPlus,
+          note: "Accounts created in this period",
+        },
+        {
+          label: "Active accounts",
+          value: number(stats.activeAccountsInRange),
+          icon: Activity,
+          note: `In this period · ${rate(stats.activeAccountsInRange, stats.totalAccounts)} of all accounts`,
+        },
+        {
+          label: "Activated accounts",
+          value: number(stats.activatedAccounts),
+          icon: UserCheck,
+          note: "Accounts that ever logged a habit check-in",
+        },
+        {
+          label: "New sign-ups active",
+          value: number(stats.newSignupsActive),
+          icon: Zap,
+          note: "Created in this period and active in it too",
+        },
+        {
+          label: "Accounts with a habit",
+          value: number(stats.accountsWithActiveHabit),
+          icon: Repeat2,
+          note: "Accounts with at least one active habit",
+        },
+      ]
+    : [];
   return (
     <div className={s.shell}>
       <a className={s.skip} href="#overview">
@@ -349,7 +395,24 @@ export function PlatformUsage({
           <div className={s.notice} role="note">
             <Activity size={18} />
             <p>
-              <strong>{status}.</strong> {note}
+              <strong>{status}.</strong> {note}{" "}
+              {report.state === "disabled" ? (
+                <>
+                  Missing: {missingConfig.join("; ")}. Set these in the production environment
+                  (Vercel → Settings → Environment Variables), then redeploy.
+                </>
+              ) : report.state === "unavailable" ? (
+                <>
+                  If the usage tables were never created on this database, run{" "}
+                  <code>corepack pnpm db:migrate</code> with the production database environment
+                  (migrations 0010–0012), then refresh.
+                </>
+              ) : !d ? (
+                <>
+                  Opt in on the <Link href="/usage-privacy">usage privacy page</Link> with this
+                  browser, then keep using Daymark — visits and feature actions will appear here.
+                </>
+              ) : null}
             </p>
           </div>
           <p className={s.dateLine}>
@@ -390,6 +453,33 @@ export function PlatformUsage({
                 <small>{label}</small>
               </div>
             ))}
+          </section>
+          <section aria-label="Account activity">
+            {stats ? (
+              <>
+                <div className={s.kpis}>
+                  {accountCards.map(({ label, value, note: cardNote, icon: Icon }) => (
+                    <article key={label} className={s.card}>
+                      <div className={s.kpiLabel}>
+                        <span>{label}</span>
+                        <Icon size={17} />
+                      </div>
+                      <strong>{value}</strong>
+                      <p>{cardNote}</p>
+                    </article>
+                  ))}
+                </div>
+                <p className={s.hint}>
+                  Active means at least one habit check-in, completed task, completed focus session, or
+                  reading session in the period. Account figures come from workspace records — they do
+                  not depend on browser measurement opt-in.
+                </p>
+              </>
+            ) : (
+              <article className={s.card}>
+                <p className={s.empty}>Account activity is unavailable. Refresh to try again.</p>
+              </article>
+            )}
           </section>
           <AccountDirectory directory={directory} window={w} />
           <section className={s.primary} aria-label="Visit trends and frequency">
