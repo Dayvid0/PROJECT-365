@@ -16,7 +16,7 @@ export const HABIT_KINDS = ["check_in", "count", "timer"] as const;
 
 export const CADENCE_KINDS = ["daily", "weekly", "interval", "monthly"] as const;
 
-export const CHECKIN_SOURCES = ["manual", "import", "timer", "system", "reading"] as const;
+export const CHECKIN_SOURCES = ["manual", "import", "timer", "system", "reading", "journal"] as const;
 
 export const SCHEDULE_EXCEPTION_KINDS = ["skip", "planned_break"] as const;
 

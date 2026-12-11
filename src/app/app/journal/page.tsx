@@ -11,6 +11,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateJournalEntry, useDeleteJournalEntry, useImportWeeklyJournal, useJournal, useUpdateJournalEntry } from "@/lib/hooks/use-journal";
+import { useHabits, useUpdatePreferences } from "@/lib/hooks/use-workspace";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import type { JournalEntry } from "@/domain/journal";
 import { errorMessage } from "@/lib/api";
 import { isDirtyJournal, journalEditor, type JournalFields } from "@/lib/journal-editor";
@@ -40,6 +43,9 @@ export default function JournalPage() {
   const { data, isLoading, isError } = useJournal(userId, { q: q.trim() || undefined, tag: tag.trim() || undefined });
   const create = useCreateJournalEntry(userId);
   const update = useUpdateJournalEntry(userId);
+  const { habits: journalHabits, user: profile } = useHabits(userId);
+  const updatePreferences = useUpdatePreferences(userId);
+  const linkedJournalHabitId = profile?.journalHabitId ?? null;
   const remove = useDeleteJournalEntry(userId);
   const importWeekly = useImportWeeklyJournal(userId);
 
@@ -127,6 +133,9 @@ export default function JournalPage() {
       // Use the stored values (including normalized tags) as the new baseline.
       setEditor(journalEditor(localDate(), entry));
       navigation?.retainJournalDraft(null);
+      if (linkedJournalHabitId) {
+        celebrateCompletion({ emoji: "📖", label: "Journal saved — habit checked in" });
+      }
     } catch (error) {
       if (afterSave) setDecisionError(errorMessage(error));
       else setSaveError(errorMessage(error));
@@ -223,6 +232,37 @@ export default function JournalPage() {
             <div className="grid gap-1.5">
               <Label htmlFor="journal-tags" className="text-xs">Tags (comma separated)</Label>
               <Input id="journal-tags" value={tags} readOnly={busy} onChange={(e) => changeField("tags", e.target.value)} placeholder="reflection, work" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="journal-habit-link" className="text-xs">Habit checked in on save</Label>
+              <Select
+                value={linkedJournalHabitId ?? "none"}
+                disabled={busy || updatePreferences.isPending}
+                onValueChange={(value) =>
+                  updatePreferences.mutate({ journalHabitId: value === "none" ? null : value })
+                }
+              >
+                <SelectTrigger id="journal-habit-link" className="w-full max-w-xs" aria-label="Habit checked in on journal save">
+                  <SelectValue placeholder="No linked habit" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No linked habit</SelectItem>
+                  {linkedJournalHabitId && !journalHabits.some((habit) => habit.id === linkedJournalHabitId) ? (
+                    <SelectItem value={linkedJournalHabitId}>Linked habit (unavailable)</SelectItem>
+                  ) : null}
+                  {[...journalHabits]
+                    .filter((habit) => habit.isActive)
+                    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+                    .map((habit) => (
+                      <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {linkedJournalHabitId
+                  ? "Saving an entry marks this habit done for that entry's date."
+                  : "Link a habit and saving an entry will check it in automatically."}
+              </p>
             </div>
             {saveError ? <p role="alert" className="text-sm text-destructive">{saveError}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">

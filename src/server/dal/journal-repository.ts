@@ -4,7 +4,14 @@ import { normalizeJournalTags, type JournalEntry } from "@/domain/journal";
 import { weekStartFor } from "@/domain/weekly-review";
 import type { CreateJournalEntryInput, UpdateJournalEntryInput } from "@/domain/validation";
 import { db } from "@/server/db";
-import { journalEntries, weeklyReviews, type JournalEntryRow } from "@/server/db/schema";
+import {
+  habitLogs,
+  habits,
+  journalEntries,
+  userPreferences,
+  weeklyReviews,
+  type JournalEntryRow,
+} from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
 
 function toEntry(row: JournalEntryRow): JournalEntry {
@@ -27,6 +34,49 @@ function escapeLike(value: string): string {
 }
 
 export class JournalRepository {
+  /**
+   * If the user linked a habit to journaling, saving an entry checks that
+   * habit in (complete) for the entry's date. Best effort: a link failure
+   * must never fail the journal save itself.
+   */
+  private async checkInLinkedJournalHabit(userId: string, entryDate: string): Promise<void> {
+    try {
+      const [preference] = await db
+        .select({ journalHabitId: userPreferences.journalHabitId })
+        .from(userPreferences)
+        .where(eq(userPreferences.userId, userId))
+        .limit(1);
+      const habitId = preference?.journalHabitId;
+      if (!habitId) return;
+      const [habit] = await db
+        .select({ id: habits.id, isActive: habits.isActive })
+        .from(habits)
+        .where(and(eq(habits.id, habitId), eq(habits.userId, userId)))
+        .limit(1);
+      if (!habit?.isActive) return;
+      const now = new Date();
+      await db
+        .insert(habitLogs)
+        .values({
+          id: `${userId}:${habitId}:${entryDate}:1`,
+          userId,
+          habitId,
+          date: entryDate,
+          status: 1,
+          occurrence: 1,
+          source: "journal",
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
+          set: { status: 1, source: "journal", editedAt: now, updatedAt: now },
+        });
+    } catch (error) {
+      console.warn("[journal] Linked habit check-in unavailable:", error instanceof Error ? error.name : "unknown");
+    }
+  }
+
   async list(userId: string, opts?: { q?: string; tag?: string; from?: string; to?: string; limit?: number }): Promise<JournalEntry[]> {
     const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 200);
     const conditions = [eq(journalEntries.userId, userId)];
@@ -68,6 +118,7 @@ export class JournalRepository {
       createdAt: now,
       updatedAt: now,
     }).returning();
+    await this.checkInLinkedJournalHabit(userId, input.entryDate);
     return toEntry(row!);
   }
 
@@ -80,7 +131,9 @@ export class JournalRepository {
     if (patch.body !== undefined) values.body = patch.body.trim();
     if (patch.tags !== undefined) values.tags = normalizeJournalTags(patch.tags);
     await db.update(journalEntries).set(values).where(and(eq(journalEntries.userId, userId), eq(journalEntries.id, id)));
-    return this.get(userId, id);
+    const saved = await this.get(userId, id);
+    await this.checkInLinkedJournalHabit(userId, saved.entryDate);
+    return saved;
   }
 
   async delete(userId: string, id: string): Promise<void> {
@@ -113,6 +166,7 @@ export class JournalRepository {
       createdAt: now,
       updatedAt: now,
     }).returning();
+    await this.checkInLinkedJournalHabit(userId, weekStart);
     return toEntry(row!);
   }
 }

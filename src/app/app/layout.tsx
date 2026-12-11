@@ -4,6 +4,7 @@ import { WorkspaceQueryProvider } from "@/components/providers/query-provider";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
 import { WorkspaceNavigationProvider } from "@/components/providers/workspace-navigation";
 import { WorkspaceOfflineBridge } from "@/components/pwa/workspace-offline-bridge";
+import { CompletionCelebrationHost } from "@/components/rewards/completion-celebration-host";
 import { AppShell } from "@/components/shell/app-shell";
 import { requireLiveSession } from "@/server/dal/auth-guard";
 import { isPlatformOwner } from "@/server/platform-usage/config";
@@ -29,6 +30,7 @@ export default async function AppLayout({
     <WorkspaceProvider userId={user.id} displayName={profile.name}>
       <WorkspaceQueryProvider>
         <WorkspaceOfflineBridge />
+        <CompletionCelebrationHost />
         <WorkspaceNavigationProvider key={user.id}>
           <AppShell
             displayName={profile.name}

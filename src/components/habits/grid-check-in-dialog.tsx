@@ -12,6 +12,7 @@ import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import { useLocalTimer, type TimerState } from "@/lib/hooks/use-local-timer";
 import { useCreateException, useDeleteException, useDeleteLog, useOnlineStatus, useUpsertLogs } from "@/lib/hooks/use-workspace";
 import { usePendingCheckIns } from "@/stores/workspace-ui-store";
+import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { CHECK_IN_STATUS_LABEL, gridDayStatus } from "./grid-check-in";
 
 type CheckInFields = Omit<HabitLogEdit, "habitId" | "date" | "occurrence" | "updatedAt">;
@@ -63,6 +64,9 @@ export function GridCheckInDialog({
               const edit = { habitId: habit.id, date, occurrence, updatedAt: new Date().toISOString(), ...fields };
               const log = { status: 0 as const, ...previous, ...edit };
               await upsert.mutateAsync({ month: date.slice(0, 7), updates: [{ edit, log }] });
+              if (fields.status === 1) {
+                celebrateCompletion({ emoji: "🔥", label: `${habit.name} complete` });
+              }
             }}
             onRemove={(occurrence) => removeLog.mutateAsync({ month: date.slice(0, 7), habitId: habit.id, date, occurrence })}
             onExcuse={() => excuse.mutateAsync({ habitId: habit.id, startDate: date, endDate: date, kind: "skip", clearBareMisses: true })}

@@ -584,6 +584,7 @@ export default function ReadingHubPreviewPage() {
         }
       : null);
   const todaySessionMinutes = sessions.find((session) => session.date === todayKey)?.minutes ?? 0;
+  const todaySessionPages = sessions.find((session) => session.date === todayKey)?.pagesRead ?? 0;
   const parsedRule = parseRule(completionRule);
 
   const persistSession = async (nextSession: ReadingSession): Promise<boolean> => {
@@ -1485,6 +1486,9 @@ export default function ReadingHubPreviewPage() {
                     storedCurrentPage={accountBook.currentPage}
                     onProgress={handleReaderProgress}
                     onClose={() => setReaderOpen(false)}
+                    ruleKind={parsedRule.kind}
+                    ruleAmount={parsedRule.amount}
+                    todayBase={parsedRule.kind === "minutes" ? todaySessionMinutes : todaySessionPages}
                   />
                 ) : null}
               </DialogContent>

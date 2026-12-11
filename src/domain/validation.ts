@@ -234,6 +234,7 @@ export const preferencesPatchSchema = z
     quietHoursEnd: timeSchema.optional(),
     dailyReflectionEnabled: z.boolean().optional(),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
+    journalHabitId: z.string().trim().min(1).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "No changes supplied.");
 

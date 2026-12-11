@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Task, TaskPriority, TaskEnergy, TaskStatus } from "@/domain/tasks";
 import { TASK_ENERGIES, TASK_PRIORITIES, TASK_STATUSES } from "@/lib/constants";
 import { useArchiveTask, useCreateRecurrenceRule, useCreateTask, useTasks, useUpdateTask } from "@/lib/hooks/use-tasks";
+import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
 import { PageHeader } from "@/components/ui/page-header";
@@ -203,6 +204,9 @@ export function TasksClient() {
   async function toggleComplete(task: Task) {
     const action = task.status === "completed" ? "reopen" : "complete";
     await updateTask.mutateAsync({ taskId: task.id, action });
+    if (action === "complete") {
+      celebrateCompletion({ emoji: "🎉", label: `Task completed: ${task.title}` });
+    }
   }
 
   function renderTask(task: Task) {

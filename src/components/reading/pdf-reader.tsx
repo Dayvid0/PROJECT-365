@@ -1,11 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize, Minimize, X } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Maximize, Minimize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getBookFile } from "@/lib/reading/pdf-store";
+import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { cn } from "@/lib/utils";
+
+function formatClock(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
 export interface ReaderProgressDelta {
   /** Furthest page viewed this burst (1-based, absolute). */
@@ -45,12 +52,20 @@ export function PdfReader({
   storedCurrentPage,
   onProgress,
   onClose,
+  ruleKind,
+  ruleAmount,
+  todayBase,
 }: {
   bookId: string;
   title: string;
   storedCurrentPage: number;
   onProgress: (delta: ReaderProgressDelta) => void;
   onClose: () => void;
+  /** Daily completion rule snapshot at open time, for live goal signals. */
+  ruleKind?: "pages" | "minutes";
+  ruleAmount?: number;
+  /** Pages read (pages kind) or minutes already logged (minutes kind) today before this session. */
+  todayBase?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -75,6 +90,7 @@ export function PdfReader({
   const [viewMode, setViewMode] = useState<"fit-width" | "fit-page" | "actual">("fit-width");
   const [displayZoomPercent, setDisplayZoomPercent] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [activeDisplaySeconds, setActiveDisplaySeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -113,6 +129,7 @@ export function PdfReader({
         const resume = Math.min(doc.numPages, readPosition(bookId, Math.max(1, storedCurrentPage || 1)));
         burstStartRef.current = resume;
         furthestRef.current = Math.max(resume, Math.min(storedCurrentPage || 1, doc.numPages));
+        sessionBaselineRef.current = furthestRef.current;
         lastSentRef.current = { furthest: furthestRef.current, seconds: 0 };
         setPage(resume);
         setPageInput(String(resume));
@@ -155,12 +172,38 @@ export function PdfReader({
     void rootRef.current?.requestFullscreen?.().catch(() => {});
   }, []);
 
+  // Live daily-goal signals: today's progress before this open (snapshotted
+  // once so hub re-renders don't double-count) plus this session's gains.
+  const [todayBaseSnapshot] = useState(() => todayBase ?? 0);
+  const goalCelebratedRef = useRef(false);
+  const sessionBaselineRef = useRef(1);
+  const [sessionPages, setSessionPages] = useState(0);
+  const todayPageCount = todayBaseSnapshot + sessionPages;
+  const todayMinuteCount = todayBaseSnapshot + Math.floor(activeDisplaySeconds / 60);
+  const goalReached = Boolean(
+    ruleKind && ruleAmount && ruleAmount > 0 &&
+      (ruleKind === "pages" ? todayPageCount >= ruleAmount : todayMinuteCount >= ruleAmount),
+  );
+
+  useEffect(() => {
+    if (!goalReached || goalCelebratedRef.current) return;
+    goalCelebratedRef.current = true;
+    celebrateCompletion({
+      emoji: ruleKind === "minutes" ? "⏱️" : "📚",
+      label:
+        ruleKind === "minutes"
+          ? `${ruleAmount} minutes reached — reading goal achieved for today`
+          : `Done reading for today — ${ruleAmount} pages reached`,
+    });
+  }, [goalReached, ruleKind, ruleAmount]);
+
   const goTo = useCallback((next: number) => {
     setNumPages((total) => {
       const clamped = Math.max(1, Math.min(total || next, next));
       setPage(clamped);
       setPageInput(String(clamped));
       furthestRef.current = Math.max(furthestRef.current, clamped);
+      setSessionPages(Math.max(0, furthestRef.current - sessionBaselineRef.current));
       try { window.localStorage.setItem(positionKey(bookId), String(clamped)); } catch { /* private mode */ }
       return total;
     });
@@ -217,6 +260,7 @@ export function PdfReader({
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") {
         activeSecondsRef.current += 1;
+        setActiveDisplaySeconds(activeSecondsRef.current);
         if (activeSecondsRef.current % 30 === 0) flush();
       }
     }, 1000);
@@ -256,9 +300,18 @@ export function PdfReader({
   };
 
   return (
-    <div ref={rootRef} className="flex h-full flex-col bg-background">
+    <div ref={rootRef} className="relative flex h-full flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{title}</p>
+        {ruleKind === "minutes" && ruleAmount ? (
+          <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums" role="timer" aria-label="Reading time today">
+            ⏱ {formatClock(todayBaseSnapshot * 60 + activeDisplaySeconds)} / {ruleAmount} min today
+          </span>
+        ) : ruleKind === "pages" && ruleAmount ? (
+          <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums" aria-label="Pages read today">
+            📖 {todayPageCount}/{ruleAmount} today
+          </span>
+        ) : null}
         <Button variant="outline" size="sm" onClick={() => goTo(page - 1)} disabled={page <= 1} aria-label="Previous page">
           <ChevronLeft className="size-4" aria-hidden="true" />
         </Button>
@@ -322,6 +375,16 @@ export function PdfReader({
           </div>
         )}
       </div>
+      {goalReached ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-4">
+          <p className="flex items-center gap-2 rounded-full bg-green-600 px-4 py-2 text-sm font-medium text-white shadow-lg">
+            <CheckCircle2 className="size-4" aria-hidden="true" />
+            {ruleKind === "minutes"
+              ? `${ruleAmount} minutes reached — goal achieved for today!`
+              : `Done reading for today — ${ruleAmount} pages reached!`}
+          </p>
+        </div>
+      ) : null}
       <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground" role="status">
         Page {page} of {numPages || "–"} · Progress is saved automatically as you read.
       </p>

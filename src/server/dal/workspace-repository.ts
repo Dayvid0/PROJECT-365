@@ -268,17 +268,19 @@ async function ensurePreferencesSchema(): Promise<void> {
   if (preferencesSchemaPromise) return preferencesSchemaPromise;
 
   preferencesSchemaPromise = (async () => {
-    try {
-      await db.run(
-        sql.raw(
-          "ALTER TABLE `user_preferences` ADD COLUMN `week_starts_on` integer NOT NULL DEFAULT 1"
-        )
-      );
-    } catch (error) {
-      const message = errorText(error);
-      // SQLite cannot add a column that already exists, so a duplicate-column
-      // error simply means the migration already landed and the default (1) is in force.
-      if (!/duplicate column/i.test(message)) throw error;
+    const alters = [
+      "ALTER TABLE `user_preferences` ADD COLUMN `week_starts_on` integer NOT NULL DEFAULT 1",
+      "ALTER TABLE `user_preferences` ADD COLUMN `journal_habit_id` text REFERENCES `habits`(`id`) ON DELETE SET NULL",
+    ];
+    for (const alter of alters) {
+      try {
+        await db.run(sql.raw(alter));
+      } catch (error) {
+        const message = errorText(error);
+        // SQLite cannot add a column that already exists, so a duplicate-column
+        // error simply means that migration already landed.
+        if (!/duplicate column/i.test(message)) throw error;
+      }
     }
   })();
 
@@ -445,6 +447,7 @@ async function getProfile(userId: string): Promise<UserProfile> {
     quietHoursEnd: preference?.quietHoursEnd ?? "07:00",
     dailyReflectionEnabled: preference?.dailyReflectionEnabled ?? true,
     weekStartsOn: preference?.weekStartsOn === 0 ? 0 : 1,
+    journalHabitId: preference?.journalHabitId ?? null,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -1129,6 +1132,14 @@ export const workspaceRepository = {
     patch: PreferencesPatchSchemaType
   ): Promise<UserProfile> {
     await ensurePreferences(userId);
+    if (patch.journalHabitId) {
+      const [linked] = await db
+        .select({ id: habits.id })
+        .from(habits)
+        .where(and(eq(habits.id, patch.journalHabitId), eq(habits.userId, userId), eq(habits.isActive, true)))
+        .limit(1);
+      if (!linked) throw new ValidationError("Linked journal habit not found.");
+    }
     await db.update(userPreferences).set({
       ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
       ...(patch.notificationTime !== undefined ? { notificationTime: patch.notificationTime } : {}),
@@ -1141,6 +1152,7 @@ export const workspaceRepository = {
       ...(patch.quietHoursEnd !== undefined ? { quietHoursEnd: patch.quietHoursEnd } : {}),
       ...(patch.dailyReflectionEnabled !== undefined ? { dailyReflectionEnabled: patch.dailyReflectionEnabled } : {}),
       ...(patch.weekStartsOn !== undefined ? { weekStartsOn: patch.weekStartsOn } : {}),
+      ...(patch.journalHabitId !== undefined ? { journalHabitId: patch.journalHabitId } : {}),
       updatedAt: new Date(),
     }).where(eq(userPreferences.userId, userId));
     return getProfile(userId);

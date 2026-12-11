@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useOverview } from "@/lib/hooks/use-overview";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
+import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { quoteSeed } from "@/lib/quotes/seed";
 import { cn } from "@/lib/utils";
 import styles from "./page.module.css";
@@ -149,6 +150,9 @@ export default function OverviewPage() {
     setPendingTaskId(taskId);
     try {
       await updateTask.mutateAsync({ taskId, action: status === "completed" ? "reopen" : "complete" });
+      if (status !== "completed") {
+        celebrateCompletion({ emoji: "🎉", label: `Task completed: ${label}` });
+      }
     } catch {
       setTaskError(`Could not update “${label}”. Try again.`);
     } finally {

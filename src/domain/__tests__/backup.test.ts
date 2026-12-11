@@ -30,6 +30,7 @@ const profile: UserProfile = {
   quietHoursEnd: "06:30",
   dailyReflectionEnabled: true,
   weekStartsOn: 1,
+  journalHabitId: null,
   createdAt,
 };
 

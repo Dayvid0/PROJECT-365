@@ -14,7 +14,7 @@ export type HabitKind = "check_in" | "count" | "timer";
 
 export type CadenceKind = "daily" | "weekly" | "interval" | "monthly";
 
-export type CheckInSource = "manual" | "import" | "timer" | "system" | "reading";
+export type CheckInSource = "manual" | "import" | "timer" | "system" | "reading" | "journal";
 
 export type ScheduleExceptionKind = "skip" | "planned_break";
 
@@ -55,6 +55,8 @@ export interface UserProfile {
   quietHoursEnd: string;
   dailyReflectionEnabled: boolean;
   weekStartsOn: WeekStart;
+  /** Habit auto-checked-in when a journal entry is saved (null = none). */
+  journalHabitId: string | null;
   createdAt: string;
 }
 
