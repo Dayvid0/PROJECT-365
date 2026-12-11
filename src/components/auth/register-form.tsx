@@ -106,7 +106,7 @@ export function RegisterForm({
             maxLength={128}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="At least 8 characters"
+            placeholder="At least 12 characters"
           />
           <button
             className={styles.reveal}

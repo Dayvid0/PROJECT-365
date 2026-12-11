@@ -14,6 +14,27 @@ export const platformBrowserConsents = sqliteTable(
 );
 
 // There is deliberately no account foreign key, free-text payload or authentication session ID.
+/**
+ * First-party error monitoring (owner dashboard). Deliberately minimal:
+ * no user/visitor identifier, no stack traces, no request payloads — just a
+ * sanitized name/message, the fixed screen vocabulary, and the HTTP status
+ * for server errors. Client beacons require the same browser consent as
+ * usage events; server errors are recorded from the API error boundary.
+ */
+export const platformErrors = sqliteTable(
+  "platform_errors",
+  {
+    id: text("id").primaryKey(),
+    occurredAt: integer("occurred_at").notNull(),
+    source: text("source", { enum: ["client", "server"] }).notNull(),
+    name: text("name").notNull(),
+    message: text("message").notNull(),
+    screen: text("screen", { enum: SCREENS }),
+    status: integer("status"),
+  },
+  (t) => [index("platform_errors_time_idx").on(t.occurredAt)]
+);
+
 export const platformEvents = sqliteTable(
   "platform_events",
   {

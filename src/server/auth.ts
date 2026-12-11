@@ -40,8 +40,26 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
-    minPasswordLength: 8,
+    // Raised from 8 to 12: enforced on sign-up/reset/change only. Sign-in
+    // never checks minimum length, so existing accounts are not locked out.
+    minPasswordLength: 12,
     maxPasswordLength: 128,
+  },
+  // Explicit auth rate limits (Better Auth defaults are stricter on sign-in
+  // bursts; these are the sustained per-IP budgets). Memory storage is
+  // per-instance on serverless — it blunts naive brute force but is not a
+  // distributed limiter; IP identity comes from the trusted platform headers.
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 100,
+    storage: "memory",
+    customRules: {
+      "/sign-in/email": { window: 60, max: 10 },
+      "/sign-up/email": { window: 60, max: 10 },
+      "/request-password-reset": { window: 300, max: 5 },
+      "/send-verification-email": { window: 300, max: 5 },
+    },
   },
   ...(googleSocialProviders ? { socialProviders: googleSocialProviders } : {}),
   account: {
@@ -62,6 +80,12 @@ export const auth = betterAuth({
     },
   },
   advanced: {
+    ipAddress: {
+      // Vercel's trusted edge headers; explicit so rate limiting keys on the
+      // real client IP instead of falling back to one shared bucket.
+      ipAddressHeaders: ["x-forwarded-for", "x-real-ip"],
+      disableIpTracking: false,
+    },
     useSecureCookies: isProduction,
     defaultCookieAttributes: {
       httpOnly: true,

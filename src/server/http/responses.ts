@@ -1,5 +1,6 @@
 import { ZodError } from "zod";
 import { DalError } from "@/server/dal/errors";
+import { recordPlatformError } from "@/server/platform-usage/errors";
 
 export function jsonError(status: number, code: string, message: string): Response {
   return Response.json({ error: { code, message } }, { status });
@@ -18,6 +19,13 @@ export function routeErrorResponse(error: unknown): Response {
   }
 
   console.error("[api] Unhandled error:", error);
+  // Owner-visible error monitoring (best effort; never delays or breaks the response).
+  void recordPlatformError({
+    source: "server",
+    name: error instanceof Error ? error.name : "Error",
+    message: error instanceof Error ? error.message : "Unhandled server error",
+    status: 500,
+  });
   return jsonError(500, "INTERNAL_ERROR", "Something went wrong. Please try again.");
 }
 

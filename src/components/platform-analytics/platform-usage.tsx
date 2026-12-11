@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BarChart3,
+  Bug,
   CalendarDays,
   Download,
   Eye,
@@ -30,6 +31,7 @@ import {
   utcDay,
   type UsageWindow,
 } from "@/domain/platform-analytics";
+import type { OwnerErrorStats } from "@/server/platform-usage/errors";
 import type { OwnerReport, UsageReport } from "@/server/platform-usage/report";
 import type { OwnerAccountStats, RegisteredUsers } from "@/server/dal/registered-users";
 import { AccountDirectory } from "./account-directory";
@@ -233,11 +235,13 @@ export function PlatformUsage({
   window: w,
   directory,
   accountStats,
+  errorStats,
 }: {
   report: OwnerReport;
   window: UsageWindow;
   directory: RegisteredUsers;
   accountStats: OwnerAccountStats;
+  errorStats: OwnerErrorStats;
 }) {
   const d = report.state === "ready" && report.data.oldest !== null ? report.data : undefined;
   const landingVisits = d?.funnel[0] ?? 0;
@@ -633,6 +637,51 @@ export function PlatformUsage({
               </table>
             ) : (
               <p className={s.empty}>No feature actions recorded in this period yet.</p>
+            )}
+          </article>
+          <article className={s.card}>
+            <Heading
+              label="Error monitoring"
+              title="What broke?"
+              detail="Sanitized error names/messages from the API boundary and opted-in browsers. No payloads, stacks, or user identifiers."
+              extra={<Bug size={20} />}
+            />
+            {errorStats.state === "unavailable" ? (
+              <p className={s.empty}>
+                Error table unavailable. Run <code>corepack pnpm db:migrate</code> with the
+                production database environment (migration 0024), then refresh.
+              </p>
+            ) : errorStats.totalInRange === 0 ? (
+              <p className={s.empty}>No errors recorded in this period.</p>
+            ) : (
+              <>
+                <p className={s.inset}>
+                  <b>{number(errorStats.totalInRange)}</b> errors in range ·{" "}
+                  {number(errorStats.serverInRange)} server · {number(errorStats.clientInRange)} client
+                </p>
+                <table className={s.events}>
+                  <thead>
+                    <tr>
+                      <th>Error</th>
+                      <th>Source</th>
+                      <th>Count</th>
+                      <th>Last seen (UTC)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {errorStats.top.map((row) => (
+                      <tr key={`${row.source}-${row.name}-${row.message}`}>
+                        <th>
+                          {row.name}: {row.message}
+                        </th>
+                        <td>{row.source}</td>
+                        <td>{number(row.count)}</td>
+                        <td>{new Date(row.lastSeenAt).toISOString().slice(0, 16).replace("T", " ")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
             )}
           </article>
           <article className={s.card}>

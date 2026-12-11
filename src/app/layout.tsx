@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Newsreader } from "next/font/google";
 import { PlatformAnalyticsRegistrar } from "@/components/platform-analytics/platform-analytics-registrar";
+import { PlatformErrorBeacon } from "@/components/platform-analytics/platform-error-beacon";
+import { UsageConsentPrompt } from "@/components/platform-analytics/usage-consent-prompt";
 import { ServiceWorkerRegistrar } from "@/components/pwa/service-worker-registrar";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -54,6 +56,8 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <ServiceWorkerRegistrar />
           {platformUsageEnabled() && <PlatformAnalyticsRegistrar />}
+          {platformUsageEnabled() && <PlatformErrorBeacon />}
+          {platformUsageEnabled() && <UsageConsentPrompt />}
           <div data-daymark-toast-host><Toaster richColors closeButton /></div>
           {children}
         </ThemeProvider>

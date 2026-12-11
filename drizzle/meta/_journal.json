@@ -169,6 +169,13 @@
       "when": 1796669669442,
       "tag": "0023_phase2e_focus_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797050000000,
+      "tag": "0024_platform_errors",
+      "breakpoints": true
     }
   ]
 }

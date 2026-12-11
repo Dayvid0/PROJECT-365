@@ -29,7 +29,10 @@ import { POST as createHabit } from "@/app/api/workspace/habits/route";
 import { PUT as saveLogs } from "@/app/api/workspace/logs/route";
 import { PUT as saveReview } from "@/app/api/workspace/weekly-review/route";
 import OwnerPage from "@/app/usage-dashboard/page";
+import { routeErrorResponse } from "@/server/http/responses";
+import { POST as reportError } from "@/app/api/platform/errors/route";
 import { appendEvent, consentingVisitor } from "../collection";
+import { loadOwnerErrors } from "../errors";
 import { summarizeUsage } from "../report";
 
 const origin = "https://daymark.example";
@@ -67,7 +70,12 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await client.batch(
-    ["DELETE FROM platform_events", "DELETE FROM platform_browser_consents", "DELETE FROM users"],
+    [
+      "DELETE FROM platform_events",
+      "DELETE FROM platform_browser_consents",
+      "DELETE FROM platform_errors",
+      "DELETE FROM users",
+    ],
     "write"
   );
   await db.insert(users).values([
@@ -410,4 +418,51 @@ it("measures successful workspace mutations without importing personal content i
   ]) {
     expect(text + collected).not.toContain(privateValue);
   }
+});
+
+it("records server and consented client errors for the owner only", async () => {
+  // Client beacon without consent is silently dropped.
+  const anon = await reportError(
+    request({ id: randomUUID(), name: "TypeError", message: "anon boom" }),
+  );
+  expect(anon.status).toBe(204);
+  expect((await client.execute("SELECT count(*) AS n FROM platform_errors")).rows[0]?.n).toBe(0);
+
+  // Server 500s are recorded from the shared error boundary.
+  const warning = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(routeErrorResponse(new Error("kaboom")).status).toBe(500);
+  } finally {
+    warning.mockRestore();
+  }
+  await vi.waitFor(async () => {
+    const rows = (await client.execute("SELECT source, name, message FROM platform_errors")).rows;
+    expect(rows).toEqual([expect.objectContaining({ source: "server", name: "Error", message: "kaboom" })]);
+  });
+
+  // Consented client beacon is recorded once (idempotent by id).
+  const cookie = await optIn();
+  const body = { id: randomUUID(), name: "TypeError", message: "client boom", screen: "today" };
+  expect((await reportError(request(body, cookie))).status).toBe(204);
+  expect((await reportError(request(body, cookie))).status).toBe(204);
+
+  const window = usageWindow();
+  if (!window) throw new Error("Expected a usage window");
+  authAs(member);
+  await expect(loadOwnerErrors(window)).rejects.toBeInstanceOf(ForbiddenError);
+  authAs(owner);
+  const stats = await loadOwnerErrors(window);
+  expect(stats.state).toBe("ready");
+  if (stats.state === "ready") {
+    expect(stats.totalInRange).toBe(2);
+    expect(stats.serverInRange).toBe(1);
+    expect(stats.clientInRange).toBe(1);
+    expect(stats.top).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Error", message: "kaboom", source: "server", count: 1 }),
+        expect.objectContaining({ name: "TypeError", message: "client boom", source: "client", count: 1 }),
+      ]),
+    );
+  }
+  expect(renderToStaticMarkup(await page())).toContain("What broke?");
 });
