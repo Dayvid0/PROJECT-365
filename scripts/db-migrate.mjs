@@ -7,22 +7,23 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 const migrationsFolder = "drizzle";
 const config = { migrationsFolder };
 
-// A running app may already have applied the only statement in migration 0017.
-// SQLite has no ADD COLUMN IF NOT EXISTS. Reconcile only that known schema
-// change, only when it is next in the journal; never skip other migrations.
-async function reconcileWeekStart(client) {
+// A running app may already have applied the only statement of a single-ALTER
+// migration via its runtime self-heal (0017 week_starts_on, 0026 journal link).
+// SQLite has no ADD COLUMN IF NOT EXISTS. Reconcile only those known schema
+// changes, only when each is next in the journal; never skip other migrations.
+async function reconcileAddColumn(client, { tag, columnName, expectedSql, matchesColumn }) {
   const { rows } = await client.execute("PRAGMA table_info('user_preferences')");
-  const column = rows.find((row) => row.name === "week_starts_on");
+  const column = rows.find((row) => row.name === columnName);
   if (!column) return;
 
   const { entries } = JSON.parse(readFileSync(`${migrationsFolder}/meta/_journal.json`, "utf8"));
-  const index = entries.findIndex(({ tag }) => tag === "0017_special_maestro");
+  const index = entries.findIndex((entry) => entry.tag === tag);
   const migrations = readMigrationFiles(config);
   const previous = migrations[index - 1];
   const current = migrations[index];
   if (!previous || !current || current.sql.length !== 1 ||
-      current.sql[0].trim() !== "ALTER TABLE `user_preferences` ADD `week_starts_on` integer DEFAULT 1 NOT NULL;") {
-    throw new Error("Cannot reconcile week start: migration 0017 does not match the known schema change.");
+      current.sql[0].trim() !== expectedSql) {
+    throw new Error(`Cannot reconcile ${columnName}: migration ${tag} does not match the known schema change.`);
   }
 
   const tx = await client.transaction("write");
@@ -31,10 +32,10 @@ async function reconcileWeekStart(client) {
     const latest = Number(history[0]?.latest);
     if (latest >= current.folderMillis) return;
     if (latest !== previous.folderMillis) {
-      throw new Error("Cannot reconcile week start: migration 0016 must be the latest recorded migration.");
+      throw new Error(`Cannot reconcile ${columnName}: migration ${entries[index - 1].tag} must be the latest recorded migration.`);
     }
-    if (String(column.type).toUpperCase() !== "INTEGER" || Number(column.notnull) !== 1 || String(column.dflt_value) !== "1") {
-      throw new Error("Cannot reconcile week start: the existing column does not match INTEGER NOT NULL DEFAULT 1.");
+    if (!matchesColumn(column)) {
+      throw new Error(`Cannot reconcile ${columnName}: the existing column does not match the expected shape.`);
     }
 
     await tx.execute({
@@ -42,10 +43,31 @@ async function reconcileWeekStart(client) {
       args: [current.hash, current.folderMillis],
     });
     await tx.commit();
-    console.log("Recorded migration 0017 for the existing week-start column.");
+    console.log(`Recorded migration ${tag} for the existing ${columnName} column.`);
   } finally {
     tx.close();
   }
+}
+
+async function reconcileWeekStart(client) {
+  await reconcileAddColumn(client, {
+    tag: "0017_special_maestro",
+    columnName: "week_starts_on",
+    expectedSql: "ALTER TABLE `user_preferences` ADD `week_starts_on` integer DEFAULT 1 NOT NULL;",
+    matchesColumn: (column) =>
+      String(column.type).toUpperCase() === "INTEGER" && Number(column.notnull) === 1 && String(column.dflt_value) === "1",
+  });
+}
+
+async function reconcileJournalHabitLink(client) {
+  await reconcileAddColumn(client, {
+    tag: "0026_journal_habit_link",
+    columnName: "journal_habit_id",
+    expectedSql:
+      "ALTER TABLE `user_preferences` ADD `journal_habit_id` text REFERENCES `habits`(`id`) ON DELETE SET NULL;",
+    matchesColumn: (column) =>
+      String(column.type).toUpperCase() === "TEXT" && Number(column.notnull) === 0,
+  });
 }
 
 async function main() {
@@ -57,6 +79,7 @@ async function main() {
   });
   try {
     await reconcileWeekStart(client);
+    await reconcileJournalHabitLink(client);
     await migrate(drizzle(client), config);
     console.log("Database migrations are up to date.");
   } finally {
