@@ -27,6 +27,18 @@ export const sessions = sqliteTable(
   (table) => [index("sessions_user_id_idx").on(table.userId)]
 );
 
+/**
+ * Per-account sign-in lockout state, keyed by normalized email (tracked for
+ * unknown addresses too, so lock responses reveal nothing about existence).
+ * Rows are pruned after 7 days idle by the recording path.
+ */
+export const loginAttempts = sqliteTable("login_attempts", {
+  email: text("email").primaryKey(),
+  failures: integer("failures").notNull().default(0),
+  lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
 export const accounts = sqliteTable(
   "accounts",
   {

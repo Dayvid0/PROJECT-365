@@ -40,15 +40,17 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
-    // Raised from 8 to 12: enforced on sign-up/reset/change only. Sign-in
-    // never checks minimum length, so existing accounts are not locked out.
-    minPasswordLength: 12,
+    // Owner-set minimum (12 briefly, reverted to 8): enforced on
+    // sign-up/reset/change only. Sign-in never checks minimum length.
+    minPasswordLength: 8,
     maxPasswordLength: 128,
   },
   // Explicit auth rate limits (Better Auth defaults are stricter on sign-in
   // bursts; these are the sustained per-IP budgets). Memory storage is
   // per-instance on serverless — it blunts naive brute force but is not a
   // distributed limiter; IP identity comes from the trusted platform headers.
+  // Per-account lockouts (5 failures -> 15 min) live in the auth route
+  // wrapper (dal/login-attempts), layered under these IP limits.
   rateLimit: {
     enabled: true,
     window: 60,
