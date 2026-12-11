@@ -292,8 +292,8 @@ function BookArt({
   );
 }
 
-/** A book standing on the shelf: front cover with spine + page-block faces for depth. */
-function ShelfBook({
+/** Compact shelf-rail row: mini 3D book (cover + spine) beside title/progress. */
+function ShelfRow({
   bookId,
   coverImageUrl,
   title,
@@ -318,19 +318,27 @@ function ShelfBook({
       onClick={onSelect}
       aria-pressed={selected}
       data-selected={selected}
-      className={bookStyles.bookCard}
+      className={cn(
+        bookStyles.bookCard,
+        "flex w-full items-center gap-3 rounded-lg border border-border bg-card p-2.5 pr-3 transition-colors",
+        selected && "border-primary bg-primary/5",
+      )}
     >
-      <span className={cn(bookStyles.book3d, "block")}>
-        <span className={bookStyles.spine} aria-hidden="true" />
-        <span className={bookStyles.pages} aria-hidden="true" />
+      <span
+        className={cn(bookStyles.book3d, "block w-11 shrink-0")}
+        style={{ "--depth": "10px" } as React.CSSProperties}
+        aria-hidden="true"
+      >
+        <span className={bookStyles.spine} />
+        <span className={bookStyles.pages} />
         <span className={cn(bookStyles.front, "block aspect-[3/4]")}>
           <BookArt bookId={bookId} coverImageUrl={coverImageUrl} title={title} author={author} />
         </span>
       </span>
-      <span className="mt-3 block min-w-0">
+      <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{author}</span>
-        <span className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <span>{pagesLabel}</span>
           <span className="tabular-nums">{formatPercent(percent)} complete</span>
         </span>
@@ -1074,19 +1082,19 @@ export default function ReadingHubPreviewPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-medium text-muted-foreground">
                 Title
-                <Input className="mt-1" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
+                <Input className="mt-1 h-8 text-sm" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
               </label>
               <label className="text-xs font-medium text-muted-foreground">
                 Author
-                <Input className="mt-1" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
+                <Input className="mt-1 h-8 text-sm" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
               </label>
               <label className="text-xs font-medium text-muted-foreground">
                 Total pages
-                <Input className="mt-1" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
+                <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
               </label>
               <label className="text-xs font-medium text-muted-foreground">
                 Current page
-                <Input className="mt-1" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
+                <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
               </label>
               <label className="text-xs font-medium text-muted-foreground sm:col-span-2">
                 Link to habit (optional)
@@ -1131,14 +1139,14 @@ export default function ReadingHubPreviewPage() {
         <img
           src={(getImageById("reading-03") ?? pickImageForCategory("reading", { slot: "reading-hero" })).src}
           alt=""
-          className="h-44 w-full object-cover sm:h-56"
+          className="h-36 w-full object-cover sm:h-44"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10" aria-hidden="true" />
         <div className="absolute inset-0 flex max-w-xl flex-col justify-center p-6 text-white sm:p-8">
           <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] uppercase">
             <BookOpen className="size-3.5" aria-hidden="true" /> Your private reading room
           </p>
-          <h2 className="mt-2 font-[var(--font-newsreader)] text-3xl leading-tight font-medium sm:text-4xl">
+          <h2 className="mt-2 font-[var(--font-newsreader)] text-2xl leading-tight font-medium sm:text-3xl">
             A little more room to read.
           </h2>
           <p className="mt-2 text-sm text-white/85">Keep your place, notice what stays with you, and return when you&apos;re ready.</p>
@@ -1149,61 +1157,52 @@ export default function ReadingHubPreviewPage() {
         </div>
       </div>
 
-      <div className="space-y-6">
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_1.7fr]">
         <Card className="border-border bg-card">
-          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                Your collection · {String(accountBooks.length).padStart(2, "0")} books
-              </p>
-              <CardTitle className="mt-1 font-[var(--font-newsreader)] text-2xl">On the shelf</CardTitle>
-              <CardDescription>Saved to your account. Qualifying sessions can sync to a linked reading habit log.</CardDescription>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <Input
-                  className="h-9 w-48 pl-8"
-                  value={shelfQuery}
-                  onChange={(event) => setShelfQuery(event.target.value)}
-                  placeholder="Find a book"
-                  aria-label="Find a book"
-                />
-              </div>
-              <Button variant="outline" size="sm" onClick={() => pdfCreateInputRef.current?.click()} disabled={createBook.isPending}>
-                <Upload className="size-4" aria-hidden="true" /> Add PDF
-              </Button>
+          <CardHeader>
+            <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              Your collection · {String(accountBooks.length).padStart(2, "0")} books
+            </p>
+            <CardTitle className="mt-1 font-[var(--font-newsreader)] text-2xl">On the shelf</CardTitle>
+            <CardDescription>Pick up where you left off.</CardDescription>
+            <div className="relative mt-3">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input
+                className="h-8 w-full pl-8 text-sm"
+                value={shelfQuery}
+                onChange={(event) => setShelfQuery(event.target.value)}
+                placeholder="Find a book"
+                aria-label="Find a book"
+              />
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
             {visibleBooks.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
+              <p className="py-4 text-center text-sm text-muted-foreground">
                 {shelfQuery.trim()
                   ? `No books match “${shelfQuery.trim()}”.`
                   : "No books on the shelf yet — upload a PDF or add one below."}
               </p>
             ) : (
-              <>
-                <div className="grid grid-cols-2 gap-4 pt-2 pb-1 sm:grid-cols-3 lg:grid-cols-5">
-                  {visibleBooks.map((entry) => {
-                    const entryPage = entry.id === accountBook.id ? currentPage : entry.currentPage;
-                    return (
-                      <ShelfBook
-                        key={entry.id}
-                        bookId={entry.id}
-                        coverImageUrl={entry.coverImageUrl}
-                        title={entry.title}
-                        author={entry.author}
-                        selected={entry.id === accountBook.id}
-                        pagesLabel={`${entryPage} / ${entry.totalPages} pages`}
-                        percent={entry.totalPages > 0 ? Math.min(1, entryPage / entry.totalPages) : 0}
-                        onSelect={() => setSelectedBookId(entry.id)}
-                      />
-                    );
-                  })}
-                </div>
+              <div className="space-y-2">
+                {visibleBooks.map((entry) => {
+                  const entryPage = entry.id === accountBook.id ? currentPage : entry.currentPage;
+                  return (
+                    <ShelfRow
+                      key={entry.id}
+                      bookId={entry.id}
+                      coverImageUrl={entry.coverImageUrl}
+                      title={entry.title}
+                      author={entry.author}
+                      selected={entry.id === accountBook.id}
+                      pagesLabel={`${entryPage} / ${entry.totalPages} pages`}
+                      percent={entry.totalPages > 0 ? Math.min(1, entryPage / entry.totalPages) : 0}
+                      onSelect={() => setSelectedBookId(entry.id)}
+                    />
+                  );
+                })}
                 <div className={bookStyles.shelfPlank} aria-hidden="true" />
-              </>
+              </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -1222,21 +1221,21 @@ export default function ReadingHubPreviewPage() {
             <div className="space-y-2 border-t border-border pt-3">
               <p className="text-xs font-medium text-muted-foreground">Or add a paper book manually</p>
               <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs font-medium text-muted-foreground">
+                <label className="col-span-2 text-xs font-medium text-muted-foreground">
                   Title
-                  <Input className="mt-1" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
+                  <Input className="mt-1 h-8 text-sm" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
                 </label>
-                <label className="text-xs font-medium text-muted-foreground">
+                <label className="col-span-2 text-xs font-medium text-muted-foreground">
                   Author
-                  <Input className="mt-1" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
+                  <Input className="mt-1 h-8 text-sm" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
                 </label>
                 <label className="text-xs font-medium text-muted-foreground">
                   Total pages
-                  <Input className="mt-1" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
+                  <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
                 </label>
                 <label className="text-xs font-medium text-muted-foreground">
                   Current page
-                  <Input className="mt-1" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
+                  <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
                 </label>
                 <label className="col-span-2 text-xs font-medium text-muted-foreground">
                   Link to habit (optional)
@@ -1260,7 +1259,7 @@ export default function ReadingHubPreviewPage() {
           </CardContent>
         </Card>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[1.7fr_1fr]">
+        <div className="min-w-0 space-y-6">
         <Card className="border-border bg-card">
           <CardHeader>
             <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Currently open</p>
@@ -1390,7 +1389,7 @@ export default function ReadingHubPreviewPage() {
               <label className="text-xs font-medium text-muted-foreground">
                 Stopped on page
                 <Input
-                  className="mt-1"
+                  className="mt-1 h-8 text-sm"
                   inputMode="numeric"
                   min={currentPage}
                   max={totalPages}
@@ -1408,7 +1407,7 @@ export default function ReadingHubPreviewPage() {
               <label className="text-xs font-medium text-muted-foreground">
                 Minutes read (optional)
                 <Input
-                  className="mt-1"
+                  className="mt-1 h-8 text-sm"
                   inputMode="numeric"
                   min={0}
                   type="number"
@@ -1420,7 +1419,7 @@ export default function ReadingHubPreviewPage() {
               <label className="text-xs font-medium text-muted-foreground">
                 Session note (optional)
                 <Input
-                  className="mt-1"
+                  className="mt-1 h-8 text-sm"
                   value={sessionNote}
                   onChange={(event) => setSessionNote(event.target.value)}
                   placeholder="What stood out?"
@@ -1498,8 +1497,8 @@ export default function ReadingHubPreviewPage() {
             ) : null}
 
                       <Card className="border-border bg-card">
-            <CardContent className="space-y-4 pt-6">
-<div className="space-y-4">
+            <CardContent className="pt-6">
+            <div className="grid gap-4 md:grid-cols-2">
               <div
                 className={styles.statusRow}
                 style={{ flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
