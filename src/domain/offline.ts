@@ -1,5 +1,5 @@
 /**
- * Framework-free rules for Daymark's offline caches.
+ * Framework-free rules for ETHOS's offline caches.
  *
  * `public/sw.js` keeps a deliberately small copy of these rules because a
  * service worker cannot import application modules. Keep both files in sync.
@@ -36,7 +36,8 @@ const CACHEABLE_API_PATHS = new Set([
 const SNAPSHOT_PATH = /^\/api\/workspace\/snapshots\/\d{4}-(0[1-9]|1[0-2])$/;
 
 const CACHEABLE_STATIC_PATHS = new Set([
-  "/icon.svg",
+  "/favicon.ico",
+  "/apple-touch-icon.png",
   "/manifest.webmanifest",
   "/offline",
 ]);

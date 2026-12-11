@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const fixture = await vi.hoisted(async () => {
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const dir = mkdtempSync(`${tmpdir()}/daymark-usage-`);
+  const dir = mkdtempSync(`${tmpdir()}/ethos-usage-`);
   process.env.TURSO_DATABASE_URL = `file:${dir}/test.db`;
   return { dir, session: vi.fn() };
 });
@@ -35,7 +35,7 @@ import { appendEvent, consentingVisitor } from "../collection";
 import { loadOwnerErrors } from "../errors";
 import { summarizeUsage } from "../report";
 
-const origin = "https://daymark.example";
+const origin = "https://ethos.example";
 const owner = "owner-in-this-database";
 const member = "ordinary-account";
 const ownerName = "Example Owner", memberName = "Example Member";

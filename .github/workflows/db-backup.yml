@@ -30,8 +30,8 @@ jobs:
         run: node scripts/db-dump.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: daymark-db-backup-${{ github.run_id }}
-          path: .backups/daymark-dump-*.json
+          name: ethos-db-backup-${{ github.run_id }}
+          path: .backups/ethos-dump-*.json
           retention-days: 90
           if-no-files-found: error
           # .backups is a dot-directory; without this the dump file is invisible to the upload.

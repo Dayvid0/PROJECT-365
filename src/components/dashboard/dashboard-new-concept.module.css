@@ -1,5 +1,5 @@
 /* New dashboard concept — preview styles. Editorial layer on top of the shared
-   Tailwind primitives and the Daymark CSS tokens (paper, cream, lime, sage). */
+   Tailwind primitives and the ETHOS CSS tokens (paper, cream, lime, sage). */
 
 .page {
   width: min(72rem, 100%);

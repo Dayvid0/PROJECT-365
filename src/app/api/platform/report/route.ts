@@ -65,7 +65,7 @@ export async function GET(request: Request) {
       {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="daymark-usage-${window.days}d-${utcDay(window.lastDay)}.csv"`,
+          "Content-Disposition": `attachment; filename="ethos-usage-${window.days}d-${utcDay(window.lastDay)}.csv"`,
           "Cache-Control": "private, no-store",
         },
       }

@@ -42,12 +42,12 @@ export function CompletionCelebrationHost() {
   return (
     <>
       <div className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center" aria-hidden="true">
-        <span key={burst.id} className="daymark-celebrate-main relative text-7xl select-none">
+        <span key={burst.id} className="ethos-celebrate-main relative text-7xl select-none">
           {burst.emoji}
           {BURST_OFFSETS.map((offset, index) => (
             <span
               key={index}
-              className="daymark-celebrate-satellite absolute top-1/2 left-1/2 text-2xl select-none"
+              className="ethos-celebrate-satellite absolute top-1/2 left-1/2 text-2xl select-none"
               style={
                 {
                   "--burst-x": `${offset.x}px`,

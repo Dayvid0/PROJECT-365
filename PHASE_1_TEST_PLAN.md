@@ -1,4 +1,4 @@
-# Daymark — Phase 1 Test Plan
+# ETHOS — Phase 1 Test Plan
 
 **Status:** Plan only.
 **Scope:** tasks, planner, Overview, navigation, backup compatibility, and regression protection for habits/finance.

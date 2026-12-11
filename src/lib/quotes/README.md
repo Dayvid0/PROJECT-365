@@ -1,6 +1,6 @@
 # Daily quotes
 
-Daymark vendors a curated snapshot of the [QuoteSlate API](https://github.com/Musheer360/QuoteSlate) dataset instead of calling the hosted service at runtime. QuoteSlate is MIT-licensed; its README asks projects to credit the API and to cache or self-host the data for public apps.
+ETHOS vendors a curated snapshot of the [QuoteSlate API](https://github.com/Musheer360/QuoteSlate) dataset instead of calling the hosted service at runtime. QuoteSlate is MIT-licensed; its README asks projects to credit the API and to cache or self-host the data for public apps.
 
 The runtime path is database-backed:
 

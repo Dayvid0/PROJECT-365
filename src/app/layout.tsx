@@ -29,7 +29,13 @@ export const metadata: Metadata = {
   description: APP_TAGLINE,
   applicationName: APP_NAME,
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg" },
+  icons: {
+    icon: [
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -38,8 +44,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F5F4ED" },
-    { media: "(prefers-color-scheme: dark)", color: "#181C17" },
+    { media: "(prefers-color-scheme: light)", color: "#F5F1E8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0B0D" },
   ],
 };
 
@@ -53,12 +59,12 @@ export default function RootLayout({
             hydration. An inline <script> here was rejected by React 19 hydration
             ("Encountered a script tag while rendering React component"), so the
             stored/system theme is applied post-hydration instead. */}
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
           <ServiceWorkerRegistrar />
           {platformUsageEnabled() && <PlatformAnalyticsRegistrar />}
           {platformUsageEnabled() && <PlatformErrorBeacon />}
           {platformUsageEnabled() && <UsageConsentPrompt />}
-          <div data-daymark-toast-host><Toaster richColors closeButton /></div>
+          <div data-ethos-toast-host><Toaster richColors closeButton /></div>
           {children}
         </ThemeProvider>
       </body>

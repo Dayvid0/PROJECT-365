@@ -14,7 +14,7 @@ export interface LibraryImage {
   alt: string;
   width: number;
   height: number;
-  /** Where the asset came from. Use "Daymark original" for first-party assets. */
+  /** Where the asset came from. Use "ETHOS original" for first-party assets. */
   sourceUrl: string;
   creator: string;
   licenseName: string;

@@ -25,7 +25,7 @@ export async function clearWorkspaceDevice(): Promise<void> {
   }
 
   if ("caches" in window) {
-    await Promise.all((await caches.keys()).filter((key) => /^daymark-(?:meta|private)-v\d+/.test(key))
+    await Promise.all((await caches.keys()).filter((key) => /^ethos-(?:meta|private)-v\d+/.test(key))
       .map((key) => caches.delete(key))).catch(() => undefined);
   }
 }

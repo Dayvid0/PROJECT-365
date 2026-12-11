@@ -13,7 +13,7 @@ import styles from "./library.module.css";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 
 export const metadata: Metadata = {
-  title: "Visual library · Daymark",
+  title: "Visual library · ETHOS",
   robots: { index: false, follow: false },
 };
 
@@ -68,7 +68,7 @@ export default function LibraryPage() {
         <span className={styles.eyebrow}>YOUR SPACE · VISUALS</span>
         <h1 className={styles.title}>Image library</h1>
         <p className={styles.subtitle}>
-          The calm imagery used across Daymark, grouped by theme. A curated set of{" "}
+          The calm imagery used across ETHOS, grouped by theme. A curated set of{" "}
           {IMAGE_LIBRARY.length} photographs, each with its source and license recorded.
         </p>
       </header>
@@ -85,7 +85,7 @@ export default function LibraryPage() {
         <div className="min-w-0">
           <h2 className="font-[var(--font-newsreader)] text-xl font-medium">Reading your books</h2>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            Upload a PDF of the book you&rsquo;re reading and open it in Daymark&rsquo;s reader —
+            Upload a PDF of the book you&rsquo;re reading and open it in ETHOS&rsquo;s reader —
             your progress tracks automatically.
           </p>
         </div>

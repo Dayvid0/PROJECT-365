@@ -8,7 +8,7 @@ vi.mock("@/server/db", async () => {
   const { join } = await import("node:path");
   const { tmpdir } = await import("node:os");
   const { createDbConnection } = await import("@/server/db/client");
-  const directory = await mkdtemp(join(tmpdir(), "daymark-quote-bootstrap-"));
+  const directory = await mkdtemp(join(tmpdir(), "ethos-quote-bootstrap-"));
   const connection = createDbConnection({ url: `file:${join(directory, "test.db")}` });
   testState.cleanUp = async () => {
     connection.client.close();

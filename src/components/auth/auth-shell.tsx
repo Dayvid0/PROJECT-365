@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
+import { EthosWordmark } from "@/components/brand/ethos-mark";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import styles from "./auth-shell.module.css";
 
@@ -20,7 +20,7 @@ const COPY: Record<
     eyebrow: "YOUR PRACTICE, YOUR PACE",
     title: "Welcome back.",
     intro: "Sign in to return to your practice.",
-    switchLabel: "New to Daymark?",
+    switchLabel: "New to ETHOS?",
     privacy: "Private by default. Your habits stay yours.",
   },
   create: {
@@ -50,9 +50,8 @@ export function AuthShell({
           <span />
         </div>
 
-        <Link className={styles.brand} href="/" aria-label="Daymark home">
-          <Image className={styles.brandImage} src="/icon.svg" alt="" width={35} height={35} priority />
-          <span>daymark</span>
+        <Link className={styles.brand} href="/" aria-label="ETHOS home">
+          <EthosWordmark className="h-11 w-auto" />
         </Link>
 
         <div className={styles.storyCopy}>
@@ -75,14 +74,14 @@ export function AuthShell({
         </div>
 
         <div className={styles.storyBottom}>
-          <span>DAYMARK · THE LONG GAME</span>
+          <span>ETHOS · THE LONG GAME</span>
           <span>Progress that leaves room for real life.</span>
         </div>
       </section>
 
       <section className={styles.panel} aria-labelledby="auth-title">
         <Link className={styles.back} href="/">
-          <ArrowLeft size={15} aria-hidden="true" /> Back to Daymark
+          <ArrowLeft size={15} aria-hidden="true" /> Back to ETHOS
         </Link>
 
         <div className={styles.card}>

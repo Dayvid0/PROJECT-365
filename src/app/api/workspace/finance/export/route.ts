@@ -12,7 +12,7 @@ export async function GET() {
     return new Response(JSON.stringify(data, null, 2), {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="daymark-finance-${stamp}.json"`,
+        "Content-Disposition": `attachment; filename="ethos-finance-${stamp}.json"`,
         "Cache-Control": "private, no-store",
       },
     });

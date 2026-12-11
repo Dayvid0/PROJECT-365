@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, Menu, X } from "lucide-react";
-import { DaymarkMark } from "@/components/brand/daymark-mark";
+import { EthosMark } from "@/components/brand/ethos-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,9 +22,9 @@ export function LandingNav() {
   return (
     <header className={styles.header}>
       <div className={cn(styles.navInner, styles.sectionWrap)}>
-        <Link href="/" className={styles.brand} aria-label="Daymark home">
-          <DaymarkMark className="size-8" />
-          <span>daymark</span>
+        <Link href="/" className={styles.brand} aria-label="ETHOS home">
+          <EthosMark className="size-8" />
+          <span>ETHOS</span>
         </Link>
 
         <button

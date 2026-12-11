@@ -81,7 +81,7 @@ export default function FinanceGoalsPage() {
               <div className={styles.panelHeader}>
                 <div>
                   <h2 className={styles.panelTitle}>Add a goal</h2>
-                  <p className={styles.panelDescription}>Targets are yours; Daymark does not suggest amounts or push you.</p>
+                  <p className={styles.panelDescription}>Targets are yours; ETHOS does not suggest amounts or push you.</p>
                 </div>
               </div>
               <div className={styles.panelBody}>

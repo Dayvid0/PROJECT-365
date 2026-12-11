@@ -9,5 +9,5 @@
   <circle cx="600" cy="420" r="120" fill="#6b7c5f" fill-opacity="0.18"/>
   <circle cx="600" cy="420" r="72" fill="#6b7c5f" fill-opacity="0.22"/>
   <text x="600" y="470" text-anchor="middle" font-family="Georgia,serif" font-size="44" fill="#6b7c5f">Strength</text>
-  <text x="600" y="525" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" fill="#6b6a63">Daymark visual</text>
+  <text x="600" y="525" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" fill="#6b6a63">ETHOS visual</text>
 </svg>

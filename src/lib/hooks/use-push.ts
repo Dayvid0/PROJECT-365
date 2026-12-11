@@ -180,7 +180,7 @@ export function usePushNotifications(userId: string) {
         tag: "daymark-device-test",
         data: { url: "/app/today" },
       } as NotificationOptions & { vibrate: number[] };
-      await registration.showNotification("Daymark device test", options);
+      await registration.showNotification("ETHOS device test", options);
       return true;
     },
   });

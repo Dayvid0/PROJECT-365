@@ -1,4 +1,4 @@
-# Daymark — Data Model Proposal (Phase 0 design lock)
+# ETHOS — Data Model Proposal (Phase 0 design lock)
 
 **Status:** Proposed. Nothing in this document has been implemented.
 **Scope:** Phase 1 (tasks, planner, overview, navigation) plus the forward design for journal, personal goals, focus sessions, finance preferences and indicators.
@@ -8,7 +8,7 @@
 
 ## 1. Design constraints
 
-The proposal follows the conventions already used by Daymark:
+The proposal follows the conventions already used by ETHOS:
 
 - Next.js 16 App Router, React 19, TypeScript, Drizzle + libSQL, Better Auth, React Query and the existing Zustand offline queue.
 - One schema file per domain under `src/server/db/schema/`, re-exported from `src/server/db/schema/index.ts`.

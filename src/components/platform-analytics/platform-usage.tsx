@@ -19,7 +19,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { DaymarkMark } from "@/components/brand/daymark-mark";
+import { EthosMark } from "@/components/brand/ethos-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   ACTION_LABELS,
@@ -345,13 +345,13 @@ export function PlatformUsage({
       </a>
       <aside className={s.rail}>
         <Link className={s.brand} href="/app">
-          <DaymarkMark /> daymark
+          <EthosMark /> ETHOS
         </Link>
         <div className={s.ownerLabel}>Owner workspace</div>
         <div className={s.workspace}>
           <b>D</b>
           <div>
-            <strong>Daymark</strong>
+            <strong>ETHOS</strong>
             <small>Product overview</small>
           </div>
           <LockKeyhole size={15} />
@@ -376,7 +376,7 @@ export function PlatformUsage({
       <div className={s.column}>
         <header className={s.topbar}>
           <span>
-            Daymark <i>/</i> <b>Platform usage</b>
+            ETHOS <i>/</i> <b>Platform usage</b>
           </span>
           <div>
             <Link href="/app">
@@ -392,7 +392,7 @@ export function PlatformUsage({
                 <i /> Product intelligence
               </span>
               <h1>Platform usage</h1>
-              <p>See who signed up and how often browsers visit, return, and use Daymark.</p>
+              <p>See who signed up and how often browsers visit, return, and use ETHOS.</p>
             </div>
             <Period window={w} usersPage={usersPage} />
           </div>
@@ -414,7 +414,7 @@ export function PlatformUsage({
               ) : !d ? (
                 <>
                   Opt in on the <Link href="/usage-privacy">usage privacy page</Link> with this
-                  browser, then keep using Daymark — visits and feature actions will appear here.
+                  browser, then keep using ETHOS — visits and feature actions will appear here.
                 </>
               ) : null}
             </p>
@@ -756,7 +756,7 @@ export function PlatformUsage({
             </dl>
           </section>
           <footer className={s.footer}>
-            <span>Daymark · Platform usage</span>
+            <span>ETHOS · Platform usage</span>
             <span>
               <LockKeyhole size={13} /> Owner only
             </span>

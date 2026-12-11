@@ -64,7 +64,7 @@ describe("push delivery", () => {
   it("refuses to deliver while quiet hours are active", async () => {
     vi.stubEnv("VAPID_PUBLIC_KEY", "public-key");
     vi.stubEnv("VAPID_PRIVATE_KEY", "private-key");
-    vi.stubEnv("VAPID_SUBJECT", "mailto:daymark@example.test");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:ethos@example.test");
     expect(isPushDeliveryConfigured()).toBe(true);
     await expect(
       deliverReminderPush("user-1", { habitId: "habit-1", habitName: "Walk", time: "09:00", date: "2026-03-02" }, {
@@ -79,7 +79,7 @@ describe("push delivery", () => {
   it("refuses to deliver without a stored subscription", async () => {
     vi.stubEnv("VAPID_PUBLIC_KEY", "public-key");
     vi.stubEnv("VAPID_PRIVATE_KEY", "private-key");
-    vi.stubEnv("VAPID_SUBJECT", "mailto:daymark@example.test");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:ethos@example.test");
     vi.mocked(workspaceRepository.listPushSubscriptions).mockResolvedValue([]);
     await expect(
       deliverReminderPush("user-1", { habitId: "habit-1", habitName: "Walk", time: "09:00", date: "2026-03-02" }, policy)
@@ -90,7 +90,7 @@ describe("push delivery", () => {
   it("delivers the due nudge through the stored subscription", async () => {
     vi.stubEnv("VAPID_PUBLIC_KEY", "public-key");
     vi.stubEnv("VAPID_PRIVATE_KEY", "private-key");
-    vi.stubEnv("VAPID_SUBJECT", "mailto:daymark@example.test");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:ethos@example.test");
     vi.mocked(workspaceRepository.listPushSubscriptions).mockResolvedValue([subscription]);
     await expect(
       deliverReminderPush("user-1", { habitId: "habit-1", habitName: "Walk", time: "09:00", date: "2026-03-02" }, policy)
@@ -102,7 +102,7 @@ describe("push delivery", () => {
   it("delivers to every registered device, not just the first", async () => {
     vi.stubEnv("VAPID_PUBLIC_KEY", "public-key");
     vi.stubEnv("VAPID_PRIVATE_KEY", "private-key");
-    vi.stubEnv("VAPID_SUBJECT", "mailto:daymark@example.test");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:ethos@example.test");
     const second = { endpoint: "https://push.example.test/send/def", keys: { p256dh: "p2", auth: "a2" } };
     vi.mocked(workspaceRepository.listPushSubscriptions).mockResolvedValue([subscription, second]);
     await expect(
@@ -114,7 +114,7 @@ describe("push delivery", () => {
   it("reports how many devices received the test push", async () => {
     vi.stubEnv("VAPID_PUBLIC_KEY", "public-key");
     vi.stubEnv("VAPID_PRIVATE_KEY", "private-key");
-    vi.stubEnv("VAPID_SUBJECT", "mailto:daymark@example.test");
+    vi.stubEnv("VAPID_SUBJECT", "mailto:ethos@example.test");
     const second = { endpoint: "https://push.example.test/send/def", keys: { p256dh: "p2", auth: "a2" } };
     vi.mocked(workspaceRepository.listPushSubscriptions).mockResolvedValue([subscription, second]);
     const outcome = await deliverTestPush("user-1");

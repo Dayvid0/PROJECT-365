@@ -3,7 +3,7 @@ import { syncQuotes } from "@/server/dal/quote-repository";
 export const dynamic = "force-dynamic";
 
 /**
- * Refreshes Daymark's quote table from the vendored QuoteSlate snapshot.
+ * Refreshes ETHOS's quote table from the vendored QuoteSlate snapshot.
  * Vercel invokes this on the schedule in vercel.json, so page opens never make
  * a third-party request. Secured by CRON_SECRET (Vercel sends
  * `Authorization: Bearer <secret>`).

@@ -6,7 +6,7 @@ const fixture = await vi.hoisted(async () => {
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const dir = mkdtempSync(join(tmpdir(), "daymark-check-ins-"));
+  const dir = mkdtempSync(join(tmpdir(), "ethos-check-ins-"));
   process.env.TURSO_DATABASE_URL = `file:${join(dir, "test.db")}`;
   return { dir, userId: "grid-test-user" };
 });

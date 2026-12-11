@@ -106,7 +106,7 @@ export function selectDailyQuote(options: {
     return {
       id: null,
       text: "Begin again, gently. The next small step is enough.",
-      author: "Daymark",
+      author: "ETHOS",
       tags: [],
       date,
       surface,

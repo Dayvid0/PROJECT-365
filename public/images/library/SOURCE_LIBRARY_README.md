@@ -1,6 +1,6 @@
-# Daymark Image Library
+# ETHOS Image Library
 
-Curated, free-to-use visual assets for the Daymark habit and self-improvement app. Files are organized by category and documented in `manifest.csv`.
+Curated, free-to-use visual assets for the ETHOS habit and self-improvement app. Files are organized by category and documented in `manifest.csv`.
 
 ## Folder structure
 
@@ -51,4 +51,4 @@ Curated, free-to-use visual assets for the Daymark habit and self-improvement ap
 - Unsplash license terms can change; re-verify before production use.
 - Alt text is a starting point; adjust for the specific UI context.
 - Some images contain recognizable people/places; for commercial advertising use, review Unsplash’s guidance on releases.
-- These assets are local only and were not uploaded or added to the Daymark project.
+- These assets are local only and were not uploaded or added to the ETHOS project.

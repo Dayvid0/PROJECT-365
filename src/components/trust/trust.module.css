@@ -1,4 +1,4 @@
-/* Shared Daymark styling for trust, sharing, and account surfaces. Behaviour,
+/* Shared ETHOS styling for trust, sharing, and account surfaces. Behaviour,
    permissions, and server-side invariants remain untouched.
    Keep these styles in Tailwind's components layer so utility classes on the
    same elements (grid, alignment, hover states) continue to win the cascade. */

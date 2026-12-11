@@ -101,8 +101,8 @@ export async function deliverReminderPush(
   if (usable.length === 0) return { delivered: false, failure: "no_subscription" };
 
   const payload = JSON.stringify({
-    title: `Daymark: ${message.habitName} is due now`,
-    body: `Scheduled for ${message.time}. Open Daymark for the nudge.`,
+    title: `ETHOS: ${message.habitName} is due now`,
+    body: `Scheduled for ${message.time}. Open ETHOS for the nudge.`,
     data: { url: "/app/today" },
   });
   const results = await Promise.all(usable.map((subscription) => sendToSubscription(userId, subscription, payload)));
@@ -163,7 +163,7 @@ export async function deliverTestPush(userId: string): Promise<ReminderPushOutco
   if (usable.length === 0) return { delivered: false, failure: "no_subscription" };
 
   const payload = JSON.stringify({
-    title: "Daymark test notification",
+    title: "ETHOS test notification",
     body: "If you see this, push delivery works.",
     data: { url: "/app/today" },
   });

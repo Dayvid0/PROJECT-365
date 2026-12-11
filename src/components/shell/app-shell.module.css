@@ -239,13 +239,13 @@
   width: 100%;
   max-width: var(--ws-content-max);
   margin-inline: auto;
-  padding: var(--ws-gutter) max(var(--ws-gutter), env(safe-area-inset-right)) calc(var(--daymark-compact-bar-size, var(--ws-compact-bar-size)) + 1rem) max(var(--ws-gutter), env(safe-area-inset-left));
+  padding: var(--ws-gutter) max(var(--ws-gutter), env(safe-area-inset-right)) calc(var(--ethos-compact-bar-size, var(--ws-compact-bar-size)) + 1rem) max(var(--ws-gutter), env(safe-area-inset-left));
   scroll-margin-block-start: .25rem;
 }
 
 /* Leave room for the bar when focusing or scrolling a workspace control. */
 .content :is(a, button, input, select, textarea, summary, [tabindex]) {
-  scroll-margin-block-end: calc(var(--daymark-compact-bar-size, var(--ws-compact-bar-size)) + .5rem);
+  scroll-margin-block-end: calc(var(--ethos-compact-bar-size, var(--ws-compact-bar-size)) + .5rem);
 }
 
 .compactNav {

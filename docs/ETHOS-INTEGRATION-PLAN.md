@@ -1,16 +1,16 @@
-# Daymark integration plan
+# ETHOS integration plan
 
 ## Goal
 
-Rename the app from **PROJECT_365** to **Daymark** and adopt the Daymark visual language while keeping the current Next.js application, data model, auth, and privacy/safety guarantees intact.
+Rename the app from **PROJECT_365** to **ETHOS** and adopt the ETHOS visual language while keeping the current Next.js application, data model, auth, and privacy/safety guarantees intact.
 
 This plan treats the supplied zips as a **design specification**, not as code to merge.
 
 ## Source review
 
-- `daymark (1).zip` and `daymark (2).zip` are byte-identical. SHA-256 for both:
+- `ethos (1).zip` and `ethos (2).zip` are byte-identical. SHA-256 for both:
   `7cd47b747cbbc51a3458ce0c681bfdf80648d53b3e33b76896ecf45196f58e0a`
-- Extracted for review at `/tmp/opencode/daymark-review` (temporary, not in the repo).
+- Extracted for review at `/tmp/opencode/ethos-review` (temporary, not in the repo).
 - The zip is a Vite/React/Express/tRPC starter with a polished marketing page and a clickable design prototype:
   - `client/src/App.tsx` routes only `/`, `/prototype`, and 404.
   - `server/routers.ts` exposes only system health/auth.
@@ -20,7 +20,7 @@ This plan treats the supplied zips as a **design specification**, not as code to
 
 ## Architectural decision
 
-**Do not port the Daymark backend or runtime.**
+**Do not port the ETHOS backend or runtime.**
 
 Keep:
 
@@ -62,7 +62,7 @@ Any reskin must preserve these behaviours exactly:
 
 Take these as design inputs, not literal CSS to paste:
 
-| Daymark element | Target treatment |
+| ETHOS element | Target treatment |
 | --- | --- |
 | Ink `#181c17`, paper `#fffef9`, cream `#f5f4ed` | shadcn/Tailwind background and foreground tokens |
 | Lime `#d8f269` | Primary accent for actions, active nav, progress |
@@ -76,11 +76,11 @@ Do **not** copy the prototype's 7–10px body text. Raise real product text to a
 ## Phase 0 decisions (approved)
 
 1. **Theme default:** paper-light first. Dark mode will be remapped deliberately in Phase 2; Phase 1 leaves the runtime theme unchanged so the rename stays behavior-neutral.
-2. **Brand/legal:** the Daymark name and supplied mark are cleared for use.
+2. **Brand/legal:** the ETHOS name and supplied mark are cleared for use.
 3. **Landing imagery:** use licensed stock with attribution, sourced in Phase 3.
 4. **Copy survive list:** reject “beta not open,” “community not live,” “actions don't save,” and “no signup live” because our app already has those features.
-5. **Scope:** visual-only reskin first; new Daymark concepts stay in later phases.
-6. **Package name:** `daymark-web`.
+5. **Scope:** visual-only reskin first; new ETHOS concepts stay in later phases.
+6. **Package name:** `ethos-web`.
 7. **Compatibility identifiers intentionally unchanged:** the backup format string, persisted offline/timer storage keys, service-worker cache name, redirect sentinel host, and DB global symbol. They are not user-facing brand and changing them could orphan existing data.
 
 ---
@@ -90,12 +90,12 @@ Do **not** copy the prototype's 7–10px body text. Raise real product text to a
 **Effort:** 0.5 day  
 **Outcome:** approved brand/copy/assets before code changes.
 
-- Confirmed the Daymark name and supplied mark are cleared for use.
+- Confirmed the ETHOS name and supplied mark are cleared for use.
 - Chose licensed stock with attribution for the landing page.
 - Confirmed fonts will be self-hosted with `next/font`; licensing is checked before Phase 2.
 - Produced the copy audit: keep compassionate language, remove prototype-fiction claims.
 - Chose paper-light first with a deliberate dark remap in Phase 2.
-- Renamed `package.json` to `daymark-web`.
+- Renamed `package.json` to `ethos-web`.
 
 **Exit criteria:** no unresolved legal/brand/copy blockers.
 
@@ -119,7 +119,7 @@ Likely files:
 
 Compatibility rule: **do not change the JSON backup schema.** Filename changes are fine; restore must keep working with old backups.
 
-**Exit criteria:** app builds and runs as Daymark everywhere; old backups still restore.
+**Exit criteria:** app builds and runs as ETHOS everywhere; old backups still restore.
 
 ---
 
@@ -128,7 +128,7 @@ Compatibility rule: **do not change the JSON backup schema.** Filename changes a
 **Effort:** 0.5–1 day  
 **Risk:** medium if shadcn tokens are not mapped carefully.
 
-- Translate Daymark palette, radius, spacing, and type into `src/app/globals.css`.
+- Translate ETHOS palette, radius, spacing, and type into `src/app/globals.css`.
 - Add `next/font` for DM Sans and Newsreader.
 - Update shared primitives (`button`, `card`, `input`, `label`, `badge`, `select`, `sonner`) through tokens where possible.
 - Remap dark mode deliberately.
@@ -150,7 +150,7 @@ Likely files:
 - New `src/components/marketing/*` sections.
 - `public/*` for owned images/mark.
 
-Adapt Daymark's landing structure:
+Adapt ETHOS's landing structure:
 
 - announcement bar, sticky nav, hero, value strip, check-in demo, cadence cards, daily thought concept, history/trend card, privacy section, community section, roadmap, CTA, footer.
 
@@ -174,7 +174,7 @@ Rules:
 
 Likely file: `src/components/shell/app-shell.tsx`.
 
-Adopt the Daymark sidebar/topbar/content visual structure, but preserve:
+Adopt the ETHOS sidebar/topbar/content visual structure, but preserve:
 
 - skip link,
 - signed-in user display,
@@ -184,7 +184,7 @@ Adopt the Daymark sidebar/topbar/content visual structure, but preserve:
 - `/app/discover` visibility only when discovery is configured,
 - `/app/moderation` link only for allowlisted moderators.
 
-The Daymark prototype's fixed nine-item nav must not replace our gated nav.
+The ETHOS prototype's fixed nine-item nav must not replace our gated nav.
 
 **Exit criteria:** member and moderator nav states verified in browser; offline/sync indicator still works.
 
@@ -236,7 +236,7 @@ Screens:
 - `/app/habits` and `/app/habits/[habitId]` — library rows, filters, cadence cards.
 - `/app/analytics` — bars and per-habit performance.
 
-Use real derived data only. Decorative Daymark dots become real grid cells. Keep private-by-default framing.
+Use real derived data only. Decorative ETHOS dots become real grid cells. Keep private-by-default framing.
 
 **Exit criteria:** visual smoke on each route; no invented progress numbers; tests/build pass.
 
@@ -258,7 +258,7 @@ Screens/components:
 - `src/app/app/privacy/page.tsx`
 - discovery and moderation panels
 
-Daymark's consent field list and preview layout are the most reusable patterns here, but they must be rebuilt on:
+ETHOS's consent field list and preview layout are the most reusable patterns here, but they must be rebuilt on:
 
 - exact-email invites,
 - signed-in acceptance,
@@ -277,7 +277,7 @@ Do not introduce one-click sharing, named reactor attribution, public profiles, 
 
 ---
 
-## Phase 8 — Optional deeper Daymark concepts
+## Phase 8 — Optional deeper ETHOS concepts
 
 **Effort:** 1–3 weeks, separate approval.
 
@@ -305,16 +305,16 @@ These are **not** part of the visual reskin. Each needs its own spec, data model
 
 ## Status
 
-Phase 0 decisions are approved and Phase 1 is complete: the app is branded Daymark in
+Phase 0 decisions are approved and Phase 1 is complete: the app is branded ETHOS in
 copy, metadata, manifest, icon, and export filenames, with no feature or backup-schema
 changes.
 
 Phase 2 is complete: paper-light is the default theme (system preference is still
-respected), dark mode uses the same ink/lime system, globals carry Daymark color/type/
+respected), dark mode uses the same ink/lime system, globals carry ETHOS color/type/
 radius tokens, DM Sans and Newsreader are self-hosted via `next/font`, and shared
 primitives use the remapped tokens.
 
-Phase 3 is complete: the landing page uses Daymark's structure and visual language,
+Phase 3 is complete: the landing page uses ETHOS's structure and visual language,
 licensed Unsplash imagery with footer attribution, real `/register` and `/login` CTAs,
 and accurate private-by-default/moderation-gated copy. The interactive check-in preview
 is clearly illustrative and does not persist data. Next work item: **Phase 4 — app shell

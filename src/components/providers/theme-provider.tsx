@@ -47,7 +47,7 @@ interface ThemeProviderProps {
 }
 
 /**
- * Daymark theme provider.
+ * ETHOS theme provider.
  *
  * Replaces the previous next-themes integration, which rendered an inline
  * <script> through React and trips React 19 hydration ("Encountered a script
@@ -112,7 +112,7 @@ export function ThemeProvider({
       }
       const resolved = next === "system" ? system : next;
       if (disableTransitionOnChange) {
-        const styleId = "daymark-theme-transition-reset";
+        const styleId = "ethos-theme-transition-reset";
         const existing = document.getElementById(styleId);
         const style = existing ?? document.createElement("style");
         if (!existing) document.head.appendChild(style);

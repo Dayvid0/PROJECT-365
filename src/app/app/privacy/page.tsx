@@ -23,7 +23,7 @@ export default function PrivacyPage() {
           <span className={styles.eyebrow}>THE HONEST DETAILS</span>
           <h1 className={styles.title}>Privacy details</h1>
           <p className={styles.subtitle}>
-            A plain-language account of what Daymark stores, syncs, and shares.
+            A plain-language account of what ETHOS stores, syncs, and shares.
           </p>
         </div>
       </div>
@@ -41,7 +41,7 @@ export default function PrivacyPage() {
             from that history and stored with it.
           </p>
           <p>
-            The Daymark owner can see your display name and sign-up date in a private account
+            The ETHOS owner can see your display name and sign-up date in a private account
             directory. This applies whether or not you enable usage measurement. The directory
             does not show your activity.
           </p>
@@ -189,7 +189,7 @@ export default function PrivacyPage() {
             invites, reactions, comments, challenges, challenge participation, public challenge
             proposals you own, public challenge participation, hidden challenges, and safety records
             in one transaction. Approved public challenges you proposed remain without your account
-            reference. Your sign-in cookies are cleared as part of that request. Daymark clears this
+            reference. Your sign-in cookies are cleared as part of that request. ETHOS clears this
             account&apos;s journal in the browser you delete from. To erase answers saved elsewhere,
             clear the site data in those browsers.
           </p>

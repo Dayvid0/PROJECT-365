@@ -1,4 +1,4 @@
-export const APP_NAME = "Daymark";
+export const APP_NAME = "ETHOS";
 export const APP_TAGLINE = "Build habits that fit real life.";
 export const DEFAULT_AUTHENTICATED_PATH = "/app";
 export const DEFAULT_ONBOARDING_PATH = "/onboarding";

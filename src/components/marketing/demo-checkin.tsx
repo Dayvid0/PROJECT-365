@@ -64,7 +64,7 @@ export function DemoCheckin() {
           <i />
           <i />
         </span>
-        <span>Daymark · daily view</span>
+        <span>ETHOS · daily view</span>
         <span>Today</span>
       </div>
 

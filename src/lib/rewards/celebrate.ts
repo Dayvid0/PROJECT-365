@@ -1,4 +1,4 @@
-export const CELEBRATION_EVENT = "daymark:celebrate-completion";
+export const CELEBRATION_EVENT = "ethos:celebrate-completion";
 
 export interface CelebrationDetail {
   emoji?: string;

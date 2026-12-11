@@ -74,7 +74,7 @@ export default function NotificationsPage() {
           <span className={styles.eyebrow}>YOUR SPACE · IN-APP ONLY</span>
           <h1 className={styles.title}>In-app notifications</h1>
           <p className={styles.subtitle}>
-            No push notifications or OS permission; these appear while Daymark is open
+            No push notifications or OS permission; these appear while ETHOS is open
           </p>
           <p className={styles.rowMeta}>
             {profile.date

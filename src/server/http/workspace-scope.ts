@@ -5,7 +5,7 @@ import { ForbiddenError } from "@/server/dal/errors";
 export function assertExpectedWorkspace(request: Request, userId: string): void {
   const expected = request.headers.get(WORKSPACE_SCOPE_HEADER);
   if (expected !== null && expected !== userId) {
-    throw new ForbiddenError("The signed-in workspace has changed. Reload Daymark to continue.");
+    throw new ForbiddenError("The signed-in workspace has changed. Reload ETHOS to continue.");
   }
 }
 

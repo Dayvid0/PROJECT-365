@@ -101,7 +101,7 @@ export default function FinanceOverviewPage() {
                 <div className={styles.panelHeader}>
                   <div>
                     <h2 className={styles.panelTitle}>Plans this period</h2>
-                    <p className={styles.panelDescription}>A warning only; Daymark never changes your records for you.</p>
+                    <p className={styles.panelDescription}>A warning only; ETHOS never changes your records for you.</p>
                   </div>
                 </div>
                 <div className={styles.panelBody}>

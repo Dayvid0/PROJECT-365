@@ -1,14 +1,14 @@
-/* Daymark editorial shell and form styling for the real sign-in / sign-up
+/* ETHOS editorial shell and form styling for the real sign-in / sign-up
    routes. Scoped via CSS Modules; no auth behaviour lives here. */
 
 .page {
-  --auth-ink: #183c35;
-  --auth-muted: #748078;
-  --auth-cream: #f6f4ed;
-  --auth-paper: #fffef9;
-  --auth-line: #e1e4db;
-  --auth-lime: #d9f268;
-  --auth-danger: #a5372a;
+  --auth-ink: #171719;
+  --auth-muted: #625e55;
+  --auth-cream: #f5f1e8;
+  --auth-paper: #ffffff;
+  --auth-line: #ddd6c6;
+  --auth-yellow: #f2c744;
+  --auth-danger: #b42318;
   --auth-serif: var(--font-newsreader), Georgia, serif;
   min-height: 100vh;
   min-height: 100svh;
@@ -78,7 +78,7 @@
   top: 50%;
   left: 76%;
   aspect-ratio: 1;
-  border: 1px solid #d9f26835;
+  border: 1px solid #f2c74435;
   border-radius: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -87,14 +87,14 @@
 .orbitOne {
   width: min(70vw, 780px);
   box-shadow:
-    0 0 0 42px #d9f26808,
-    0 0 0 92px #d9f26807,
-    0 0 0 145px #d9f26805;
+    0 0 0 42px #f2c74408,
+    0 0 0 92px #f2c74407,
+    0 0 0 145px #f2c74405;
 }
 
 .orbitTwo {
   width: min(42vw, 470px);
-  border-color: #d9f26825;
+  border-color: #f2c74425;
 }
 
 .orbitCore {
@@ -106,19 +106,19 @@
   aspect-ratio: 1;
   display: grid;
   place-items: center;
-  border: 1px solid #d9f26848;
+  border: 1px solid #f2c74448;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, #d9f26829, transparent 65%);
+  background: radial-gradient(circle at 38% 32%, #f2c74429, transparent 65%);
   transform: translate(-50%, -50%);
-  box-shadow: 0 0 100px #d9f26812;
+  box-shadow: 0 0 100px #f2c74412;
 }
 
 .orbitCore span {
   width: 27%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--auth-lime);
-  box-shadow: 0 0 35px #d9f26870;
+  background: var(--auth-yellow);
+  box-shadow: 0 0 35px #f2c74470;
 }
 
 .storyCopy {
@@ -146,7 +146,7 @@
 .eyebrow i {
   width: 25px;
   height: 1px;
-  background: var(--auth-lime);
+  background: var(--auth-yellow);
   display: block;
 }
 
@@ -363,9 +363,9 @@
   gap: 12px;
   margin-top: 4px;
   padding: 0 18px 0 21px;
-  color: #183c35;
-  background: var(--auth-lime);
-  border: 1px solid #c9e257;
+  color: #171719;
+  background: var(--auth-yellow);
+  border: 1px solid #d9ae2e;
   border-radius: 12px;
   font-size: 13px;
   font-weight: 700;

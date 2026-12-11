@@ -2,7 +2,7 @@
 
 ## Scope
 
-Daymark now has a private Personal Finance Management area at `/app/finance`. It is one signed-in navigation item with seven Finance-local sections: Overview, Transactions, Budgets, Savings Goals, Debts & Loans, Accounts, and Reports.
+ETHOS now has a private Personal Finance Management area at `/app/finance`. It is one signed-in navigation item with seven Finance-local sections: Overview, Transactions, Budgets, Savings Goals, Debts & Loans, Accounts, and Reports.
 
 The module records the user's own workbook history and manual entries. It does not connect to banks or mobile money providers, does not import live balances, does not publish any finance data, and does not score or rank the user.
 
@@ -168,7 +168,7 @@ Observed period metrics with the month selector on November 2026 (the real curre
 
 ## Known limitations
 
-- The workbook does not record lenders, loan terms, or a date for one 3,800 UGX food entry. Those fields remain `needs_details` / `Needs date`; Daymark does not invent them.
+- The workbook does not record lenders, loan terms, or a date for one 3,800 UGX food entry. Those fields remain `needs_details` / `Needs date`; ETHOS does not invent them.
 - Because balances are a running derivation, a loan entered with a backdated day can be absorbed by repayments already recorded later in the history. Record a loan on the day it was received so the linked debt reflects it. This is documented in `FINANCE-CALCULATIONS.md`.
 - Long tables scroll horizontally inside their panel at narrow widths. The page itself no longer overflows.
 - There are no bank, mobile-money, or provider integrations, by design. All records are manual or from the supplied workbook.
@@ -183,6 +183,6 @@ No functional issues remain from the acceptance checklist. The limitations above
 
 ## Related deliverables from earlier work
 
-- Solo tutorial video: `/home/dayvid/Desktop/daymark-tutorial.mp4` with separate English SRT at `/home/dayvid/Desktop/daymark-tutorial.srt`.
-- Feature-focused launch video: `/home/dayvid/Desktop/daymark-launch-cinematic.mp4` (45.00s, 1920×1080, 30fps, H.264/AAC, no burned-in subtitles) and a separate English SRT at `/home/dayvid/Desktop/daymark-launch-cinematic.srt`. Voiceover is Emma (`en-US-EmmaNeural`, `--rate=-17%`) over a generated ambient bed; the cut uses xfade and slow zoom across real product screens and calls out quick entry, configurable categories, kind colors, distinct finance semantics, and privacy. The earlier captioned version is preserved at `/home/dayvid/Desktop/daymark-launch-cinematic-v1-captions.mp4` and `.srt`.
+- Solo tutorial video: `/home/dayvid/Desktop/ethos-tutorial.mp4` with separate English SRT at `/home/dayvid/Desktop/ethos-tutorial.srt`.
+- Feature-focused launch video: `/home/dayvid/Desktop/ethos-launch-cinematic.mp4` (45.00s, 1920×1080, 30fps, H.264/AAC, no burned-in subtitles) and a separate English SRT at `/home/dayvid/Desktop/ethos-launch-cinematic.srt`. Voiceover is Emma (`en-US-EmmaNeural`, `--rate=-17%`) over a generated ambient bed; the cut uses xfade and slow zoom across real product screens and calls out quick entry, configurable categories, kind colors, distinct finance semantics, and privacy. The earlier captioned version is preserved at `/home/dayvid/Desktop/ethos-launch-cinematic-v1-captions.mp4` and `.srt`.
 - Agency-preserving habit improvements are already committed in `c053160`.

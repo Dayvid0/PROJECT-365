@@ -1,6 +1,6 @@
 # App background images
 
-Quiet atmospheric backgrounds for the Daymark workspace shell.
+Quiet atmospheric backgrounds for the ETHOS workspace shell.
 
 - `app-bg-dawn-hills.jpg` (active)
   - Source: https://unsplash.com/photos/misty-rolling-hills-with-scattered-trees-at-sunrise--ri6l0sMJxU

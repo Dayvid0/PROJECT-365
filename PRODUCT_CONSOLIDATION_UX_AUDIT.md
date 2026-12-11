@@ -131,7 +131,7 @@
 
 ```text
 +----------------------------------------------------------------------------------+
-| Daymark | My practice > [Section]                         [Sync] [Theme] [Avatar] |
+| ETHOS | My practice > [Section]                         [Sync] [Theme] [Avatar] |
 +-------------------+--------------------------------------------------------------+
 | OVERVIEW          |  Page header (title + primary action + secondary action)     |
 | PLAN >            |  [Section tabs: Tasks | Planner | Focus]                     |

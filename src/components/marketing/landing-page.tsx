@@ -16,7 +16,7 @@ import {
   Timer,
   Users,
 } from "lucide-react";
-import { DaymarkMark } from "@/components/brand/daymark-mark";
+import { EthosMark } from "@/components/brand/ethos-mark";
 import { DemoCheckin } from "@/components/marketing/demo-checkin";
 import { LandingNav } from "@/components/marketing/landing-nav";
 import { Button } from "@/components/ui/button";
@@ -191,7 +191,7 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
               </h1>
               <p className={styles.heroLead}>
                 Build steadier days with movement, strength, nourishing food,
-                and focus. Daymark keeps check-ins quick and your history
+                and focus. ETHOS keeps check-ins quick and your history
                 honest—without pretending every day will be perfect.
               </p>
               <div className={styles.heroActions}>
@@ -218,7 +218,7 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
 
             <div
               className={styles.heroStage}
-              aria-label="Illustrative Daymark daily habit tracking view"
+              aria-label="Illustrative ETHOS daily habit tracking view"
             >
               <div className={styles.heroPhoto}>
                 <Image
@@ -290,7 +290,7 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
           </a>
         </section>
 
-        <section className={styles.valueStrip} aria-label="Daymark principles">
+        <section className={styles.valueStrip} aria-label="ETHOS principles">
           <div className={cn(styles.sectionWrap, styles.valueInner)}>
             <div className={styles.valueItem}>
               <span className={styles.valueSymbol}>
@@ -331,7 +331,7 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
               </div>
               <p className={styles.sectionLead}>
                 Movement, strength, nourishment, reading, reflection, and
-                recovery. Daymark holds the whole practice—not just the streak.
+                recovery. ETHOS holds the whole practice—not just the streak.
               </p>
             </div>
 
@@ -373,7 +373,7 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
             </h2>
             <p className={styles.sectionLead}>
               Running, strength, and nourishing food are not 30-day challenges;
-              they are practices. Daymark helps turn intention into a rhythm you
+              they are practices. ETHOS helps turn intention into a rhythm you
               can return to.
             </p>
 
@@ -725,7 +725,7 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
               strong <em>boundaries.</em>
             </h2>
             <p className={styles.sectionLead}>
-              Daymark starts with you. Sharing is an invitation—not the price of
+              ETHOS starts with you. Sharing is an invitation—not the price of
               using the app.
             </p>
             <Link href="#community" className={styles.lightLink}>
@@ -879,7 +879,7 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
               Built one good step at a time
             </p>
             <h2 className={styles.sectionTitle}>
-              The Daymark approach,
+              The ETHOS approach,
               <br />
               <em>in stages.</em>
             </h2>
@@ -962,9 +962,9 @@ export function LandingPage({ quote }: { quote?: DailyQuote | null } = {}) {
         <div className={styles.sectionWrap}>
           <div className={styles.footerTop}>
             <div>
-              <Link href="/" className={styles.brand} aria-label="Daymark home">
-                <DaymarkMark className="size-8" />
-                <span>daymark</span>
+              <Link href="/" className={styles.brand} aria-label="ETHOS home">
+                <EthosMark className="size-8" />
+                <span>ETHOS</span>
               </Link>
               <p className="mt-2 text-sm text-muted-foreground">Show up. Again.</p>
             </div>

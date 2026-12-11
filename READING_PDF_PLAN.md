@@ -1,7 +1,7 @@
 # Reading: PDF upload, in-platform reader & automatic progress tracking
 
 Status: **PLAN — not implemented.** Drafted 2026-12-10 at owner request.
-Goal: upload a PDF for a book you're reading, open it inside Daymark, and have
+Goal: upload a PDF for a book you're reading, open it inside ETHOS, and have
 progress tracked automatically (page reached, per-day sessions, % complete,
 and the existing linked-habit check-in) with no manual page entry.
 
@@ -30,7 +30,7 @@ and the existing linked-habit check-in) with no manual page entry.
     token-gated access, minimal new ops.
   - **At scale: Cloudflare R2** — S3-compatible, no egress fees, signed URLs are
     standard. Pick R2 if storage/egress costs start to matter.
-- Access is always through Daymark: authenticated API route that streams the
+- Access is always through ETHOS: authenticated API route that streams the
   object (with HTTP Range support, which PDF.js needs) after a session +
   ownership check, or short-lived signed URLs (≤15 min). **No public links, ever.**
   Cross-user access returns 404, matching existing API semantics.
@@ -84,7 +84,7 @@ No changes to sessions, completion rules, or habit sync — they are reused as-i
 - Private per-user storage prefix; every read/write goes through session-scoped
   API authorization (same pattern as the rest of the DAL). No share links in v1.
 - Deleting a book deletes its storage object and cascades sessions/notes.
-- Uploads are the user's own copies for personal reading; Daymark is not a
+- Uploads are the user's own copies for personal reading; ETHOS is not a
   storefront and v1 has no book sharing. (Copyright-safe by construction.)
 - Size/type limits server-side; malformed PDFs fail ingestion cleanly with the
   book left empty (no partial writes).

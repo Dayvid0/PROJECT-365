@@ -1,7 +1,7 @@
 """Run against a loopback production build using an onboarded, disposable account.
 
-Requires Python Playwright and Chromium. Set DAYMARK_QA_EMAIL and
-DAYMARK_QA_PASSWORD, then pass the local server URL and optional Chromium path.
+Requires Python Playwright and Chromium. Set ETHOS_QA_EMAIL and
+ETHOS_QA_PASSWORD, then pass the local server URL and optional Chromium path.
 The script signs in but does not save a goal. This is not a soft-keyboard test.
 """
 
@@ -19,7 +19,7 @@ def test_viewport(browser, origin, width, height):
     )
     try:
         login = context.request.post("/api/auth/sign-in/email", headers={"Origin": origin}, data={
-            "email": os.environ["DAYMARK_QA_EMAIL"], "password": os.environ["DAYMARK_QA_PASSWORD"],
+            "email": os.environ["ETHOS_QA_EMAIL"], "password": os.environ["ETHOS_QA_PASSWORD"],
         })
         assert login.ok, f"Fixture sign-in failed: HTTP {login.status}"
         page = context.new_page()

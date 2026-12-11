@@ -1,4 +1,4 @@
-/* Daymark: public assets and a single, server-confirmed offline workspace.
+/* ETHOS: public assets and a single, server-confirmed offline workspace.
  * Keep the allowlists in sync with src/domain/offline.ts. Never cache auth,
  * owner, social, export, or RSC responses; never replay writes here.
  */
@@ -14,7 +14,7 @@ const OFFLINE = "/offline";
 const SESSION = "/api/workspace/offline-session";
 const SCOPE = "X-Daymark-Workspace";
 const MAX_LEASE_MS = 24 * 60 * 60 * 1000;
-const PUBLIC = [OFFLINE, "/manifest.webmanifest", "/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+const PUBLIC = [OFFLINE, "/manifest.webmanifest", "/favicon.ico", "/apple-touch-icon.png", "/icons/icon-192.png", "/icons/icon-512.png"];
 const PAGES = new Set([
   "/app", "/app/today", "/app/grid", "/app/analytics", "/app/habits", "/app/finance",
   "/app/finance/accounts", "/app/finance/budgets", "/app/finance/debts", "/app/finance/goals",
@@ -183,7 +183,7 @@ async function handleNavigation(event, url) {
       }
     }
     return (await caches.open(STATIC)).match(OFFLINE)
-      .then((response) => response || new Response("Daymark is offline. Reconnect to open this page.", { status: 503 }));
+      .then((response) => response || new Response("ETHOS is offline. Reconnect to open this page.", { status: 503 }));
   }
 }
 
@@ -257,9 +257,9 @@ self.addEventListener("push", (event) => {
     } catch {
       // Diagnostics must never block delivery.
     }
-    const title = data.title ?? "Daymark reminder";
+    const title = data.title ?? "ETHOS reminder";
     const options = {
-      body: data.body ?? "Your habit is due now. Open Daymark for the nudge.",
+      body: data.body ?? "Your habit is due now. Open ETHOS for the nudge.",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-notification.png",
       vibrate: [200, 100, 200],

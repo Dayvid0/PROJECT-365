@@ -22,7 +22,7 @@ import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 /**
  * "Share week" for the habit Grid: publishes the existing consent-scoped
  * partner report for one accepted partner, or downloads the same snapshot
- * as a server-rendered image card for partners outside Daymark. The
+ * as a server-rendered image card for partners outside ETHOS. The
  * preview below is exactly what will be sent — only fields granted for
  * weekly summaries are included, and the private weekly reflection is
  * never part of a partner report.
@@ -56,7 +56,7 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
       ? `/api/share/week-card?partnerId=${encodeURIComponent(partnerId)}&week=${encodeURIComponent(downloadWeek)}`
       : `/api/share/week-card?week=${encodeURIComponent(downloadWeek)}`;
   const soloDownload = !partnerMode;
-  const downloadName = period === "month" ? `daymark-month-${month}.png` : `daymark-week-${downloadWeek}.png`;
+  const downloadName = period === "month" ? `ethos-month-${month}.png` : `ethos-week-${downloadWeek}.png`;
   const monthLabel = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date(`${month}-15T12:00:00`));
   const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
   const shiftMonth = (delta: number) => {
@@ -185,7 +185,7 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
                 disabled={!data?.draft.length || publish.isPending}
                 onClick={() => partnerId && data && publish.mutate({ recipientId: partnerId, weekStart: data.weekStart })}
               >
-                {publish.isPending ? "Publishing…" : data?.published ? "Update published report" : "Publish in Daymark"}
+                {publish.isPending ? "Publishing…" : data?.published ? "Update published report" : "Publish in ETHOS"}
               </Button>
             )}
           </DialogFooter>

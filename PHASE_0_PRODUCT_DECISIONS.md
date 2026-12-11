@@ -1,4 +1,4 @@
-# Daymark — Phase 0 Product Decisions
+# ETHOS — Phase 0 Product Decisions
 
 **Status:** Design lock proposal. No application code, schema, migration, route or feature has been changed.
 **Purpose:** Resolve the product and architecture decisions required before Phase 1 implementation.
@@ -133,7 +133,7 @@ Archiving is separate from status. Archiving hides an item from default lists wh
 
 ### 2.4 Tasks versus habits
 
-A **habit** is a recurring practice measured across scheduled opportunities with partial check-ins, skips, planned breaks and streaks. A **task** is one actionable unit with one lifecycle state. Repeating tasks create separate occurrences, but they never create habit logs. Habits never become tasks automatically. Daymark will explain the distinction at creation time (“track consistency” vs “get this done”) and will not duplicate a habit as a task or vice versa.
+A **habit** is a recurring practice measured across scheduled opportunities with partial check-ins, skips, planned breaks and streaks. A **task** is one actionable unit with one lifecycle state. Repeating tasks create separate occurrences, but they never create habit logs. Habits never become tasks automatically. ETHOS will explain the distinction at creation time (“track consistency” vs “get this done”) and will not duplicate a habit as a task or vice versa.
 
 ---
 
@@ -309,7 +309,7 @@ Goals are **not** in the Phase 1 first release. They follow tasks/planner/Overvi
 
 ### 7.1 No arbitrary overall score
 
-Daymark will **not** implement a single “life score”, “productivity score” or weighted composite in Phase 1. Reasons:
+ETHOS will **not** implement a single “life score”, “productivity score” or weighted composite in Phase 1. Reasons:
 
 - The denominators are incomparable (tasks vs scheduled habit opportunities vs money vs journal days).
 - Missing data is common and would silently punish or reward users.
@@ -446,7 +446,7 @@ These are recorded rather than silently assumed. None blocks Phase 1.
 1. **Journal at-rest encryption.** The platform DB is the security boundary. Client-side/E2E encryption would change search, backup and recovery. Decide before Journal implementation; recommend not claiming encryption.
 2. **Journal FTS5.** Defer until entry volume or search latency justifies it. Phase 2 uses escaped `LIKE`.
 3. **Explicit weekly-journal import tool.** Design is ready; decide whether it ships with Journal or later. The existing journal works either way.
-4. **Multi-currency conversion.** Preferred currency is a reporting/display preference, not an FX system. Decide whether Daymark ever supports conversion; keep separate accounts until then.
+4. **Multi-currency conversion.** Preferred currency is a reporting/display preference, not an FX system. Decide whether ETHOS ever supports conversion; keep separate accounts until then.
 5. **“Safe to spend” / “after upcoming bills” balance.** Available liquid balance is defined; a committed-spend figure needs its own rule and is deferred.
 6. **Subscription auto-posting.** Current recurring rules do not post transactions. Keep explicit posting unless a separately approved automation with idempotency is designed.
 7. **Goal numeric “maintain” tolerance.** Needs an explicit tolerance field before showing a percentage; do not fake it.

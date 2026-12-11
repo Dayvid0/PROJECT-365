@@ -394,7 +394,7 @@ export default function HabitDetailPage() {
             <Bell className="size-4 text-muted-foreground" /> Reminder
           </CardTitle>
           <CardDescription className={styles.panelDescription}>
-            Set the time in {user?.timezone ?? "UTC"}. Nudges show in <Link className="underline" href="/app/notifications">Notifications</Link> while Daymark is open. No push notifications are sent.
+            Set the time in {user?.timezone ?? "UTC"}. Nudges show in <Link className="underline" href="/app/notifications">Notifications</Link> while ETHOS is open. No push notifications are sent.
           </CardDescription>
         </CardHeader>
         <CardContent>

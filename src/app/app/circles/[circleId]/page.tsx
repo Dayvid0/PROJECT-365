@@ -400,7 +400,7 @@ export default function CircleDetailPage() {
           <CardHeader>
             <CardTitle className={styles.panelTitle}>Invitations</CardTitle>
             <CardDescription className={styles.panelDescription}>
-               Enter their exact email, then copy and send the link yourself. Daymark doesn&apos;t send an email.
+               Enter their exact email, then copy and send the link yourself. ETHOS doesn&apos;t send an email.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

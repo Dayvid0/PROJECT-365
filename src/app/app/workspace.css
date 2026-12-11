@@ -1,29 +1,29 @@
 /* Match the authenticated shell and actual portal/viewport nodes, not html or
    body. The forgiving selector list keeps the scope marker valid without :has(). */
-:where([data-ui-scope="workspace"], body:has([data-daymark-workspace]) [data-sonner-toaster]) {
-  --ws-canvas: #f4f2ea;
-  --ws-surface: #fffef9;
-  --ws-subdued: #edece3;
-  --ws-text: #202820;
-  --ws-text-secondary: #505d50;
-  --ws-action: #315c43;
-  --ws-on-action: #fffef9;
-  --ws-action-hover: #284d37;
-  --ws-selected: #e4ede0;
-  --ws-on-selected: #294a35;
-  --ws-divider: #dadcd2;
-  --ws-control-outline: #757f72;
-  --ws-focus: #376749;
-  --ws-warning-surface: #fbf0d9;
-  --ws-warning-text: #7a4d1c;
-  --ws-danger-surface: #fbe9e6;
-  --ws-danger-text: #9d342b;
-  --ws-scrim: rgb(32 40 32 / 48%);
-  --ws-shadow-overlay: 0 8px 24px rgb(32 40 32 / 16%);
+:where([data-ui-scope="workspace"], body:has([data-ethos-workspace]) [data-sonner-toaster]) {
+  --ws-canvas: #f5f1e8;
+  --ws-surface: #ffffff;
+  --ws-subdued: #efe9dc;
+  --ws-text: #171719;
+  --ws-text-secondary: #625e55;
+  --ws-action: #f2c744;
+  --ws-on-action: #171719;
+  --ws-action-hover: #ffd34d;
+  --ws-selected: #f7efda;
+  --ws-on-selected: #171719;
+  --ws-divider: #ddd6c6;
+  --ws-control-outline: #8a8578;
+  --ws-focus: #8f6b14;
+  --ws-warning-surface: #fbf3dc;
+  --ws-warning-text: #7a5510;
+  --ws-danger-surface: #fbeae7;
+  --ws-danger-text: #b42318;
+  --ws-scrim: rgb(11 11 13 / 55%);
+  --ws-shadow-overlay: 0 8px 24px rgb(11 11 13 / 18%);
   /* The existing ink panels stay dark in either workspace theme. */
-  --ws-on-ink-muted: #abb7ac;
-  --ws-on-ink-accent: #b7d9a7;
-  --ws-on-ink-warning: #f1c27d;
+  --ws-on-ink-muted: #b5b0a7;
+  --ws-on-ink-accent: #f2c744;
+  --ws-on-ink-warning: #f2c744;
 
   --background: var(--ws-canvas);
   --foreground: var(--ws-text);
@@ -149,24 +149,24 @@
   [data-ui-scope="workspace"] { --ws-dialog-height: calc(100dvh - var(--ws-dialog-block)); }
 }
 
-html.dark :where([data-ui-scope="workspace"], body:has([data-daymark-workspace]) [data-sonner-toaster]) {
-  --ws-canvas: #141915;
-  --ws-surface: #1c241e;
-  --ws-subdued: #242e25;
-  --ws-text: #f3f2ea;
+html.dark :where([data-ui-scope="workspace"], body:has([data-ethos-workspace]) [data-sonner-toaster]) {
+  --ws-canvas: #0b0b0d;
+  --ws-surface: #171719;
+  --ws-subdued: #222225;
+  --ws-text: #f5f1e8;
   --ws-text-secondary: var(--ws-on-ink-muted);
   --ws-action: var(--ws-on-ink-accent);
-  --ws-on-action: #142419;
-  --ws-action-hover: #cde5c3;
-  --ws-selected: #2b3e30;
-  --ws-on-selected: #d2e8ca;
-  --ws-divider: #384339;
-  --ws-control-outline: #839384;
-  --ws-focus: #b9d6a8;
-  --ws-warning-surface: #3d2f20;
+  --ws-on-action: #171719;
+  --ws-action-hover: #ffd34d;
+  --ws-selected: #2a2718;
+  --ws-on-selected: #f5f1e8;
+  --ws-divider: #39393b;
+  --ws-control-outline: #8b8880;
+  --ws-focus: #f2c744;
+  --ws-warning-surface: #3a3018;
   --ws-warning-text: var(--ws-on-ink-warning);
-  --ws-danger-surface: #442b29;
-  --ws-danger-text: #ffb3a8;
+  --ws-danger-surface: #3d1f1c;
+  --ws-danger-text: #f08179;
   --ws-scrim: rgb(0 0 0 / 56%);
   --ws-shadow-overlay: 0 8px 24px rgb(0 0 0 / 36%);
 }
@@ -373,7 +373,7 @@ html.dark :where([data-ui-scope="workspace"], body:has([data-daymark-workspace])
   outline-offset: -2px;
 }
 
-:is(body:has([data-daymark-workspace]) [data-sonner-toaster], body [data-sonner-toaster][data-ui-scope="workspace"]) {
+:is(body:has([data-ethos-workspace]) [data-sonner-toaster], body [data-sonner-toaster][data-ui-scope="workspace"]) {
   z-index: var(--ws-z-toast);
   max-width: calc(100% - 1rem - env(safe-area-inset-left) - env(safe-area-inset-right));
   font-family: var(--font-sans);
@@ -424,7 +424,7 @@ html.dark :where([data-ui-scope="workspace"], body:has([data-daymark-workspace])
   }
 
   @media (width < 64rem) {
-    &[data-y-position="bottom"] { bottom: calc(var(--daymark-compact-bar-size, var(--ws-compact-bar-size)) + .5rem); }
+    &[data-y-position="bottom"] { bottom: calc(var(--ethos-compact-bar-size, var(--ws-compact-bar-size)) + .5rem); }
   }
 
   @media (max-width: 600px) {
@@ -440,7 +440,7 @@ html.dark :where([data-ui-scope="workspace"], body:has([data-daymark-workspace])
 
 @media (forced-colors: active) {
   :where([data-ui-scope="workspace"]) :focus-visible,
-  :is(body:has([data-daymark-workspace]) [data-sonner-toaster], body [data-sonner-toaster][data-ui-scope="workspace"]) :focus-visible {
+  :is(body:has([data-ethos-workspace]) [data-sonner-toaster], body [data-sonner-toaster][data-ui-scope="workspace"]) :focus-visible {
     outline-color: Highlight;
   }
 

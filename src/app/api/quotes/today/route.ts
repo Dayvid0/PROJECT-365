@@ -13,7 +13,7 @@ function utcToday(): string {
 
 /**
  * The signed-in person's daily quote. Always private: the resolved quote is
- * cached in Daymark's database, never in a shared edge cache.
+ * cached in ETHOS's database, never in a shared edge cache.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);

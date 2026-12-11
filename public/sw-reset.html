@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Daymark — clearing cached app files</title>
+    <title>ETHOS — clearing cached app files</title>
     <style>
       body { font-family: system-ui, sans-serif; margin: 0; display: grid; place-items: center; min-height: 100vh; background: #f7f7f4; color: #181c17; }
       main { max-width: 28rem; padding: 2rem; text-align: center; }
@@ -14,7 +14,7 @@
     <main>
       <h1>Clearing cached app files…</h1>
       <p id="status">Removing old service workers and cached scripts.</p>
-      <p><a id="continue" href="/login" hidden>Continue to Daymark</a></p>
+      <p><a id="continue" href="/login" hidden>Continue to ETHOS</a></p>
     </main>
     <script>
       (async function () {
@@ -28,7 +28,7 @@
             var keys = await caches.keys();
             await Promise.all(keys.map(function (k) { return caches.delete(k); }));
           }
-          status.textContent = "Done. You can continue to Daymark.";
+          status.textContent = "Done. You can continue to ETHOS.";
         } catch (error) {
           status.textContent = "Could not clear everything automatically. Please hard-reload the page.";
         }

@@ -4,8 +4,8 @@
 **Scope:** Focus sessions + Insights (Phase 2E only). No Phase 2F. No commit/push/deploy. No production migrations.
 
 ## Environment / data safety
-- Used disposable local DB only: `/tmp/daymark-phase2e-qa.db` (migrated with `node scripts/db-migrate.mjs` after setting `TURSO_DATABASE_URL=file:/tmp/daymark-phase2e-qa.db`).
-- Ran local app against disposable DB: `next start -p 3112` with `TURSO_DATABASE_URL=file:/tmp/daymark-phase2e-qa.db`.
+- Used disposable local DB only: `/tmp/ethos-phase2e-qa.db` (migrated with `node scripts/db-migrate.mjs` after setting `TURSO_DATABASE_URL=file:/tmp/ethos-phase2e-qa.db`).
+- Ran local app against disposable DB: `next start -p 3112` with `TURSO_DATABASE_URL=file:/tmp/ethos-phase2e-qa.db`.
 - No production data used. No destructive testing against production. No production migrations applied.
 
 ## Automated verification (final)

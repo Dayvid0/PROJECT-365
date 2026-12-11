@@ -102,7 +102,7 @@ export function usePublishPartnerReport(userId: string) {
       }),
     onSuccess: () => {
       invalidate();
-      toast.success("Report published in Daymark", { description: "Only this partner can open it. No email was sent." });
+      toast.success("Report published in ETHOS", { description: "Only this partner can open it. No email was sent." });
     },
     onError: (error) => toast.error("Could not publish report", { description: errorMessage(error) }),
   });
@@ -235,7 +235,7 @@ export function useRevokeShareGrant(userId: string) {
     onSuccess: () => {
       invalidate();
       toast.success("Sharing revoked", {
-        description: "These fields are hidden in Daymark. This cannot take back anything already seen or copied.",
+        description: "These fields are hidden in ETHOS. This cannot take back anything already seen or copied.",
       });
     },
     onError: (error) => toast.error("Could not revoke sharing", { description: errorMessage(error) }),

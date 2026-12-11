@@ -142,7 +142,8 @@ describe("isCacheableStaticUrl", () => {
     for (const url of [
       "/_next/static/chunks/main.js",
       "/_next/static/css/app.css",
-      "/icon.svg",
+      "/favicon.ico",
+      "/apple-touch-icon.png",
       "/icons/icon-192.png",
       "/icons/icon-512.png",
       "/manifest.webmanifest",

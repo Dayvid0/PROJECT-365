@@ -34,7 +34,7 @@ function cellStyle(cell: GridCell): Record<string, string | number> {
     case 0.5:
       return { backgroundColor: "#f1e7cc", color: "#7a5c14" };
     case "excused":
-      return { backgroundColor: "#ffffff", color: "#8a927f", borderWidth: 2, borderStyle: "dashed", borderColor: "#c3c9b8" };
+      return { backgroundColor: "#ffffff", color: "#8b8880", borderWidth: 2, borderStyle: "dashed", borderColor: "#ddd6c6" };
     default:
       return { backgroundColor: "#f4f2ea", color: "#9aa08f", borderWidth: 1, borderColor: "#e7e2d4" };
   }
@@ -84,7 +84,7 @@ function CellMark({ cell }: { cell: GridCell }) {
   if (cell === "excused") {
     return (
       <svg width="19" height="19" viewBox="0 0 24 24">
-        <path d="M12 5 L20 19 L4 19 Z" stroke="#8a927f" strokeWidth={2} fill="none" strokeDasharray="3.5 3" strokeLinejoin="round" />
+        <path d="M12 5 L20 19 L4 19 Z" stroke="#8b8880" strokeWidth={2} fill="none" strokeDasharray="3.5 3" strokeLinejoin="round" />
       </svg>
     );
   }
@@ -99,7 +99,7 @@ function CellMark({ cell }: { cell: GridCell }) {
 
 /**
  * Downloadable weekly grid card (PNG), rendered server-side from the same
- * consent-filtered grants as the in-Daymark partner report: one row per
+ * consent-filtered grants as the in-ETHOS partner report: one row per
  * granted habit (alias when granted, else name when granted), one column
  * per day Mon–Sun with Done/Partial/Missed/Excused marks, and the week's
  * earned/scheduled performance in the footer. Requires the owner's
@@ -135,7 +135,7 @@ export async function GET(request: Request) {
     data = {
       weekStart: grid.weekStart,
       weekEnd: grid.weekEnd,
-      firstName: (profile?.name ?? "Daymark").trim().split(/\s+/)[0] || "Daymark",
+      firstName: (profile?.name ?? "ETHOS").trim().split(/\s+/)[0] || "ETHOS",
       days: grid.days,
       rows: grid.rows,
       performancePercent: grid.performancePercent,
@@ -248,7 +248,7 @@ export async function GET(request: Request) {
         </div>
 
         <div style={{ marginTop: "auto", display: "flex", justifyContent: "flex-end" }}>
-          <div style={{ fontSize: 18, color: "#8a927f", display: "flex" }}>Shared from Daymark</div>
+          <div style={{ fontSize: 18, color: "#8b8880", display: "flex" }}>Shared from ETHOS</div>
         </div>
       </div>
     ),
@@ -256,7 +256,7 @@ export async function GET(request: Request) {
       width: data.days.length > 7 ? 96 + LABEL_WIDTH + data.days.length * 36 + (data.days.length - 1) * 6 : 1200,
       height: cardHeight,
       headers: {
-        "Content-Disposition": `attachment; filename="daymark-${data.period}-${data.weekStart.slice(0, data.period === "month" ? 7 : 10)}.png"`,
+        "Content-Disposition": `attachment; filename="ethos-${data.period}-${data.weekStart.slice(0, data.period === "month" ? 7 : 10)}.png"`,
         "Cache-Control": "private, no-store",
       },
     },

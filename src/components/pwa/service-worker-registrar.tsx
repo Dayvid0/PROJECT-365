@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-const RELOAD_KEY = "daymark-sw-reloaded";
+const RELOAD_KEY = "ethos-sw-reloaded";
 
 /**
  * Registers `/sw.js`; only an authenticated workspace can prepare private

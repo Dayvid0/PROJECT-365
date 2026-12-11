@@ -1,6 +1,6 @@
-# Daymark
+# ETHOS
 
-Daymark is a private-by-default habit tracker built as a standalone Next.js web/PWA app.
+ETHOS is a private-by-default habit tracker built as a standalone Next.js web/PWA app.
 
 It uses the Next.js App Router, React Query, Drizzle + libSQL, Better Auth, Tailwind v4,
 shadcn-style UI components, Recharts, Zod, and Vitest. This repo does **not** contain
@@ -8,7 +8,7 @@ Firebase, Expo, or native app code.
 
 ## Product boundaries
 
-Daymark is built around privacy and consent:
+ETHOS is built around privacy and consent:
 
 - Accounts use Better Auth email/password sessions. All workspace reads and writes are
   scoped to the signed-in user.
@@ -196,5 +196,5 @@ Web push notifications are intentionally unavailable.
 
 - [Folio reuse notes](docs/FOLIO-REUSE.md)
 - [Test seams](docs/TEST-SEAMS.md)
-- [Daymark integration plan](docs/DAYMARK-INTEGRATION-PLAN.md) — historical reskin/design
+- [ETHOS integration plan](docs/ETHOS-INTEGRATION-PLAN.md) — historical reskin/design
   plan, not a launch checklist

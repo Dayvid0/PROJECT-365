@@ -1,17 +1,17 @@
-# Phase 1 Browser QA Report (Daymark)
+# Phase 1 Browser QA Report (ETHOS)
 
 **Date:** 2026-12-07  
 **Scope:** Phase 1 final browser QA (Tasks, Recurrence, Planner, Overview, Navigation/Responsive, Backup/Restore, Auth/Security)  
 **Mode:** Read-only QA pass (no application code modified during QA).  
-**Environment:** Local dev server (`next dev`) on `http://localhost:3110` using a disposable temp DB (`/tmp/daymark-qa.db`, migrated with current drizzle migrations). No production DB migration/backfill/deploy performed. No production user data used.
+**Environment:** Local dev server (`next dev`) on `http://localhost:3110` using a disposable temp DB (`/tmp/ethos-qa.db`, migrated with current drizzle migrations). No production DB migration/backfill/deploy performed. No production user data used.
 
 ## Evidence / artifacts
-- Screenshots (full set): `/tmp/daymark-qa-shots/` (key files referenced per finding below)
+- Screenshots (full set): `/tmp/ethos-qa-shots/` (key files referenced per finding below)
 - Issue/key screenshots copied into repo for handoff: `PHASE_1_BROWSER_QA_SCREENSHOTS/`
 - Automated/assisted QA scripts (disposable): `/tmp/daymark_qa.py` (partial, timed out), `/tmp/daymark_qa2.py`
-- Exported backup sample (disposable): `/tmp/daymark-qa-backup-v3.json`
-- Legacy backup sample (disposable): `/tmp/daymark-qa-backup-legacy.json`
-- Dev server log: `/tmp/daymark-qa-dev.log`
+- Exported backup sample (disposable): `/tmp/ethos-qa-backup-v3.json`
+- Legacy backup sample (disposable): `/tmp/ethos-qa-backup-legacy.json`
+- Dev server log: `/tmp/ethos-qa-dev.log`
 
 ## Summary
 - **Overall:** Core Phase 1 MVP flows work in browser/API smoke QA on a disposable workspace (task CRUD + subtasks + activity, recurrence generation, planner views/event creation/reschedule, overview, nav, backup/restore, auth/cross-user isolation).
@@ -139,7 +139,7 @@
 | Scenario | Result | Notes / evidence |
 |---|---|---|
 | Export v3 backup | PASS | `GET /api/workspace/export?format=json` returned v3 backup (`format=project365-workspace`, `version=3`) |
-| Inspect backup structure | PASS | Contains `taskRecurrenceRules`, `tasks`, `taskEvents`, `calendarEvents` with expected keys; sample saved to `/tmp/daymark-qa-backup-v3.json` |
+| Inspect backup structure | PASS | Contains `taskRecurrenceRules`, `tasks`, `taskEvents`, `calendarEvents` with expected keys; sample saved to `/tmp/ethos-qa-backup-v3.json` |
 | Restore into clean test workspace | PASS | Restored into new user; tasks/rules/events restored (77 tasks, 6 rules, 1 calendar event) |
 | Relationships/IDs/ownership/history preserved | PASS | IDs remapped (0 overlap), parent/child relationship preserved, task event history preserved (`Buy groceries and fruit` had 4 events incl. reschedule) |
 | Older backup missing task sections does not delete existing task data | PASS | v2-style backup without task sections restored into user with preexisting task; preexisting task remained |
@@ -165,7 +165,7 @@
 
 ## QA constraints / notes
 - No application code was modified during this QA pass.
-- No production data was used for destructive restore testing; all backup/restore tests used disposable local users/workspaces in `/tmp/daymark-qa.db`.
+- No production data was used for destructive restore testing; all backup/restore tests used disposable local users/workspaces in `/tmp/ethos-qa.db`.
 - Some browser captures for task-detail/settings were affected by dev-server compile latency; where UI capture timed out, API evidence was used and noted.
 - I did not push, deploy, migrate production, or begin Phase 2.
 

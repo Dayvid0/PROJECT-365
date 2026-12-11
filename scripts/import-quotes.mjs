@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build Daymark's vendored quote snapshot from QuoteSlate.
+ * Build ETHOS's vendored quote snapshot from QuoteSlate.
  *
  * QuoteSlate (https://github.com/Musheer360/QuoteSlate, MIT) publishes its
  * dataset as `data/quotes.json`. We copy a curated subset into the repo so the

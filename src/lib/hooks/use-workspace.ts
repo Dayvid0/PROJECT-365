@@ -185,7 +185,7 @@ export function useUpsertLogs(userId: string) {
     networkMode: "always",
     mutationFn: async ({ updates }: UpsertVariables) => {
       const state = useWorkspaceUIStore.getState();
-      if (state.userId !== userId || state.flushPaused) throw new Error("Reload Daymark to save to this workspace.");
+      if (state.userId !== userId || state.flushPaused) throw new Error("Reload ETHOS to save to this workspace.");
       if (!state.pendingLogs.length) {
         try {
           await writeCheckIns(userId, updates.map(({ edit }) => edit));
@@ -217,7 +217,7 @@ export function useUpsertLogs(userId: string) {
     },
     onSuccess: async ({ queued }, variables) => {
       if (queued) {
-        toast.success("Check-in saved on this device", { description: "It will sync when Daymark reconnects." });
+        toast.success("Check-in saved on this device", { description: "It will sync when ETHOS reconnects." });
         return;
       }
       void queryClient.invalidateQueries({
@@ -245,7 +245,7 @@ export interface DeleteLogVariables {
 
 function assertCheckInsSynced(userId: string, habitId: string, date: string) {
   const state = useWorkspaceUIStore.getState();
-  if (state.userId !== userId || state.flushPaused) throw new Error("Reload Daymark to change this workspace.");
+  if (state.userId !== userId || state.flushPaused) throw new Error("Reload ETHOS to change this workspace.");
   if (state.pendingLogs.some(({ log }) => log.habitId === habitId && log.date === date)) {
     throw new Error("Wait for the check-ins for this day to sync, then try again.");
   }

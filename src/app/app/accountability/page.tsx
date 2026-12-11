@@ -248,7 +248,7 @@ export default function AccountabilityPage() {
             </span>
           </CardTitle>
           <CardDescription className={styles.panelDescription}>
-             Enter their exact email, then copy and send the link yourself. Daymark doesn&apos;t send an email. Only an account with that address can accept.
+             Enter their exact email, then copy and send the link yourself. ETHOS doesn&apos;t send an email. Only an account with that address can accept.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -720,7 +720,7 @@ export default function AccountabilityPage() {
           <DialogHeader>
             <DialogTitle className={styles.panelTitle}>Revoke this share grant?</DialogTitle>
             <DialogDescription className={styles.panelDescription}>
-               These fields will no longer appear in partner reports. Daymark cannot take back anything your partner already saw or copied.
+               These fields will no longer appear in partner reports. ETHOS cannot take back anything your partner already saw or copied.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

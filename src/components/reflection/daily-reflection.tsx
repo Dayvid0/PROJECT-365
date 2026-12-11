@@ -34,7 +34,7 @@ const REFLECTION_COLLECTION: ReflectionItem[] = [
     work: null,
     citation: null,
     sourceUrl: null,
-    license: "Daymark original reflection",
+    license: "ETHOS original reflection",
     status: "original",
     updatedAt: "2026-12-01",
   },
@@ -47,7 +47,7 @@ const REFLECTION_COLLECTION: ReflectionItem[] = [
     work: null,
     citation: null,
     sourceUrl: null,
-    license: "Daymark original reflection",
+    license: "ETHOS original reflection",
     status: "original",
     updatedAt: "2026-12-02",
   },
@@ -60,7 +60,7 @@ const REFLECTION_COLLECTION: ReflectionItem[] = [
     work: null,
     citation: null,
     sourceUrl: null,
-    license: "Daymark original reflection",
+    license: "ETHOS original reflection",
     status: "original",
     updatedAt: "2026-12-03",
   },
@@ -92,8 +92,8 @@ const REFLECTION_COLLECTION: ReflectionItem[] = [
   },
 ];
 
-const STORAGE_PREFIX = "daymark:daily-reflection";
-const ENABLED_KEY = "daymark:daily-reflection:enabled";
+const STORAGE_PREFIX = "ethos:daily-reflection";
+const ENABLED_KEY = "ethos:daily-reflection:enabled";
 
 // Stable no-op subscription for mount detection: server and hydration render
 // false, then the client renders true, so locally saved state never causes a

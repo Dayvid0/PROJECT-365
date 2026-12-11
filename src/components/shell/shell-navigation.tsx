@@ -124,8 +124,8 @@ export function CompactNavigation({ pathname, dueCount, moreSections, ownerAvail
   useEffect(() => {
     const bar = nav.current;
     if (!bar) return;
-    const hosts = [bar.closest<HTMLElement>("[data-daymark-workspace]"), document.querySelector<HTMLElement>("[data-daymark-toast-host]")];
-    const property = "--daymark-compact-bar-size";
+    const hosts = [bar.closest<HTMLElement>("[data-ethos-workspace]"), document.querySelector<HTMLElement>("[data-ethos-toast-host]")];
+    const property = "--ethos-compact-bar-size";
     const update = () => {
       const height = bar.getBoundingClientRect().height;
       for (const host of hosts) {

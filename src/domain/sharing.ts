@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 export const REVOCATION_NOTICE =
-  "Revoking stops future sharing and hides these fields in Daymark. It cannot take back anything the recipient already saw or copied.";
+  "Revoking stops future sharing and hides these fields in ETHOS. It cannot take back anything the recipient already saw or copied.";
 
 const FIELD_LABELS: Record<ShareField, string> = {
   name: "Habit name",

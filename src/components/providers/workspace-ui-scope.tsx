@@ -11,7 +11,7 @@ export function WorkspaceUiScope({ children }: { children: ReactNode }) {
 
     // Older Firefox in the supported Next.js range. Sonner only mounts the
     // actual viewport while it has toasts, so a one-time lookup is not enough.
-    const host = document.querySelector("[data-daymark-toast-host]");
+    const host = document.querySelector("[data-ethos-toast-host]");
     if (!host) return;
     const sync = () => {
       for (const viewport of host.querySelectorAll("[data-sonner-toaster]")) {

@@ -174,7 +174,7 @@ function syncRows(records: readonly QuoteRecord[]) {
 }
 
 /**
- * Upsert the curated snapshot into Daymark's own database. Safe to call on a
+ * Upsert the curated snapshot into ETHOS's own database. Safe to call on a
  * schedule: ids are stable and every write is idempotent.
  */
 export async function syncQuotes(

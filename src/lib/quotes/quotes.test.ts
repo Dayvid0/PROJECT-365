@@ -148,7 +148,7 @@ describe("quote API routes", () => {
     quoteRepository.getDailyQuote.mockResolvedValue(QUOTE);
 
     const response = await getTodayQuote(
-      new Request(`https://daymark.test/api/quotes/today?date=${DATE}&seed=abc`)
+      new Request(`https://ethos.test/api/quotes/today?date=${DATE}&seed=abc`)
     );
     const payload = (await response.json()) as {
       quote: { text: string; author: string; date: string };
@@ -170,7 +170,7 @@ describe("quote API routes", () => {
     quoteRepository.getDailyQuote.mockResolvedValue({ ...QUOTE, surface: "landing" });
 
     const response = await getLandingQuote(
-      new Request(`https://daymark.test/api/quotes/landing?date=${DATE}`)
+      new Request(`https://ethos.test/api/quotes/landing?date=${DATE}`)
     );
 
     expect(response.status).toBe(200);
@@ -185,7 +185,7 @@ describe("quote API routes", () => {
 
   it("rejects a malformed date", async () => {
     const response = await getTodayQuote(
-      new Request("https://daymark.test/api/quotes/today?date=12-05-2026")
+      new Request("https://ethos.test/api/quotes/today?date=12-05-2026")
     );
 
     expect(response.status).toBe(400);
@@ -196,7 +196,7 @@ describe("quote API routes", () => {
     authGuard.requireSession.mockRejectedValue(new UnauthorizedError());
 
     const response = await getTodayQuote(
-      new Request(`https://daymark.test/api/quotes/today?date=${DATE}`)
+      new Request(`https://ethos.test/api/quotes/today?date=${DATE}`)
     );
 
     expect(response.status).toBe(401);
@@ -207,7 +207,7 @@ describe("quote API routes", () => {
     quoteRepository.getDailyQuote.mockRejectedValue(new Error("database offline"));
 
     const response = await getLandingQuote(
-      new Request(`https://daymark.test/api/quotes/landing?date=${DATE}`)
+      new Request(`https://ethos.test/api/quotes/landing?date=${DATE}`)
     );
     const payload = (await response.json()) as { quote: { text: string; author: string } };
 

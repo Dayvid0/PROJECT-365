@@ -65,7 +65,7 @@ export function UsageChoice({
   return (
     <div className="space-y-3">
       <p>
-        Optional first-party measurement is off by default. If you allow it, Daymark counts visits
+        Optional first-party measurement is off by default. If you allow it, ETHOS counts visits
         and a few feature actions from this browser, including signed-out visits. The owner sees
         totals only.
       </p>

@@ -26,7 +26,7 @@ const url = process.env.TURSO_DATABASE_URL || "file:local.db";
 const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
 const client = createClient({ url, authToken });
 
-const out = path.resolve(cwd, process.argv[2] || `.backups/daymark-dump-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+const out = path.resolve(cwd, process.argv[2] || `.backups/ethos-dump-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 
 const tablesResult = await client.execute(

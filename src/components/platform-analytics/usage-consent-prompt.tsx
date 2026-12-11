@@ -10,7 +10,7 @@ import {
   usageChoiceCookie,
 } from "@/lib/platform-analytics-client";
 
-const DISMISSED_KEY = "daymark:usage-choice-dismissed";
+const DISMISSED_KEY = "ethos:usage-choice-dismissed";
 
 const subscribeFocus = (onChange: () => void) => {
   window.addEventListener("focus", onChange);
@@ -78,7 +78,7 @@ export function UsageConsentPrompt() {
       className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-xl border border-border bg-card p-4 shadow-lg sm:left-auto sm:right-4 sm:mx-0"
     >
       <p className="text-sm text-foreground">
-        Allow Daymark to count this browser&apos;s visits and a few feature actions? Only totals
+        Allow ETHOS to count this browser&apos;s visits and a few feature actions? Only totals
         reach the owner — no personal content.{" "}
         <a href="/usage-privacy" className="underline">
           Usage privacy

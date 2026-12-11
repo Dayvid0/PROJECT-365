@@ -106,7 +106,7 @@ export function PartnerReportsPanel({ userId, partners }: { userId: string; part
           <span className="flex items-center gap-2"><FileText className="size-4 text-primary" /> Partner reports</span>
         </CardTitle>
         <CardDescription className={styles.panelDescription}>
-          Preview and publish a report to one accepted partner. It stays in Daymark and only uses fields you granted for weekly summaries. Your private weekly reflection is never included.
+          Preview and publish a report to one accepted partner. It stays in ETHOS and only uses fields you granted for weekly summaries. Your private weekly reflection is never included.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -136,7 +136,7 @@ export function PartnerReportsPanel({ userId, partners }: { userId: string; part
                     <>
                       <ReportEntries entries={data.draft} weekStart={data.weekStart} />
                       <Button disabled={publish.isPending || report.isFetching} onClick={() => publish.mutate({ recipientId: partnerId, weekStart: data.weekStart })}>
-                        {data.published ? "Update published report" : "Publish in Daymark"}
+                        {data.published ? "Update published report" : "Publish in ETHOS"}
                       </Button>
                     </>
                   ) : <p className={styles.empty}>Choose Weekly summary when granting fields to this partner to start a report.</p>}

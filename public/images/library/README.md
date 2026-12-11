@@ -1,6 +1,6 @@
-# Daymark image library
+# ETHOS image library
 
-Curated, Daymark-owned/decorative editorial images used by the app UI. **Do not put personal user uploads here** (e.g. book covers). User uploads stay separate and private.
+Curated, ETHOS-owned/decorative editorial images used by the app UI. **Do not put personal user uploads here** (e.g. book covers). User uploads stay separate and private.
 
 ## Folder structure
 

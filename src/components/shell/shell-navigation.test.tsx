@@ -41,7 +41,7 @@ afterEach(() => {
 
 function shell(pathname: string, discoveryEnabled = false, canModerate = false, ownerAvailable = false) {
   return <WorkspaceUiScope>
-    <div data-daymark-workspace data-ui-scope="workspace">
+    <div data-ethos-workspace data-ui-scope="workspace">
       <main tabIndex={-1} id="main-content">Current destination</main>
       <CompactNavigation pathname={pathname} moreSections={supportingNavigation(discoveryEnabled, canModerate).more}
         dueCount={2} ownerAvailable={ownerAvailable} />
@@ -57,7 +57,7 @@ it("opens a named Plan dialog without navigating, scopes it outside the shell an
   fireEvent.click(trigger);
   const node = await screen.findByRole("dialog", { name: "Plan" });
   expect(node).toHaveAttribute("data-ui-scope", "workspace");
-  expect(node.closest("[data-daymark-workspace]")).toBeNull();
+  expect(node.closest("[data-ethos-workspace]")).toBeNull();
   expect(within(node).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
     "/app/tasks", "/app/planner", "/app/focus",
   ]);
@@ -117,13 +117,13 @@ it("hands dismissal to the leave guard with the original sheet trigger and does 
 
 it("scopes a late-mounted toaster without CSS.supports and clears it on workspace exit", async () => {
   vi.stubGlobal("CSS", {});
-  const view = render(<><div data-daymark-toast-host /><WorkspaceUiScope>{null}</WorkspaceUiScope></>);
-  const host = view.container.querySelector("[data-daymark-toast-host]");
+  const view = render(<><div data-ethos-toast-host /><WorkspaceUiScope>{null}</WorkspaceUiScope></>);
+  const host = view.container.querySelector("[data-ethos-toast-host]");
   const viewport = document.createElement("ol");
   viewport.setAttribute("data-sonner-toaster", "");
   host?.append(viewport);
   await waitFor(() => expect(viewport).toHaveAttribute("data-ui-scope", "workspace"));
-  view.rerender(<><div data-daymark-toast-host />{null}</>);
+  view.rerender(<><div data-ethos-toast-host />{null}</>);
   expect(host?.firstElementChild).toBe(viewport);
   expect(viewport).not.toHaveAttribute("data-ui-scope");
 });

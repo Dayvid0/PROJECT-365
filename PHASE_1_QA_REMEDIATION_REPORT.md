@@ -1,4 +1,4 @@
-# Phase 1 QA Remediation Report (Daymark)
+# Phase 1 QA Remediation Report (ETHOS)
 
 **Date:** 2026-12-07  
 **Scope:** Focused remediation for Phase 1 QA findings F1–F4 (no Phase 2 work).  
@@ -28,7 +28,7 @@ QA/report artifacts:
 - **Root cause:** Schema allowed weekly rules with `weekdays=[]` (comment said “allowed”), domain generation fell back to start-date weekday, and UI parsed blank weekday input as `0` (Sunday) due to `Number('') === 0`.
 - **Fix:** Enforced in API schema (`createTaskRecurrenceRuleSchema` / `updateTaskRecurrenceRuleSchema`), domain generation (returns `[]` for weekly+empty weekdays), and repository create/update (throws `ValidationError`). UI now requires at least one valid weekday, ignores blank tokens, and disables recurring submit until valid.
 - **Regression tests added:** domain schema + generation tests; repository create-rule rejection test.
-- **Invalid existing records inspection (no user data modified):** Inspected disposable QA DB (`/tmp/daymark-qa.db`, local temp only). Found 1 invalid weekly rule created during QA: `"Bad rule"` (`weekdays=[]`, active, 53 generated occurrences). No production DB was inspected/modified. **No automatic data modification performed.** If production contains similar legacy records, handle via a reviewed manual/admin cleanup script after approval (not executed).
+- **Invalid existing records inspection (no user data modified):** Inspected disposable QA DB (`/tmp/ethos-qa.db`, local temp only). Found 1 invalid weekly rule created during QA: `"Bad rule"` (`weekdays=[]`, active, 53 generated occurrences). No production DB was inspected/modified. **No automatic data modification performed.** If production contains similar legacy records, handle via a reviewed manual/admin cleanup script after approval (not executed).
 
 ### F2 — Calendar event management (Medium) — FIXED
 - **Fix:** Added planner event edit interaction (event title click + explicit Edit button). Edit dialog prefilled with event fields (title, start/end date, all-day, start/end time, location, description). Save updates via existing PATCH API; delete archives via existing DELETE API with explicit `window.confirm` confirmation. Existing ownership/auth checks remain in API/repo. Planner/overview/events queries invalidated after mutations.
@@ -60,7 +60,7 @@ QA/report artifacts:
 - `corepack pnpm build` — PASS
 
 ### Browser QA rerun (F1–F3, disposable temp DB)
-Environment: local dev server on `http://localhost:3111`, disposable DB `/tmp/daymark-qa-remediation.db` (migrated), no production data.
+Environment: local dev server on `http://localhost:3111`, disposable DB `/tmp/ethos-qa-remediation.db` (migrated), no production data.
 
 | Finding | QA result | Evidence |
 |---|---|---|
@@ -77,7 +77,7 @@ API/log evidence (disposable run): event PATCH returned 200 and updated record c
 - Mobile nav remains flat/crowded (known limitation).
 - No automated browser E2E added; QA was manual/scripted via Playwright against disposable local DB.
 - During remediation QA, an extra parse-edge case was found and fixed: blank weekday tokens were parsed as Sunday (`0`) by the old parser; fixed and re-tested.
-- Invalid QA-created weekly rule exists only in disposable `/tmp/daymark-qa.db`; no production data changed.
+- Invalid QA-created weekly rule exists only in disposable `/tmp/ethos-qa.db`; no production data changed.
 
 ## Stop point
 Remediation complete. No push, no deploy, no production migration/backfill, no Phase 2 work started. Awaiting approval.

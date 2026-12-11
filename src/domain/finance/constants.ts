@@ -37,16 +37,16 @@ export const FINANCE_PERIOD_LABELS: Record<FinancePeriod, string> = {
   yearly: "This year",
 };
 
-/** Muted Daymark tones, not a green/red scoreboard. */
+/** Muted ETHOS tones, not a green/red scoreboard. */
 export const FINANCE_CHART_COLOURS = [
-  "#62784c",
-  "#8ea173",
-  "#d58a65",
-  "#8f9c94",
-  "#b7c7a1",
-  "#c4a38c",
-  "#73877e",
-  "#a9b58e",
+  "#8f6b14",
+  "#c9a227",
+  "#d33d34",
+  "#8b8880",
+  "#6e6a5f",
+  "#b85c1e",
+  "#4a4a4c",
+  "#a08c4a",
 ] as const;
 
 export const FINANCE_CATEGORY_LABELS: Record<string, string> = {

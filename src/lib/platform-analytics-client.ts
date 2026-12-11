@@ -1,6 +1,6 @@
 import { CHOICE_COOKIE, type UsageEvent } from "@/domain/platform-analytics";
 
-export const USAGE_CHOICE_CHANGED = "daymark:usage-choice";
+export const USAGE_CHOICE_CHANGED = "ethos:usage-choice";
 export function usageChoiceCookie() {
   return document.cookie
     .split(/;\s*/)

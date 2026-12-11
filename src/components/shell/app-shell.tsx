@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import { Check, ChevronDown, CloudOff, LogOut } from "lucide-react";
-import { DaymarkMark } from "@/components/brand/daymark-mark";
+import { EthosMark } from "@/components/brand/ethos-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DueNudgeToaster } from "@/components/today/due-nudge-toaster";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
@@ -21,7 +21,7 @@ import { CompactNavigation, ShellDestination } from "./shell-navigation";
 import styles from "./app-shell.module.css";
 
 function Brand() {
-  return <WorkspaceLink href="/app" className={styles.brand}><DaymarkMark /><span>{APP_NAME}</span></WorkspaceLink>;
+  return <WorkspaceLink href="/app" className={styles.brand}><EthosMark /><span>{APP_NAME}</span></WorkspaceLink>;
 }
 
 function RailDisclosure({ section, pathname }: { section: NavSection; pathname: string }) {
@@ -90,7 +90,7 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
 
   return (
     <WorkspaceUiScope>
-      <div data-daymark-workspace="" data-ui-scope="workspace" className={styles.shell}>
+      <div data-ethos-workspace="" data-ui-scope="workspace" className={styles.shell}>
         <DueNudgeToaster />
         <a href="#main-content" className={styles.skipLink}>Skip to main content</a>
 
@@ -118,7 +118,7 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
 
         <div className={styles.column}>
           <header className={styles.topbar}>
-            <div className={styles.compactBrand}><DaymarkMark /><span>{APP_NAME}</span></div>
+            <div className={styles.compactBrand}><EthosMark /><span>{APP_NAME}</span></div>
             <div className={styles.sync}>
               <p role="status" className={styles.syncStatus} data-attention={attention || undefined}>
                 {attention ? <CloudOff aria-hidden="true" /> : <Check aria-hidden="true" />}

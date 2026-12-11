@@ -1,4 +1,4 @@
-# Daymark — Phase 1 Implementation Map
+# ETHOS — Phase 1 Implementation Map
 
 **Status:** Plan only. Do not begin Phase 1 until `PHASE_0_PRODUCT_DECISIONS.md` and `DATA_MODEL_PROPOSAL.md` are reviewed.
 **Phase 1 scope:** task management, planner data model and usable calendar views, unified daily Overview, navigation improvements.

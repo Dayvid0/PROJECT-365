@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 const fixture = await vi.hoisted(async () => {
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const dir = mkdtempSync(`${tmpdir()}/daymark-lockout-`);
+  const dir = mkdtempSync(`${tmpdir()}/ethos-lockout-`);
   process.env.TURSO_DATABASE_URL = `file:${dir}/test.db`;
   return { dir };
 });

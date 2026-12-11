@@ -78,7 +78,7 @@ async function renderPdfCover(doc: { getPage: (pageNumber: number) => Promise<Pd
   }
 }
 
-const COVER_UPDATED_EVENT = "daymark:book-cover-updated";
+const COVER_UPDATED_EVENT = "ethos:book-cover-updated";
 const coverInFlight = new Map<string, Promise<Blob | null>>();
 
 function notifyCoverUpdated(bookId: string) {
@@ -285,7 +285,7 @@ function BookArt({
       style={{ background: coverPalette(title) }}
       aria-hidden="true"
     >
-      <span className="text-[8px] font-semibold tracking-[0.22em] uppercase opacity-70">Daymark · Reading room</span>
+      <span className="text-[8px] font-semibold tracking-[0.22em] uppercase opacity-70">ETHOS · Reading room</span>
       <span className="font-[var(--font-newsreader)] text-base leading-snug font-medium">{title}</span>
       <span className="text-[9px] tracking-[0.14em] uppercase opacity-80">{author}</span>
     </div>
@@ -1086,7 +1086,7 @@ export default function ReadingHubPreviewPage() {
           <CardHeader>
             <CardTitle>Start reading</CardTitle>
             <CardDescription>
-              Upload a PDF of the book you&rsquo;re reading — Daymark tracks your progress automatically
+              Upload a PDF of the book you&rsquo;re reading — ETHOS tracks your progress automatically
               as you read it in the built-in reader. The file stays on this device.
             </CardDescription>
           </CardHeader>
@@ -1180,7 +1180,7 @@ export default function ReadingHubPreviewPage() {
           <p className="mt-2 text-sm text-white/85">Keep your place, notice what stays with you, and return when you&apos;re ready.</p>
         </div>
         <div className="absolute right-4 bottom-4 hidden rounded-lg border border-white/25 bg-black/35 px-3 py-2 text-white backdrop-blur-sm sm:block">
-          <p className="text-[9px] font-semibold tracking-[0.18em] uppercase">The Daymark Library</p>
+          <p className="text-[9px] font-semibold tracking-[0.18em] uppercase">The ETHOS Library</p>
           <p className="text-xs">Collected one page at a time</p>
         </div>
       </div>

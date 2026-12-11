@@ -414,7 +414,7 @@ function SettingsPanels() {
               <div>
                 <span className="block text-sm font-medium">Phone notifications</span>
                 <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                  Optional. Sends a Daymark reminder to this device even while the app is closed. Quiet
+                  Optional. Sends a ETHOS reminder to this device even while the app is closed. Quiet
                   hours still apply, and nothing is delivered when reminders are off.
                 </span>
               </div>

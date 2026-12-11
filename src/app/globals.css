@@ -7,23 +7,34 @@
   color-scheme: light;
   --radius: 0.5rem;
 
-  /* Fixed Daymark brand colors, available as utilities in both themes. */
-  --ink: #181c17;
-  --paper: #fffef9;
-  --cream: #f5f4ed;
-  --lime: #d8f269;
-  --coral: #d58a65;
-  --sage: #5b6e45;
+  /* Fixed ETHOS brand colors, available as utilities in both themes. */
+  --ink: #121214;
+  --paper: #ffffff;
+  --cream: #f5f1e8;
+  --lime: var(--ethos-yellow);
+  --coral: var(--ethos-red);
+  --sage: #8f6b14;
+
+  /* ETHOS canonical palette (--lime/--coral/--sage/--cream/--paper/--ink above are legacy-named aliases of these). */
+  --ethos-ink: #0b0b0d;
+  --ethos-surface: #171719;
+  --ethos-surface-raised: #222225;
+  --ethos-yellow: #f2c744;
+  --ethos-red: #d33d34;
+  --ethos-green: #2e9e5b;
+  --ethos-cream: #f5f1e8;
+  --ethos-muted: #b5b0a7;
+  --ethos-border: #39393b;
 
   /* Semantic accents. Text/icons use these instead of fixed brand greens so
      they stay legible on both paper and dark surfaces. */
-  --label-accent: var(--sage);
+  --label-accent: #8f6b14;
   --accent-wash: color-mix(in oklab, var(--lime) 12%, var(--card));
   --accent-border: color-mix(in oklab, var(--sage) 45%, var(--border));
-  --accent-icon: var(--sage);
+  --accent-icon: #8f6b14;
   --selected-surface: color-mix(in oklab, var(--lime) 35%, var(--card));
   --selected-foreground: var(--ink);
-  --selected-border: var(--sage);
+  --selected-border: #8f6b14;
   --selected-wash: color-mix(in oklab, var(--lime) 14%, transparent);
   --field: var(--paper);
   --ui-field-fill: color-mix(in oklab, var(--input) 20%, transparent);
@@ -34,51 +45,51 @@
   --chrome-foreground: var(--foreground);
   --chrome-muted: var(--muted-foreground);
 
-  --rail: var(--ink);
+  --rail: #101012;
   --rail-foreground: var(--cream);
-  --rail-muted: #adb3a7;
-  --rail-border: rgb(255 255 255 / 0.1);
+  --rail-muted: #b5b0a7;
+  --rail-border: rgb(255 255 255 / 0.12);
   --rail-hover: rgb(255 255 255 / 0.08);
-  --rail-active: rgb(255 255 255 / 0.11);
-  --rail-avatar: #dce5c5;
-  --rail-avatar-foreground: #1c2217;
+  --rail-active: rgb(242 199 68 / 0.16);
+  --rail-avatar: var(--ethos-yellow);
+  --rail-avatar-foreground: #171719;
 
   /* The rhythm wheel is intentionally a dark chart surface in both themes. */
-  --chart-surface: #181c17;
-  --chart-foreground: #f5f4ed;
-  --chart-caution: #f0c274;
-  --chart-neutral: #b8bfb1;
+  --chart-surface: #171719;
+  --chart-foreground: #f5f1e8;
+  --chart-caution: #f2c744;
+  --chart-neutral: #b5b0a7;
 
   /* Light theme — paper surfaces, ink text, lime actions. */
-  --background: #f5f4ed;
-  --foreground: #181c17;
+  --background: #f5f1e8;
+  --foreground: #171719;
 
-  --card: #fffef9;
-  --card-foreground: #181c17;
-  --popover: #fffef9;
-  --popover-foreground: #181c17;
+  --card: #ffffff;
+  --card-foreground: #171719;
+  --popover: #ffffff;
+  --popover-foreground: #171719;
 
-  --primary: #d8f269;
-  --primary-foreground: #181c17;
-  --primary-hover: #e4f88c;
-  --secondary: #edf0e6;
-  --secondary-foreground: #181c17;
-  --muted: #e9ece2;
-  --muted-foreground: #5f685b;
-  --accent: #eef1e5;
-  --accent-foreground: #181c17;
-  --destructive: #b23a2b;
-  --destructive-foreground: #fffef9;
-  --border: #dfe3d6;
-  --input: #dfe3d6;
-  --ring: #62784c;
+  --primary: #f2c744;
+  --primary-foreground: #171719;
+  --primary-hover: #ffd34d;
+  --secondary: #efe9dc;
+  --secondary-foreground: #171719;
+  --muted: #ece7da;
+  --muted-foreground: #625e55;
+  --accent: #f7efda;
+  --accent-foreground: #171719;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #ddd6c6;
+  --input: #cfc8b4;
+  --ring: #8f6b14;
 
   /* Status colors and tinted surfaces, paired for WCAG AA contrast. */
-  --color-complete: #3f6b3a;
-  --color-partial: #9a5b20;
-  --color-missed: #b23a2b;
-  --color-nolog: #5b6356;
-  --status-done-surface: color-mix(in oklab, var(--lime) 45%, var(--card));
+  --color-complete: #8f6b14;
+  --color-partial: #b85c1e;
+  --color-missed: #b42318;
+  --color-nolog: #6e6a5f;
+  --status-done-surface: color-mix(in oklab, var(--ethos-yellow) 30%, var(--card));
   --status-done-foreground: var(--color-complete);
   --status-partial-surface: color-mix(in oklab, var(--color-partial) 12%, var(--card));
   --status-partial-foreground: var(--color-partial);
@@ -93,70 +104,70 @@
 .dark {
   color-scheme: dark;
   /* Dark theme — distinct near-forest surfaces, readable text, restrained lime. */
-  --background: #111512;
-  --foreground: #f5f4ed;
+  --background: #0b0b0d;
+  --foreground: #f5f1e8;
 
-  --card: #1b211b;
-  --card-foreground: #f5f4ed;
-  --popover: #202720;
-  --popover-foreground: #f5f4ed;
+  --card: #171719;
+  --card-foreground: #f5f1e8;
+  --popover: #1e1e20;
+  --popover-foreground: #f5f1e8;
 
-  --primary: #d8f269;
-  --primary-foreground: #111512;
-  --primary-hover: #e4f88c;
-  --secondary: #252d24;
-  --secondary-foreground: #f5f4ed;
-  --muted: #212922;
-  --muted-foreground: #b7c1b1;
-  --accent: #2b3429;
-  --accent-foreground: #f5f4ed;
-  --destructive: #f3a292;
-  --destructive-foreground: #111512;
-  --border: #3a4438;
-  --input: #414c3e;
-  --ring: #d8f269;
+  --primary: #f2c744;
+  --primary-foreground: #171719;
+  --primary-hover: #ffd34d;
+  --secondary: #222225;
+  --secondary-foreground: #f5f1e8;
+  --muted: #1b1b1d;
+  --muted-foreground: #b5b0a7;
+  --accent: #2a2718;
+  --accent-foreground: #f5f1e8;
+  --destructive: #e5534b;
+  --destructive-foreground: #ffffff;
+  --border: #39393b;
+  --input: #3a3a3c;
+  --ring: #f2c744;
 
-  --label-accent: #c7e57a;
+  --label-accent: #f2c744;
   --accent-wash: color-mix(in oklab, var(--lime) 8%, var(--card));
   --accent-border: color-mix(in oklab, var(--lime) 38%, var(--border));
-  --accent-icon: #c7e57a;
-  --selected-surface: #5d6a35;
-  --selected-foreground: #f5f4ed;
-  --selected-border: var(--lime);
+  --accent-icon: #f2c744;
+  --selected-surface: color-mix(in oklab, var(--ethos-yellow) 22%, var(--card));
+  --selected-foreground: #f5f1e8;
+  --selected-border: var(--ethos-yellow);
   --selected-wash: color-mix(in oklab, var(--lime) 10%, transparent);
-  --field: #151a15;
+  --field: #101012;
   --ui-field-fill: color-mix(in oklab, var(--input) 30%, transparent);
 
-  --chrome: #1b211b;
-  --chrome-border: #3a4438;
+  --chrome: #171719;
+  --chrome-border: #39393b;
   --chrome-foreground: #f5f4ed;
-  --chrome-muted: #b7c1b1;
+  --chrome-muted: #b5b0a7;
 
-  --rail: #1b211b;
-  --rail-foreground: #f5f4ed;
-  --rail-muted: #aab3a3;
-  --rail-border: #3a4438;
-  --rail-hover: #252d24;
-  --rail-active: #2b3429;
-  --rail-avatar: #d8f269;
-  --rail-avatar-foreground: #111512;
+  --rail: #101012;
+  --rail-foreground: #f5f1e8;
+  --rail-muted: #b5b0a7;
+  --rail-border: #39393b;
+  --rail-hover: #1e1e20;
+  --rail-active: rgb(242 199 68 / 0.16);
+  --rail-avatar: var(--ethos-yellow);
+  --rail-avatar-foreground: #171719;
 
-  --chart-surface: #1b211b;
+  --chart-surface: #171719;
 
-  --color-complete: #a9d26c;
-  --color-partial: #f0c274;
-  --color-missed: #f3a292;
-  --color-nolog: #b8bfb1;
-  --status-done-surface: #394424;
-  --status-done-foreground: var(--lime);
-  --status-partial-surface: #4a3824;
-  --status-partial-foreground: #f0c274;
-  --status-missed-surface: #4a2b27;
-  --status-missed-foreground: #f3a292;
-  --status-none-surface: #212922;
-  --status-none-foreground: #b8bfb1;
-  --status-excused-surface: #2b3429;
-  --status-excused-foreground: #b8bfb1;
+  --color-complete: #f2c744;
+  --color-partial: #e8a05c;
+  --color-missed: #f08179;
+  --color-nolog: #b5b0a7;
+  --status-done-surface: color-mix(in oklab, var(--ethos-yellow) 20%, var(--card));
+  --status-done-foreground: var(--ethos-yellow);
+  --status-partial-surface: #3d2a17;
+  --status-partial-foreground: #e8a05c;
+  --status-missed-surface: #3d1f1c;
+  --status-missed-foreground: #f08179;
+  --status-none-surface: #1b1b1d;
+  --status-none-foreground: #b5b0a7;
+  --status-excused-surface: #222225;
+  --status-excused-foreground: #b5b0a7;
 }
 
 @theme inline {
@@ -268,14 +279,14 @@
 /* Completion reward burst (CompletionCelebrationHost). The global
    reduced-motion rule above collapses these to near-instant for users who
    prefer reduced motion. */
-@keyframes daymark-celebrate-pop {
+@keyframes ethos-celebrate-pop {
   0% { transform: scale(0.3) rotate(-10deg); opacity: 0; }
   35% { transform: scale(1.25) rotate(4deg); opacity: 1; }
   70% { transform: scale(1) rotate(0deg); opacity: 1; }
   100% { transform: scale(1.05) translateY(-8px); opacity: 0; }
 }
 
-@keyframes daymark-celebrate-rise {
+@keyframes ethos-celebrate-rise {
   0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
   40% { opacity: 1; }
   100% {
@@ -284,10 +295,10 @@
   }
 }
 
-.daymark-celebrate-main {
-  animation: daymark-celebrate-pop 1.3s ease-out both;
+.ethos-celebrate-main {
+  animation: ethos-celebrate-pop 1.3s ease-out both;
 }
 
-.daymark-celebrate-satellite {
-  animation: daymark-celebrate-rise 1.1s ease-out both;
+.ethos-celebrate-satellite {
+  animation: ethos-celebrate-rise 1.1s ease-out both;
 }

@@ -7,7 +7,7 @@ import { useWorkspaceNavigation } from "@/components/providers/workspace-navigat
 import { usePushNotifications } from "@/lib/hooks/use-push";
 import { useReminderCenter } from "@/lib/hooks/use-reminder-center";
 
-const STORAGE_KEY = "daymark:in-app-nudge-toasts";
+const STORAGE_KEY = "ethos:in-app-nudge-toasts";
 const memorySeen = new Set<string>();
 
 function loadSeen(): Set<string> {
@@ -61,7 +61,7 @@ export function DueNudgeToaster() {
       changed = true;
       push.send.mutate(status.habitId);
       toast(`In-app nudge: ${status.habitName} is due now`, {
-        description: `${status.resumedAt === undefined ? `Scheduled for ${status.time}.` : "Snooze ended."} This appeared because Daymark is open.`,
+        description: `${status.resumedAt === undefined ? `Scheduled for ${status.time}.` : "Snooze ended."} This appeared because ETHOS is open.`,
         action: { label: "Go to Today", onClick: () => {
           const proceed = () => router.push("/app/today");
           if (!navigation?.intercept(proceed)) proceed();

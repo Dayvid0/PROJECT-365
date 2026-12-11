@@ -12,7 +12,7 @@ export default async function UsagePrivacyPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-6 px-5 py-12 text-sm leading-relaxed">
       <Link href="/" className="underline">
-        ← Daymark
+        ← ETHOS
       </Link>
       <h1 className="text-4xl">Usage privacy</h1>
       <UsageChoice enabled={platformUsageEnabled()} serverSignal={privacySignal(await headers())} />
@@ -33,7 +33,7 @@ export default async function UsagePrivacyPage() {
         time.
       </p>
       <p>
-        If you register, the Daymark owner can see your display name and sign-up date in a private
+        If you register, the ETHOS owner can see your display name and sign-up date in a private
         account directory, even when measurement is off. Your listing is never linked to browser
         activity or included in the usage CSV.
       </p>
