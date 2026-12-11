@@ -1369,7 +1369,13 @@ export default function ReadingHubPreviewPage() {
                 </div>
                 <p className="text-sm text-muted-foreground">{pagesRemaining} pages remaining</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={saveProgress}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (hasPdf) setReaderOpen(true);
+                      else void saveProgress();
+                    }}
+                  >
                     Continue reading
                   </Button>
                   <Button size="sm" variant="outline" onClick={undoTodaysSession}>
@@ -1380,7 +1386,9 @@ export default function ReadingHubPreviewPage() {
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Logs today&apos;s session and moves your bookmark forward.
+                  {hasPdf
+                    ? "Opens your book — progress saves automatically as you read."
+                    : "Logs today's session and moves your bookmark forward."}
                 </p>
               </div>
             </div>
