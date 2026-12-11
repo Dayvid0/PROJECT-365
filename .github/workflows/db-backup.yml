@@ -34,3 +34,5 @@ jobs:
           path: .backups/daymark-dump-*.json
           retention-days: 90
           if-no-files-found: error
+          # .backups is a dot-directory; without this the dump file is invisible to the upload.
+          include-hidden-files: true
