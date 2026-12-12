@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Target,
   Timer,
+  TriangleAlert,
   WalletCards,
 } from "lucide-react";
 import { useWorkspaceDisplayName, useWorkspaceUserId } from "@/components/providers/workspace-context";
@@ -222,29 +223,31 @@ export default function OverviewPage() {
 
   return (
     <div className={styles.page}>
-      <div style={{ gridColumn: "1 / -1" }}>
-        {greeting ? <p className={styles.greeting}>{greeting}</p> : null}
-        <PageHeader
-          eyebrow={greeting ? "Your workspace" : name ? `For ${name}` : "Your workspace"}
-          title="Overview"
-          description={dateLabel}
-          actions={
-            <Button asChild>
-              <Link href="/app/tasks"><ListTodo className="size-4" aria-hidden="true" />Open Tasks</Link>
-            </Button>
-          }
-        />
-        {today && dailyQuote ? (
-          <figure className={styles.quoteLine}>
-            <blockquote className={styles.quoteText}>“{dailyQuote.text}”</blockquote>
-            <figcaption className={styles.quoteCredit}>
-              {dailyQuote.author} ·{" "}
-              <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
-            </figcaption>
-          </figure>
-        ) : null}
-        <p className="sr-only" role="status" aria-live="polite">{showLoading ? "Loading overview…" : isFetching && data ? "Updating overview…" : ""}</p>
-      </div>
+      <Card style={{ gridColumn: "1 / -1" }}>
+        <CardContent className="space-y-3 py-5">
+          {greeting ? <p className={styles.greeting}>{greeting}</p> : null}
+          <PageHeader
+            eyebrow={greeting ? "Your workspace" : name ? `For ${name}` : "Your workspace"}
+            title="Overview"
+            description={dateLabel}
+            actions={
+              <Button asChild>
+                <Link href="/app/tasks"><ListTodo className="size-4" aria-hidden="true" />Open Tasks</Link>
+              </Button>
+            }
+          />
+          {today && dailyQuote ? (
+            <figure className={cn(styles.quoteLine, "border-t border-border/70 pt-3 text-left")}>
+              <blockquote className={styles.quoteText}>“{dailyQuote.text}”</blockquote>
+              <figcaption className={styles.quoteCredit}>
+                {dailyQuote.author} ·{" "}
+                <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
+              </figcaption>
+            </figure>
+          ) : null}
+          <p className="sr-only" role="status" aria-live="polite">{showLoading ? "Loading overview…" : isFetching && data ? "Updating overview…" : ""}</p>
+        </CardContent>
+      </Card>
 
       {showLoading ? (
         <>
@@ -330,49 +333,79 @@ export default function OverviewPage() {
                       sub={`${pulse.last7Days.readingMinutes} min read`}
                     />
                   </dl>
-                  {needsAttention ? (
-                    <p className="text-sm">
-                      <span className="font-medium text-destructive">Needs attention:</span>{" "}
-                      {missedYesterday.length > 0 ? (
-                        <>
-                          Missed yesterday:{" "}
-                          {missedYesterday.map((habit, index) => (
-                            <span key={habit.habitId}>
-                              {index > 0 ? ", " : ""}
-                              <Link href={`/app/habits/${encodeURIComponent(habit.habitId)}`} className={styles.inlineLink}>
-                                {habit.name}
-                              </Link>
-                            </span>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div
+                      className="rounded-lg border border-border bg-muted/30 px-3 py-2.5"
+                      style={needsAttention ? { borderColor: "var(--ethos-red)" } : undefined}
+                    >
+                      <p
+                        className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] uppercase"
+                        style={{ color: needsAttention ? "var(--color-missed)" : "var(--muted-foreground)" }}
+                      >
+                        {needsAttention ? (
+                          <TriangleAlert className="size-3.5" aria-hidden="true" />
+                        ) : (
+                          <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                        )}
+                        Needs attention
+                      </p>
+                      {needsAttention ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {missedYesterday.length > 0 ? (
+                            <span className="text-xs text-muted-foreground">Missed yesterday:</span>
+                          ) : null}
+                          {missedYesterday.map((habit) => (
+                            <Link
+                              key={habit.habitId}
+                              href={`/app/habits/${encodeURIComponent(habit.habitId)}`}
+                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium transition-colors hover:border-[var(--ethos-red)]"
+                            >
+                              {habit.name}
+                            </Link>
                           ))}
-                          .{" "}
-                        </>
-                      ) : null}
-                      {pulse.overdueTaskCount > 0 ? (
-                        <>
-                          <Link href="/app/tasks" className={styles.inlineLink}>
-                            {pulse.overdueTaskCount} overdue task{pulse.overdueTaskCount === 1 ? "" : "s"}
-                          </Link>
-                          .
-                        </>
-                      ) : null}
-                    </p>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Nothing needs attention — no habits missed yesterday and no overdue tasks.</p>
-                  )}
-                  {pulse.streaks.length > 0 ? (
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                      <Flame className="size-4 text-muted-foreground" aria-hidden="true" />
-                      <span className="font-medium text-foreground">Current streaks:</span>
-                      {pulse.streaks.map((streak, index) => (
-                        <span key={streak.habitId}>
-                          {index > 0 ? "· " : ""}
-                          <Link href={`/app/habits/${encodeURIComponent(streak.habitId)}`} className={styles.inlineLink}>
-                            {streak.name} — {streak.currentStreakDays} days
-                          </Link>
-                        </span>
-                      ))}
-                    </p>
-                  ) : null}
+                          {pulse.overdueTaskCount > 0 ? (
+                            <Link
+                              href="/app/tasks"
+                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold transition-colors hover:border-[var(--ethos-red)]"
+                              style={{ color: "var(--color-missed)" }}
+                            >
+                              {pulse.overdueTaskCount} overdue task{pulse.overdueTaskCount === 1 ? "" : "s"}
+                            </Link>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="mt-1.5 text-sm text-muted-foreground">
+                          Nothing needs attention — no habits missed yesterday and no overdue tasks.
+                        </p>
+                      )}
+                    </div>
+                    <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+                      <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-[var(--ethos-yellow)] uppercase">
+                        <Flame className="size-3.5" aria-hidden="true" />
+                        Current streaks
+                      </p>
+                      {pulse.streaks.length > 0 ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {pulse.streaks.map((streak) => (
+                            <Link
+                              key={streak.habitId}
+                              href={`/app/habits/${encodeURIComponent(streak.habitId)}`}
+                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium transition-colors hover:border-[var(--ethos-yellow)]"
+                            >
+                              {streak.name} ·{" "}
+                              <span className="font-bold" style={{ color: "var(--ethos-yellow)" }}>
+                                {streak.currentStreakDays}d
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-1.5 text-sm text-muted-foreground">
+                          No active streaks yet — complete a habit two days running to start one.
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               ) : null}
             </CardContent>
