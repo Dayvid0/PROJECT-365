@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { EthosWordmark } from "@/components/brand/ethos-mark";
+import { EthosMark } from "@/components/brand/ethos-mark";
+import { getImageById } from "@/lib/image-library";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import styles from "./auth-shell.module.css";
 
@@ -44,14 +45,26 @@ export function AuthShell({
   return (
     <main className={styles.page}>
       <section className={styles.story} aria-labelledby="auth-story-title">
-        <div className={`${styles.orbit} ${styles.orbitOne}`} aria-hidden="true" />
-        <div className={`${styles.orbit} ${styles.orbitTwo}`} aria-hidden="true" />
-        <div className={styles.orbitCore} aria-hidden="true">
-          <span />
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- self-hosted library photography */}
+        <img
+          src={getImageById("reading-03")?.src ?? "/images/library/reading/reading-03.jpg"}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0d]/95 via-[#0b0b0d]/55 to-[#0b0b0d]/40" aria-hidden="true" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- supplied brand artwork, screen-blended over the photo */}
+        <img
+          src="/brand/ethos-tiger.png"
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="absolute top-[26%] right-[6%] hidden w-56 opacity-70 mix-blend-screen lg:block xl:w-72"
+        />
 
         <Link className={styles.brand} href="/" aria-label="ETHOS home">
-          <EthosWordmark className="h-11 w-auto" />
+          <EthosMark className="size-9" />
+          <span>ETHOS</span>
         </Link>
 
         <div className={styles.storyCopy}>

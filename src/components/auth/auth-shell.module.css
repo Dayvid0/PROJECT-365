@@ -30,12 +30,7 @@
   justify-content: space-between;
   padding: clamp(30px, 5vw, 76px);
   color: #f8f8ef;
-  background: radial-gradient(
-    ellipse at 78% 42%,
-    #2b4739 0%,
-    #1c342d 35%,
-    #142923 72%
-  );
+  background: #0b0b0d;
 }
 
 .story::after {
@@ -70,55 +65,6 @@
   width: 35px;
   height: 35px;
   object-fit: contain;
-}
-
-.orbit {
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  left: 76%;
-  aspect-ratio: 1;
-  border: 1px solid #f2c74435;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.orbitOne {
-  width: min(70vw, 780px);
-  box-shadow:
-    0 0 0 42px #f2c74408,
-    0 0 0 92px #f2c74407,
-    0 0 0 145px #f2c74405;
-}
-
-.orbitTwo {
-  width: min(42vw, 470px);
-  border-color: #f2c74425;
-}
-
-.orbitCore {
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  left: 76%;
-  width: clamp(100px, 14vw, 190px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 1px solid #f2c74448;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, #f2c74429, transparent 65%);
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 100px #f2c74412;
-}
-
-.orbitCore span {
-  width: 27%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--auth-yellow);
-  box-shadow: 0 0 35px #f2c74470;
 }
 
 .storyCopy {
@@ -586,23 +532,6 @@
     display: none;
   }
 
-  .orbit {
-    left: 83%;
-    top: 55%;
-  }
-
-  .orbitOne {
-    width: 95vw;
-  }
-
-  .orbitTwo {
-    width: 60vw;
-  }
-
-  .orbitCore {
-    left: 83%;
-    width: 23vw;
-  }
 
   .panel {
     min-height: 64svh;
