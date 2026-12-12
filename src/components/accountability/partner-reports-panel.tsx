@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, TriangleAlert } from "lucide-react";
 import styles from "@/components/trust/trust.module.css";
+import trackingStyles from "@/components/tracking/tracking.module.css";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -15,77 +17,86 @@ import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 
 const WEEKDAY_INITIALS = ["M", "T", "W", "T", "F", "S", "S"];
 
-function dayCellClass(day: PartnerReportEntry["days"] extends (infer T)[] | undefined ? T : never): string {
+type ReportDay = NonNullable<PartnerReportEntry["days"]>[number];
+
+function dayTone(day: ReportDay): string | undefined {
   switch (day) {
     case 1:
-      return "bg-[#dfe9d2] text-[#2e5b34]";
-    case 0:
-      return "bg-[#f4dcd4] text-[#a03a2c]";
+      return trackingStyles.gridDone;
     case 0.5:
-      return "bg-[#f1e7cc] text-[#7a5c14]";
+      return trackingStyles.gridPartial;
+    case 0:
+      return trackingStyles.gridMissed;
     case "excused":
-      return "border border-dashed border-[#c3c9b8] bg-white text-[#8a927f]";
+      return trackingStyles.gridExcused;
     default:
-      return "bg-muted/40 text-muted-foreground/60";
+      return trackingStyles.gridNone;
   }
 }
 
-function daySymbol(day: PartnerReportEntry["days"] extends (infer T)[] | undefined ? T : never): string {
+function DayMark({ day }: { day: ReportDay }) {
   switch (day) {
     case 1:
-      return "✓";
-    case 0:
-      return "✗";
+      return <>✔</>;
     case 0.5:
-      return "◐";
+      return <>◐</>;
+    case 0:
+      return <>✗</>;
     case "excused":
-      return "△";
+      return <TriangleAlert className="size-3" aria-hidden="true" />;
     default:
-      return "–";
+      return <>–</>;
   }
 }
 
+/**
+ * Partner report entries render exactly like the owner's habit grid
+ * (owner, 2026-12-12): one Mon–Sun header row, then each habit as a row
+ * with the grid's own cell tones and icons (✔ green done, ◐ partial,
+ * ✗ missed, excused, – no log). No text-field breakdowns.
+ */
 export function ReportEntries({ entries, weekStart }: { entries: PartnerReportEntry[]; weekStart?: string }) {
+  const hasDays = entries.some((entry) => entry.days && entry.days.length === 7);
+  const dayNumber = (dayIndex: number) =>
+    weekStart
+      ? Number(new Date(Date.UTC(Number(weekStart.slice(0, 4)), Number(weekStart.slice(5, 7)) - 1, Number(weekStart.slice(8, 10)) + dayIndex)).toISOString().slice(8, 10))
+      : "";
   return (
-    <ul className={styles.rowList}>
-      {entries.map((entry, index) => (
-        <li key={`${entry.label}-${index}`} className={`${styles.row} flex-col items-stretch`}>
-          <p className={`${styles.rowTitle} break-words`}>{entry.label}</p>
-          {entry.days && entry.days.length === 7 ? (
-            <div className="mt-2" role="img" aria-label={`Week grid for ${entry.label}${weekStart ? `, week of ${weekStart}` : ""}`}>
-              <div className="flex gap-1" aria-hidden="true">
-                {entry.days.map((_, dayIndex) => (
-                  <div key={dayIndex} className="flex flex-1 flex-col items-center">
-                    <span className="text-[11px] font-semibold tabular-nums">
-                      {weekStart ? Number(new Date(Date.UTC(Number(weekStart.slice(0, 4)), Number(weekStart.slice(5, 7)) - 1, Number(weekStart.slice(8, 10)) + dayIndex)).toISOString().slice(8, 10)) : ""}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground">{WEEKDAY_INITIALS[dayIndex]}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-1" aria-hidden="true">
-                {entry.days.map((day, dayIndex) => (
-                  <div
-                    key={dayIndex}
-                    className={`flex h-8 flex-1 items-center justify-center rounded text-[13px] font-bold ${dayCellClass(day)}`}
-                  >
-                    {daySymbol(day)}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <dl className="mt-2 space-y-1 text-sm">
-            {entry.fields.map(({ field, label, value }) => (
-              <div key={field}>
-                <dt className="inline font-medium">{label}: </dt>
-                <dd className="inline whitespace-pre-wrap break-words text-muted-foreground">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </li>
-      ))}
-    </ul>
+    <div role="img" aria-label={`Shared habits week grid${weekStart ? `, week of ${weekStart}` : ""}`}>
+      <div className="flex gap-1" aria-hidden="true">
+        <span className="w-[36%] shrink-0 self-end pb-1 text-[11px] font-medium tracking-[0.04em] text-muted-foreground uppercase">Habit</span>
+        {Array.from({ length: 7 }, (_, dayIndex) => (
+          <div key={dayIndex} className="flex flex-1 flex-col items-center">
+            <span className="text-[11px] font-semibold tabular-nums">{dayNumber(dayIndex)}</span>
+            <span className="text-[10px] text-muted-foreground">{WEEKDAY_INITIALS[dayIndex]}</span>
+          </div>
+        ))}
+      </div>
+      <ul className="mt-1 space-y-1" aria-hidden="true">
+        {entries.map((entry, index) => (
+          <li key={`${entry.label}-${index}`} className="flex items-center gap-1">
+            <span className="flex w-[36%] shrink-0 items-center gap-1.5 pr-1" title={entry.label}>
+              {entry.color ? (
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: entry.color }} />
+              ) : null}
+              <span className="truncate text-sm font-medium">{entry.label}</span>
+            </span>
+            {hasDays && entry.days && entry.days.length === 7 ? (
+              entry.days.map((day, dayIndex) => (
+                <span
+                  key={dayIndex}
+                  className={cn(trackingStyles.gridCell, dayTone(day), "flex h-8 flex-1 items-center justify-center")}
+                >
+                  <DayMark day={day} />
+                </span>
+              ))
+            ) : (
+              <span className="flex-1 text-sm text-muted-foreground">–</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

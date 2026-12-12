@@ -49,28 +49,30 @@ async function captureWeek(ownerId: string, recipientId: string, start: string, 
   const grants = (await weeklyGrants(ownerId, recipientId)).filter((grant) => shareableFields(grant, now).length);
   const sources = await Promise.all(grants.map(async (grant) => {
     const data = await loadSharePreviewData(ownerId, grant.habitId, {
-      start, end, includeHistory: grant.fields.includes("history"),
+      start, end, includeHistory: false,
     });
     return { grant, preview: previewFromGrant(grant, data, now) };
   }));
-  // Attach per-day grid cells (Mon–Sun of the full week) to each captured
-  // entry so the partner view can render the grid, not just text fields.
+  // Attach per-day grid cells (Mon–Sun of the full week) and the habit color
+  // to each captured entry so the partner view renders the grid exactly as
+  // the owner sees it.
   const byHabit = new Map<string, (typeof grants)[number]>();
   for (const grant of grants) byHabit.set(grant.habitId, grant);
   const labeled = [...byHabit.values()].map((grant) => ({ habitId: grant.habitId, grant, label: undefined as string | undefined }));
   const grid = await computeWeekGrid(ownerId, labeled, start, weekEndFor(start), today, now, true);
   const cellsByHabit = new Map(grid.rows.map((row) => [row.habitId, row.cells]));
+  const colorsByHabit = new Map(grid.rows.map((row) => [row.habitId, row.color]));
   const daysByGrantId = new Map(grants.map((grant) => [grant.id, cellsByHabit.get(grant.habitId) ?? []]));
-  return capturePartnerReport(sources, { now, daysByGrantId });
+  const colorsByGrantId = new Map(grants.map((grant) => [grant.id, colorsByHabit.get(grant.habitId) ?? ""]));
+  return capturePartnerReport(sources, { now, daysByGrantId, colorsByGrantId });
 }
 
 async function viewReport(row: ReportRow, now: Date): Promise<PartnerReportView | null> {
   const grants = await weeklyGrants(row.ownerUserId, row.recipientUserId);
   const remaining = new Map(grants.map((grant) => [grant.id, shareableFields(grant, now)]));
-  const entries = row.payload.entries.flatMap(({ grantId, fields, days }) => {
+  const entries = row.payload.entries.flatMap(({ grantId, label, color, days }) => {
     const allowed = remaining.get(grantId);
-    const visible = fields.filter(({ field }) => allowed?.includes(field));
-    return visible.length ? [{ grantId, fields: visible, ...(days ? { days } : {}) }] : [];
+    return allowed?.length ? [{ grantId, ...(label ? { label } : {}), ...(color ? { color } : {}), ...(days ? { days } : {}) }] : [];
   });
   return entries.length ? toView(row, { version: 1, entries }) : null;
 }
