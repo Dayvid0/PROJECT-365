@@ -607,6 +607,40 @@ export default function OverviewPage() {
                 )}
               </CardContent>
             </Card>
+          <Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={Timer} title="Focus this week" meta="Recorded focus time over the last 7 days." />
+                <Link href="/app/focus" className={styles.inlineLink}>Open Focus <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {focusUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Focus unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : focusWeekTotal === 0 ? (
+                  <p className="text-sm text-muted-foreground">No focus sessions in the last 7 days. <Link href="/app/focus" className={styles.inlineLink}>Open Focus</Link></p>
+                ) : (
+                  <>
+                    <ul className={styles.focusChart} aria-label="Recorded focus time by day">
+                      {focusWeek.map((day) => (
+                        <li key={day.date} className={styles.focusBarWrap} aria-label={`${fmtWeekday(day.date)}: ${fmtDuration(day.seconds)}`}>
+                          <div
+                            className={cn(styles.focusBar, day.date === today && styles.focusBarToday)}
+                            style={{ height: `${day.seconds > 0 && focusWeekMax > 0 ? Math.max(3, Math.round((day.seconds / focusWeekMax) * 100)) : 0}%` }}
+                            aria-hidden="true"
+                          />
+                          <span className={styles.focusDayLabel} aria-hidden="true">{day.date === today ? "Today" : fmtWeekday(day.date)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">{fmtDuration(focusWeekTotal)}</span> recorded in the last 7 days. Elapsed time from sessions; breaks excluded.
+                    </p>
+                  </>
+                )}
+              </CardContent>
+            </Card>
           </div>
           <aside className={styles.support} aria-label="Focus and context">
             <div data-workspace-tone="ink" className={styles.focusPanel}>
@@ -781,50 +815,17 @@ export default function OverviewPage() {
 
             
 
-            <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={Timer} title="Focus this week" meta="Recorded focus time over the last 7 days." />
-                <Link href="/app/focus" className={styles.inlineLink}>Open Focus <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {focusUnavailable ? (
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Focus unavailable right now.</p>
-                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-                  </div>
-                ) : focusWeekTotal === 0 ? (
-                  <p className="text-sm text-muted-foreground">No focus sessions in the last 7 days. <Link href="/app/focus" className={styles.inlineLink}>Open Focus</Link></p>
-                ) : (
-                  <>
-                    <ul className={styles.focusChart} aria-label="Recorded focus time by day">
-                      {focusWeek.map((day) => (
-                        <li key={day.date} className={styles.focusBarWrap} aria-label={`${fmtWeekday(day.date)}: ${fmtDuration(day.seconds)}`}>
-                          <div
-                            className={cn(styles.focusBar, day.date === today && styles.focusBarToday)}
-                            style={{ height: `${day.seconds > 0 && focusWeekMax > 0 ? Math.max(3, Math.round((day.seconds / focusWeekMax) * 100)) : 0}%` }}
-                            aria-hidden="true"
-                          />
-                          <span className={styles.focusDayLabel} aria-hidden="true">{day.date === today ? "Today" : fmtWeekday(day.date)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-sm text-muted-foreground">
-                      <span className="font-medium text-foreground">{fmtDuration(focusWeekTotal)}</span> recorded in the last 7 days. Elapsed time from sessions; breaks excluded.
-                    </p>
-                  </>
-                )}
-              </CardContent>
-            </Card>
+            
 
             
 
-            <Card>
+            <Card style={{ gridColumn: "1 / -1" }}>
               <CardHeader>
                 <SectionHeading icon={WalletCards} title="Recorded balances" meta="Recorded amounts from your accounts. No live or safe-to-spend estimate." />
               </CardHeader>
               <CardContent className="space-y-4">
                 {finance ? (
-                  <FinanceSummaryContent summary={finance.summary} compact />
+                  <FinanceSummaryContent summary={finance.summary} />
                 ) : (
                   <div className="space-y-2">
                     <p className="text-sm text-muted-foreground">Finance summary unavailable.</p>
