@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, LockKeyhole, Sparkles } from "lucide-react";
 import { WeeklyReflectionJournal } from "@/components/analytics/weekly-reflection-journal";
 import styles from "@/components/trust/trust.module.css";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import {
   Card,
   CardContent,
@@ -122,7 +123,7 @@ export function WeeklyReviewPanel({ userId }: { userId: string }) {
         {isError ? (
           <p className={styles.warning}>Could not load this weekly review.</p>
         ) : isLoading || !review ? (
-          <div className="h-32 animate-pulse rounded-lg bg-muted" />
+          <RowsSkeleton rows={3} />
         ) : (
           <>
             <div>

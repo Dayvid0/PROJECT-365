@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bell, Clock3, Moon, PowerOff } from "lucide-react";
 import styles from "@/components/trust/trust.module.css";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import {
   Card,
   CardContent,
@@ -111,7 +112,7 @@ export default function NotificationsPage() {
       ) : null}
 
       {isLoading ? (
-        <p className={styles.subtitle}>Checking reminder times…</p>
+        <div role="status" aria-label="Checking reminder times"><RowsSkeleton rows={4} /></div>
       ) : statuses.length === 0 ? (
         <Card className={styles.panel}>
           <CardHeader>

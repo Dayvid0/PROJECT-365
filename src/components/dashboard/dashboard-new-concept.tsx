@@ -9,6 +9,7 @@ import { MonthNav, monthLabel } from "@/components/habits/month-nav";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import styles from "./dashboard-new-concept.module.css";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -191,8 +192,8 @@ export default function DashboardNewConcept() {
           </CardContent>
         </Card>
       ) : isLoading || loadState ? (
-        <Card className="animate-pulse motion-reduce:animate-none">
-          <CardContent className="h-64" />
+        <Card role="status" aria-label="Loading dashboard">
+          <CardContent className="pt-6"><Skeleton aria-hidden="true" className="h-64 w-full rounded-xl" /></CardContent>
         </Card>
       ) : (
         <>

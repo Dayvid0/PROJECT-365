@@ -15,6 +15,7 @@ import { CHECK_IN_STATUS_LABEL, gridDayAnchor, gridDayStatus } from "@/component
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { PageHeader } from "@/components/ui/page-header";
 import { dedupeLogs, formatPercent, logKey } from "@/domain/calculations";
 import { getDailyConquestAreas, getDailyConquestScore } from "@/domain/conquest";
@@ -62,7 +63,7 @@ export default function TodayPage() {
 
 function TodaySchedule({ now }: { now: number }) {
   const userId = useWorkspaceUserId();
-  const { habits, schedules, exceptions, user, isLoading: bootstrapLoading, isError: bootstrapError } = useHabits(userId);
+  const { habits, schedules, exceptions, user, isLoading: bootstrapLoading, isError: bootstrapError, refetch } = useHabits(userId);
   const [manualDate, setManualDate] = useState<string | null>(null);
   const [cell, setCell] = useState<{ habit: Habit; date: string } | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -302,9 +303,14 @@ function TodaySchedule({ now }: { now: number }) {
         </p>
 
         <h2 ref={habitHeading} tabIndex={-1} className="sr-only">Habits to check in</h2>
-        {loading || unavailable ? (
-          <div className="p-5">
-            <div className="h-16 animate-pulse rounded-lg bg-muted" />
+        {loading ? (
+          <div className="p-5" role="status" aria-label="Loading today's habits">
+            <RowsSkeleton rows={5} />
+          </div>
+        ) : unavailable ? (
+          <div className="flex flex-col items-start gap-2 border-t border-border/70 px-5 py-5">
+            <p className="text-sm text-destructive" role="alert">Schedule or check-ins could not be loaded for this date.</p>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
           </div>
         ) : todayHabits.length === 0 ? (
           <div className="flex flex-col items-start gap-2 border-t border-border/70 px-5 py-5">

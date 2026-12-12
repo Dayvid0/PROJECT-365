@@ -17,6 +17,7 @@ import {
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
+import { CalendarSkeleton } from "@/components/ui/page-skeletons";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -682,7 +683,7 @@ export function PlannerClient() {
       </div>
 
       {isLoading ? (
-        <div className="h-96 animate-pulse rounded-xl bg-muted" />
+        <div role="status" aria-label="Loading planner"><CalendarSkeleton /></div>
       ) : isError ? (
         <p className="text-sm text-destructive">Could not load planner.</p>
       ) : view === "month" ? (

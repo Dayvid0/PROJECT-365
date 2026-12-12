@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -296,7 +297,7 @@ export function TasksClient() {
       </div>
 
       {!hydrated || isLoading ? (
-        <div className="h-64 animate-pulse rounded-lg bg-muted" />
+        <div role="status" aria-label="Loading tasks"><RowsSkeleton rows={6} /></div>
       ) : isError ? (
         <p className="text-sm text-destructive">Could not load tasks. Refresh to retry.</p>
       ) : tasks.length === 0 ? (

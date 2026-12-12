@@ -1,3 +1,5 @@
+import { PageSkeleton } from "@/components/ui/page-skeletons";
+
 export default function Loading() {
-  return <div className="h-64 animate-pulse rounded-lg bg-muted" />;
+  return <PageSkeleton variant="calendar" />;
 }

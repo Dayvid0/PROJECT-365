@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
 import { ReviewSectionNav } from "@/components/review/review-section-nav";
 import { PageHeader } from "@/components/ui/page-header";
+import { ChartSkeleton, StatsTilesSkeleton } from "@/components/ui/page-skeletons";
 import { StatCard } from "@/components/ui/stat-card";
 
 function fmtFocus(seconds: number): string {
@@ -56,7 +57,10 @@ export default function InsightsPage() {
       />
 
       {isLoading ? (
-        <div className="h-64 animate-pulse rounded-xl bg-muted" />
+        <div role="status" aria-label="Loading insights" className="space-y-4">
+          <StatsTilesSkeleton count={4} />
+          <ChartSkeleton />
+        </div>
       ) : isError || !i ? (
         <div className="space-y-2">
           <p className="text-sm text-destructive">Could not load insights.</p>

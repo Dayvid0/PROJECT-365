@@ -20,6 +20,7 @@ import { ConquestHistory } from "@/components/conquest/conquest-history";
 import styles from "@/components/tracking/tracking.module.css";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { ChartSkeleton, RowsSkeleton, StatsTilesSkeleton } from "@/components/ui/page-skeletons";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { dailyScore, formatPercent, habitCompletionRate, shiftMonth, toMonthString } from "@/domain/calculations";
 import { scheduledDatesForRange } from "@/domain/schedule";
@@ -153,7 +154,11 @@ export default function AnalyticsPage() {
           <CardHeader><CardTitle>Could not load analytics</CardTitle></CardHeader>
         </Card>
       ) : isLoading ? (
-        <div className="h-96 animate-pulse rounded-xl bg-muted" />
+        <div role="status" aria-label="Loading analytics" className="space-y-4">
+          <StatsTilesSkeleton count={4} />
+          <ChartSkeleton className="h-72" />
+          <RowsSkeleton rows={4} />
+        </div>
       ) : activeHabits.length === 0 || allLogs.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-14 text-center">

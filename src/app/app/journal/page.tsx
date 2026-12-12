@@ -5,6 +5,7 @@ import { BookOpen, Plus, Search, Trash2 } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useWorkspaceNavigation } from "@/components/providers/workspace-navigation";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -304,7 +305,7 @@ export default function JournalPage() {
             </CardHeader>
             <CardContent className="space-y-1">
               {isLoading ? (
-                <div className="h-24 animate-pulse rounded-lg bg-muted" />
+                <RowsSkeleton rows={4} />
               ) : isError ? (
                 <p className="text-sm text-destructive">Could not load journal entries.</p>
               ) : entries.length === 0 ? (

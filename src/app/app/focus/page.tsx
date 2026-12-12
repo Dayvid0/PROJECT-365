@@ -6,6 +6,7 @@ import { Pause, Play, Square, XCircle } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -281,7 +282,7 @@ export default function FocusPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="h-24 animate-pulse rounded-lg bg-muted" />
+            <RowsSkeleton rows={3} />
           ) : isError ? (
             <p className="text-sm text-destructive">Could not load focus sessions.</p>
           ) : sessions.length === 0 ? (

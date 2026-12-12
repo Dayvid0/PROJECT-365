@@ -7,6 +7,7 @@ import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import styles from "@/components/trust/trust.module.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import {
   Card,
   CardContent,
@@ -274,7 +275,7 @@ export function DiscoveryPanel({ canModerate }: { canModerate: boolean }) {
             </CardHeader>
             <CardContent className="space-y-3">
               {discovery.isPending ? (
-                <p className={styles.empty}>Loading challenges…</p>
+                <RowsSkeleton rows={3} />
               ) : discovery.isError ? (
                 <p role="alert" className={styles.warning}>
                   Challenges could not be loaded. Please try again.

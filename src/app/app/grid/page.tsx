@@ -9,6 +9,7 @@ import { HabitGridTable } from "@/components/habits/habit-grid-table";
 import { MonthNav } from "@/components/habits/month-nav";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import styles from "@/components/tracking/tracking.module.css";
+import { GridTableSkeleton } from "@/components/ui/page-skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -95,7 +96,9 @@ export default function GridPage() {
           </CardContent>
         </Card>
       ) : isLoading || logsLoading || !month ? (
-        <Card className="animate-pulse"><CardContent className="h-96" /></Card>
+        <Card role="status" aria-label="Loading grid">
+          <CardContent className="pt-6"><GridTableSkeleton rows={8} /></CardContent>
+        </Card>
       ) : activeHabits.length === 0 ? (
         <Card className="border-border bg-card">
           <CardHeader className="items-center text-center">

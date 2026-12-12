@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, CheckCircle2, Plus, Target, Trash2, Link2, TrendingUp, X } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton, StatsTilesSkeleton } from "@/components/ui/page-skeletons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -147,7 +148,10 @@ export default function GoalsPage() {
       />
 
       {isLoading ? (
-        <div className="h-64 animate-pulse rounded-xl bg-muted" />
+        <div role="status" aria-label="Loading goals" className="space-y-4">
+          <StatsTilesSkeleton count={3} />
+          <RowsSkeleton rows={4} />
+        </div>
       ) : isError ? (
         <p className="text-sm text-destructive">Could not load goals.</p>
       ) : goals.length === 0 ? (

@@ -29,6 +29,7 @@ import type {
   FinanceTransaction,
 } from "@/domain/finance/types";
 import { cn } from "@/lib/utils";
+import { RowsSkeleton, StatsTilesSkeleton } from "@/components/ui/page-skeletons";
 import styles from "./finance.module.css";
 
 export function FinanceMonthOpening({
@@ -121,7 +122,14 @@ export function FinanceStatus({
   hasData: boolean;
   children: React.ReactNode;
 }) {
-  if (isLoading) return <div className={styles.loading}>Loading your private finance records…</div>;
+  if (isLoading) {
+    return (
+      <div role="status" aria-label="Loading your private finance records" className="space-y-4">
+        <StatsTilesSkeleton count={4} />
+        <RowsSkeleton rows={5} />
+      </div>
+    );
+  }
   if (isError && !hasData) return <div className={cn(styles.loading, styles.errorText)}>Could not load this period. Reconnect to open records not saved on this device.</div>;
   if (!hasData) return <div className={styles.empty}>No finance records yet. Use the quick entry above to begin.</div>;
   return <>{children}</>;

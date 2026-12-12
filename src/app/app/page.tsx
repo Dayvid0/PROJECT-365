@@ -17,6 +17,9 @@ import {
 import { useWorkspaceDisplayName, useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FinanceAccountsLink, FinanceSummaryContent } from "@/components/finance/finance-summary";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api";
+import { StatsTilesSkeleton } from "@/components/ui/page-skeletons";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useOverview } from "@/lib/hooks/use-overview";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
@@ -138,7 +141,7 @@ export default function OverviewPage() {
   const today = useSyncExternalStore(subscribeToNothing, localDateKey, getServerDateKey);
   const displayName = useWorkspaceDisplayName();
 
-  const { data, isLoading, isError, refetch, isFetching } = useOverview(userId, today);
+  const { data, isLoading, isError, error, refetch, isFetching } = useOverview(userId, today);
   // Same date/surface/seed as the Today card, so both pages show the same quote.
   // The hook renders its bundled fallback immediately; enabling only once the
   // browser-local date resolves keeps server/first-client markup identical.
@@ -256,9 +259,11 @@ export default function OverviewPage() {
           <p className={styles.heroEyebrow}>{dateLabel}</p>
           <h1 id="overview-greeting" className={styles.heroGreeting}>{greeting ?? "Overview"}</h1>
           <p className={styles.heroSub}>
-            {heroScheduled > 0
-              ? `${heroCompleted} of ${heroScheduled} habits done today. ${Math.max(0, heroScheduled - heroCompleted)} ${heroScheduled - heroCompleted === 1 ? "is" : "are"} still open.`
-              : "Nothing scheduled for today yet."}
+            {showLoading
+              ? "Loading your day…"
+              : heroScheduled > 0
+                ? `${heroCompleted} of ${heroScheduled} habits done today. ${Math.max(0, heroScheduled - heroCompleted)} ${heroScheduled - heroCompleted === 1 ? "is" : "are"} still open.`
+                : "Nothing scheduled for today yet."}
           </p>
           <div className={styles.heroActions}>
             <Button asChild className="rounded-full">
@@ -294,11 +299,17 @@ export default function OverviewPage() {
               ) : null}
             </svg>
             <div className={styles.heroRingCenter} aria-hidden="true">
-              <p className={styles.heroRingValue}>
-                {heroScheduled > 0 ? heroCompleted : "—"}
-                {heroScheduled > 0 ? <span className={styles.heroRingTotal}>/{heroScheduled}</span> : null}
-              </p>
-              <p className={styles.heroRingPercent}>{heroPercent != null ? `${heroPercent}% complete` : "Nothing scheduled"}</p>
+              {showLoading ? (
+                <Skeleton className="size-20 rounded-full" />
+              ) : (
+                <>
+                  <p className={styles.heroRingValue}>
+                    {heroScheduled > 0 ? heroCompleted : "—"}
+                    {heroScheduled > 0 ? <span className={styles.heroRingTotal}>/{heroScheduled}</span> : null}
+                  </p>
+                  <p className={styles.heroRingPercent}>{heroPercent != null ? `${heroPercent}% complete` : "Nothing scheduled"}</p>
+                </>
+              )}
             </div>
           </div>
           <p className={styles.heroRingCaption}>Habits today</p>
@@ -306,24 +317,29 @@ export default function OverviewPage() {
       </section>
 
       {showLoading ? (
-        <>
-          <div className={styles.lead} aria-busy="true" aria-label="Loading schedule">
-            <div className={cn(styles.skeleton, styles.skeletonLead)} aria-hidden="true" />
-            <div className={cn(styles.skeleton, styles.skeletonSupport)} aria-hidden="true" />
-            <div className={cn(styles.skeleton, styles.skeletonSupport)} aria-hidden="true" />
+        <div aria-busy="true" aria-label="Loading overview" className="contents">
+          <Skeleton aria-hidden="true" className="h-20 rounded-xl" />
+          <div className={styles.rowMain} aria-hidden="true">
+            <Skeleton className="h-96 rounded-xl" />
+            <Skeleton className="h-96 rounded-xl" />
           </div>
-          <div className={styles.support} aria-busy="true" aria-label="Loading focus">
-            <div className={cn(styles.skeleton, styles.skeletonSupport)} aria-hidden="true" />
+          <StatsTilesSkeleton count={4} />
+          <div className={styles.rowLower} aria-hidden="true">
+            <div className={styles.mainCol}>
+              <Skeleton className="h-72 rounded-xl" />
+              <Skeleton className="h-56 rounded-xl" />
+            </div>
+            <div className={styles.support}>
+              <Skeleton className="h-44 rounded-xl" />
+              <Skeleton className="h-52 rounded-xl" />
+              <Skeleton className="h-44 rounded-xl" />
+            </div>
           </div>
-          <div className={styles.lower} aria-busy="true" aria-label="Loading details">
-            <div className={cn(styles.skeleton, styles.skeletonLower)} aria-hidden="true" />
-            <div className={cn(styles.skeleton, styles.skeletonLower)} aria-hidden="true" />
-          </div>
-        </>
+        </div>
       ) : showFullError ? (
         <Card style={{ gridColumn: "1 / -1" }}>
           <CardContent className="space-y-3 py-6">
-            <p className="text-sm text-destructive" role="alert">Could not load this overview.</p>
+            <p className="text-sm text-destructive" role="alert">Could not load this overview: {errorMessage(error)}</p>
             <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
           </CardContent>
         </Card>

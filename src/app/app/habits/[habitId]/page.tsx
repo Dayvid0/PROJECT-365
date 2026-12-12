@@ -8,6 +8,7 @@ import { ArrowLeft, Bell, CalendarRange, EyeOff, Flame, ShieldCheck } from "luci
 import styles from "@/components/tracking/tracking.module.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -219,11 +220,11 @@ export default function HabitDetailPage() {
         <HabitsSectionNav />
         <Card className="border-border bg-card" aria-hidden="true">
           <CardHeader>
-            <div className="h-6 w-40 rounded bg-muted" />
-            <div className="h-9 w-64 rounded bg-muted" />
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-9 w-64" />
           </CardHeader>
           <CardContent>
-            <div className="h-24 rounded bg-muted" />
+            <Skeleton className="h-24" />
           </CardContent>
         </Card>
       </div>

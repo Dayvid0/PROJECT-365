@@ -8,6 +8,7 @@ import { PartnerReportsPanel } from "@/components/accountability/partner-reports
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import styles from "@/components/trust/trust.module.css";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import {
   Card,
   CardContent,
@@ -390,7 +391,7 @@ export default function AccountabilityPage() {
                 onChange={(event) => setHabitQuery(event.target.value)}
               />
               {bootstrapLoading ? (
-                <div className="h-44 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+                <RowsSkeleton rows={4} />
               ) : (
               <ul className="max-h-56 space-y-0.5 overflow-y-auto rounded-md border border-border p-1" aria-label="Habits to share">
                 {activeHabits

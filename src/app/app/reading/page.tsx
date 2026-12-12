@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BookOpen, CheckCircle2, ImagePlus, Plus, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HeaderSkeleton, RowsSkeleton } from "@/components/ui/page-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -1095,21 +1097,19 @@ export default function ReadingHubPreviewPage() {
 
   if (!mounted) {
     return (
-      <div className={styles.page}>
-        <Card>
-          <CardContent className="h-64 animate-pulse motion-reduce:animate-none" />
-        </Card>
+      <div className={styles.page} role="status" aria-label="Loading reading hub">
+        <HeaderSkeleton />
+        <Skeleton aria-hidden="true" className="h-64 rounded-xl" />
       </div>
     );
   }
 
   if (booksQuery.isPending) {
     return (
-      <div className={styles.page}>
+      <div className={styles.page} role="status" aria-label="Loading your books">
         <GrowSectionNav />
-        <Card>
-          <CardContent className="h-64 animate-pulse motion-reduce:animate-none" />
-        </Card>
+        <HeaderSkeleton />
+        <RowsSkeleton rows={4} />
       </div>
     );
   }
@@ -1118,11 +1118,11 @@ export default function ReadingHubPreviewPage() {
     // A book was just created/selected but its detail has not arrived yet —
     // show a skeleton instead of flashing the empty state or another book.
     return (
-      <div className={styles.page}>
+      <div className={styles.page} role="status" aria-label="Loading book">
         <GrowSectionNav />
-        <Card>
-          <CardContent className="h-64 animate-pulse motion-reduce:animate-none" />
-        </Card>
+        <Skeleton aria-hidden="true" className="h-8 w-64" />
+        <Skeleton aria-hidden="true" className="h-64 rounded-xl" />
+        <Skeleton aria-hidden="true" className="h-40 rounded-xl" />
       </div>
     );
   }

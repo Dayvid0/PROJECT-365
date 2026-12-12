@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import styles from "@/components/trust/trust.module.css";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import {
   Card,
   CardContent,
@@ -183,7 +184,9 @@ export default function CirclesPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {circles.data?.circles.length ? (
+          {circles.isPending ? (
+            <RowsSkeleton rows={3} />
+          ) : circles.data?.circles.length ? (
             <ul className={styles.rowList}>
               {circles.data.circles.map((circle) => (
                 <li key={circle.id}>

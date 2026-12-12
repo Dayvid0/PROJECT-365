@@ -7,6 +7,7 @@ import { ArrowLeft, CalendarDays, CheckCircle2, Circle, Timer } from "lucide-rea
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { Task, TaskEvent } from "@/domain/tasks";
@@ -55,7 +56,16 @@ export function TaskDetailClient({ taskId }: { taskId: string }) {
   }, [hasRunningLinked]);
   const focusSeconds = linkedFocusSessions.reduce((sum, s) => sum + focusWorkSeconds(s, hasRunningLinked ? focusNow : new Date()), 0);
 
-  if (isLoading) return <div className="h-64 animate-pulse rounded-lg bg-muted" />;
+  if (isLoading) {
+    return (
+      <div role="status" aria-label="Loading task" className="space-y-4">
+        <Skeleton className="h-8 w-64" aria-hidden="true" />
+        <Skeleton className="h-4 w-96 max-w-full" aria-hidden="true" />
+        <Skeleton className="h-56 rounded-xl" aria-hidden="true" />
+        <Skeleton className="h-40 rounded-xl" aria-hidden="true" />
+      </div>
+    );
+  }
   if (isError || !task) return <p className="text-sm text-destructive">Could not load task.</p>;
 
   const subtaskItems = subtasks.data?.tasks ?? [];

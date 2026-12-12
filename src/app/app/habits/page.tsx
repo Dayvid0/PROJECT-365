@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { HabitEditorDialog, useHabitEditor } from "@/components/habits/habit-editor-dialog";
 import { Button } from "@/components/ui/button";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
@@ -166,7 +167,7 @@ export default function HabitsPage() {
       </div>
 
       {!hydrated || isLoading ? (
-        <div className="h-64 animate-pulse rounded-xl bg-muted" />
+        <div role="status" aria-label="Loading habits"><RowsSkeleton rows={6} /></div>
       ) : isError ? (
         <p className="text-sm text-destructive">Could not load habits. Refresh to retry.</p>
       ) : habits.length === 0 ? (

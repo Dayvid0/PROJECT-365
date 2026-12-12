@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import styles from "@/components/trust/trust.module.css";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -70,7 +71,13 @@ export default function SettingsPage() {
           </p>
         </div>
       </div>
-      {hydrated ? <SettingsPanels /> : <p className={styles.subtitle} role="status">Loading settings…</p>}
+      {hydrated ? <SettingsPanels /> : (
+        <div role="status" aria-label="Loading settings" className="space-y-3">
+          <Skeleton aria-hidden="true" className="h-40 rounded-xl" />
+          <Skeleton aria-hidden="true" className="h-40 rounded-xl" />
+          <Skeleton aria-hidden="true" className="h-32 rounded-xl" />
+        </div>
+      )}
     </div>
   );
 }
