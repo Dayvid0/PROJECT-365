@@ -78,6 +78,15 @@ async function renderPdfCover(doc: { getPage: (pageNumber: number) => Promise<Pd
   }
 }
 
+/**
+ * Per-PDF size cap for on-device storage (owner, 2026-12-12: raised from
+ * 50 MB after a 73 MB textbook was rejected). There's no count cap — books
+ * live in this browser's IndexedDB, so the practical limit is the device's
+ * storage quota.
+ */
+const MAX_PDF_BYTES = 100 * 1024 * 1024;
+const MAX_PDF_LABEL = "100 MB";
+
 const COVER_UPDATED_EVENT = "ethos:book-cover-updated";
 const coverInFlight = new Map<string, Promise<Blob | null>>();
 
@@ -768,8 +777,8 @@ export default function ReadingHubPreviewPage() {
       setPdfStatus("That file is not a PDF.");
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      setPdfStatus("PDFs must be 50 MB or smaller on this device.");
+    if (file.size > MAX_PDF_BYTES) {
+      setPdfStatus(`PDFs must be ${MAX_PDF_LABEL} or smaller on this device.`);
       return;
     }
     setPdfStatus("Reading PDF…");
@@ -777,7 +786,7 @@ export default function ReadingHubPreviewPage() {
       const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
       GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
       const buffer = await file.arrayBuffer();
-      const doc = await getDocument({ data: buffer.slice(0) }).promise;
+      const doc = await getDocument({ data: buffer }).promise;
       const pages = doc.numPages;
       await putBookFile(accountBook.id, file);
       const cover = await renderPdfCover(doc as unknown as { getPage: (pageNumber: number) => Promise<PdfPageLike> });
@@ -906,8 +915,8 @@ export default function ReadingHubPreviewPage() {
       setPdfStatus("That file is not a PDF.");
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      setPdfStatus("PDFs must be 50 MB or smaller on this device.");
+    if (file.size > MAX_PDF_BYTES) {
+      setPdfStatus(`PDFs must be ${MAX_PDF_LABEL} or smaller on this device.`);
       return;
     }
     setPdfStatus("Reading PDF…");
@@ -915,7 +924,7 @@ export default function ReadingHubPreviewPage() {
       const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
       GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
       const buffer = await file.arrayBuffer();
-      const doc = await getDocument({ data: buffer.slice(0) }).promise;
+      const doc = await getDocument({ data: buffer }).promise;
       const pages = doc.numPages;
       const meta = await doc.getMetadata().catch(() => null);
       const info = meta?.info as { Title?: string; Author?: string } | undefined;
