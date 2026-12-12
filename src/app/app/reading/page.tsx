@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PdfReader, type ReaderProgressDelta } from "@/components/reading/pdf-reader";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 import { deleteBookFile, getBookCover, getBookFile, hasBookFile, putBookCover, putBookFile } from "@/lib/reading/pdf-store";
+import { errorMessage } from "@/lib/api";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface ReadingSession {
@@ -86,6 +87,33 @@ async function renderPdfCover(doc: { getPage: (pageNumber: number) => Promise<Pd
  */
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
 const MAX_PDF_LABEL = "100 MB";
+
+/** Definitive failure reasons for PDF attach/create (owner, 2026-12-12). */
+function pdfFailureReason(error: unknown, stage: "read" | "save"): string {
+  const name = error instanceof Error ? error.name : "";
+  const message = error instanceof Error ? error.message : "";
+  if (name === "QuotaExceededError" || /quota/i.test(message)) {
+    return "Not enough storage on this device for this PDF. Free up space, remove a book's PDF, or use a smaller file.";
+  }
+  if (name === "PasswordException" || /password/i.test(message)) {
+    return "This PDF is password-protected. Remove the password and try again.";
+  }
+  if (name === "InvalidPDFException" || /invalid pdf|no pdf header|missing pdf/i.test(message)) {
+    return "This file isn't a readable PDF — it may be corrupted or incomplete.";
+  }
+  const friendly = errorMessage(error);
+  return stage === "read"
+    ? `Could not read that PDF: ${friendly}`
+    : `Could not save the PDF on this device: ${friendly}`;
+}
+
+async function hasPdfHeader(file: File): Promise<boolean> {
+  try {
+    return (await file.slice(0, 5).text()).startsWith("%PDF-");
+  } catch {
+    return true; // Unreadable header: let the parser produce the real error.
+  }
+}
 
 const COVER_UPDATED_EVENT = "ethos:book-cover-updated";
 const coverInFlight = new Map<string, Promise<Blob | null>>();
@@ -778,16 +806,22 @@ export default function ReadingHubPreviewPage() {
       return;
     }
     if (file.size > MAX_PDF_BYTES) {
-      setPdfStatus(`PDFs must be ${MAX_PDF_LABEL} or smaller on this device.`);
+      setPdfStatus(`PDFs must be ${MAX_PDF_LABEL} or smaller on this device. This file is ${(file.size / 1024 / 1024).toFixed(1)} MB.`);
+      return;
+    }
+    if (!(await hasPdfHeader(file))) {
+      setPdfStatus("That file isn't a PDF — its contents don't start with %PDF. Choose a real PDF file.");
       return;
     }
     setPdfStatus("Reading PDF…");
+    let stage: "read" | "save" = "read";
     try {
       const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
       GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
       const buffer = await file.arrayBuffer();
       const doc = await getDocument({ data: buffer }).promise;
       const pages = doc.numPages;
+      stage = "save";
       await putBookFile(accountBook.id, file);
       const cover = await renderPdfCover(doc as unknown as { getPage: (pageNumber: number) => Promise<PdfPageLike> });
       if (cover) {
@@ -802,8 +836,8 @@ export default function ReadingHubPreviewPage() {
       });
       setHasPdf(true);
       setPdfStatus(`PDF attached — ${pages} pages. Open Read to start; progress tracks automatically.`);
-    } catch {
-      setPdfStatus("Could not read that PDF. Try another file.");
+    } catch (error) {
+      setPdfStatus(pdfFailureReason(error, stage));
     }
   };
 
@@ -916,16 +950,22 @@ export default function ReadingHubPreviewPage() {
       return;
     }
     if (file.size > MAX_PDF_BYTES) {
-      setPdfStatus(`PDFs must be ${MAX_PDF_LABEL} or smaller on this device.`);
+      setPdfStatus(`PDFs must be ${MAX_PDF_LABEL} or smaller on this device. This file is ${(file.size / 1024 / 1024).toFixed(1)} MB.`);
+      return;
+    }
+    if (!(await hasPdfHeader(file))) {
+      setPdfStatus("That file isn't a PDF — its contents don't start with %PDF. Choose a real PDF file.");
       return;
     }
     setPdfStatus("Reading PDF…");
+    let stage: "read" | "save" = "read";
     try {
       const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
       GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
       const buffer = await file.arrayBuffer();
       const doc = await getDocument({ data: buffer }).promise;
       const pages = doc.numPages;
+      stage = "save";
       const meta = await doc.getMetadata().catch(() => null);
       const info = meta?.info as { Title?: string; Author?: string } | undefined;
       const metaTitle = info?.Title?.trim();
@@ -951,8 +991,8 @@ export default function ReadingHubPreviewPage() {
       setHasPdf(true);
       setPdfStatus(`"${title}" attached — ${pages} pages.`);
       setReaderOpen(true);
-    } catch {
-      setPdfStatus("Could not read that PDF. Try another file.");
+    } catch (error) {
+      setPdfStatus(pdfFailureReason(error, stage));
     }
   };
 
@@ -976,8 +1016,8 @@ export default function ReadingHubPreviewPage() {
       });
       setSelectedBookId(created.book.id);
       setPdfStatus(`"${title}" added to your bookshelf.`);
-    } catch {
-      setPdfStatus("Could not add that book. Try again.");
+    } catch (error) {
+      setPdfStatus(`Could not add that book: ${errorMessage(error)}`);
     }
   };
 

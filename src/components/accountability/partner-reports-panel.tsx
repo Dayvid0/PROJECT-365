@@ -13,6 +13,7 @@ import type { PartnerReportEntry } from "@/domain/partner-reports";
 import type { PartnerSummary } from "@/domain/types";
 import { shiftWeekStart, weekEndFor } from "@/domain/weekly-review";
 import { usePartnerReportWeek, usePublishPartnerReport } from "@/lib/hooks/use-accountability";
+import { errorMessage } from "@/lib/api";
 import { useOnlineStatus } from "@/lib/hooks/use-workspace";
 
 const WEEKDAY_INITIALS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -132,7 +133,7 @@ export function PartnerReportsPanel({ userId, partners }: { userId: string; part
                 <SelectContent>{choices.map(({ userId: id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            {report.isError ? <p className={styles.empty} role="status">Partner reports are unavailable.</p> : null}
+            {report.isError ? <p className={styles.empty} role="alert">Partner reports are unavailable: {errorMessage(report.error)}</p> : null}
             {report.isPending ? <p role="status" className={styles.rowMeta}>Loading this week…</p> : null}
             {data ? (
               <>

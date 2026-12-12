@@ -13,11 +13,47 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { errorMessage } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { shiftWeekStart, weekEndFor, weekStartFor } from "@/domain/weekly-review";
 import { ReportEntries } from "@/components/accountability/partner-reports-panel";
 import { usePartners, usePartnerReportWeek, usePublishPartnerReport } from "@/lib/hooks/use-accountability";
 import { useOnlineStatus } from "@/lib/hooks/use-workspace";
+
+/**
+ * Downloads a week/month card with definitive failure reasons (owner,
+ * 2026-12-12). A plain anchor would silently save the server's error body
+ * as a ".png" when the request fails; fetching first lets us surface the
+ * server's actual message (or the network failure) instead.
+ */
+async function downloadWeekCard(href: string, filename: string) {
+  try {
+    const response = await fetch(href, { credentials: "same-origin" });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const body = (await response.json()) as { error?: { message?: unknown } };
+        if (typeof body?.error?.message === "string" && body.error.message) {
+          detail = `${body.error.message} (HTTP ${response.status})`;
+        }
+      } catch {
+        // Non-JSON error body: the HTTP status above is the reason we have.
+      }
+      toast.error("Download failed", { description: detail });
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    toast.error("Download failed", { description: errorMessage(error) });
+  }
+}
 
 /**
  * "Share week" for the habit Grid: publishes the existing consent-scoped
@@ -82,10 +118,11 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
   return (
     <>
       {/* Direct download (owner, 2026-12-12): the common case needs no popup. */}
-      <Button variant="outline" asChild>
-        <a href={`/api/share/week-card?week=${encodeURIComponent(currentWeekStart)}`} download={`ethos-week-${currentWeekStart}.png`}>
-          <Download className="size-4" aria-hidden="true" /> Download week
-        </a>
+      <Button
+        variant="outline"
+        onClick={() => void downloadWeekCard(`/api/share/week-card?week=${encodeURIComponent(currentWeekStart)}`, `ethos-week-${currentWeekStart}.png`)}
+      >
+        <Download className="size-4" aria-hidden="true" /> Download week
       </Button>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <Share2 className="size-4" aria-hidden="true" /> Share week
@@ -142,7 +179,7 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
                   </p>
                 </>
               ) : report.isError ? (
-                <p className="text-sm text-destructive" role="alert">Partner reports are unavailable right now.</p>
+                <p className="text-sm text-destructive" role="alert">Partner reports are unavailable right now: {errorMessage(report.error)}</p>
               ) : report.isPending || !data ? (
                 <p className="text-sm text-muted-foreground" role="status">Loading this week…</p>
               ) : (
@@ -177,10 +214,8 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
             </p>
           ) : null}
           <DialogFooter className="sm:justify-between">
-            <Button variant="outline" asChild>
-              <a href={downloadHref} download={downloadName}>
-                <Download className="size-4" aria-hidden="true" /> Download image
-              </a>
+            <Button variant="outline" onClick={() => void downloadWeekCard(downloadHref, downloadName)}>
+              <Download className="size-4" aria-hidden="true" /> Download image
             </Button>
             {period === "month" ? (
               <Button disabled={!partnerId || publish.isPending} onClick={() => void publishMonth()}>
