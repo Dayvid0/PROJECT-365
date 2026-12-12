@@ -3,18 +3,14 @@
 import Link from "next/link";
 import { useEffect, useSyncExternalStore, useState } from "react";
 import {
-  Activity,
   ArrowUpRight,
-  BookOpen,
   CalendarDays,
-  CheckCircle2,
+  Check,
   Circle,
   Clock3,
   Flame,
-  ListTodo,
   Play,
   RotateCcw,
-  Target,
   Timer,
   TriangleAlert,
   WalletCards,
@@ -22,7 +18,6 @@ import {
 import { useWorkspaceDisplayName, useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FinanceAccountsLink, FinanceSummaryContent } from "@/components/finance/finance-summary";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useOverview } from "@/lib/hooks/use-overview";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
@@ -87,25 +82,20 @@ function plannerDayHref(date: string): string {
   return `/app/planner?view=day&date=${encodeURIComponent(date)}`;
 }
 
-function PulseTile({ label, value, sub, progress }: { label: string; value: string; sub?: string; progress?: number | null }) {
+function PulseTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-      <dt className="text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase">{label}</dt>
-      <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
-      {sub ? <dd className="mt-0.5 text-xs text-muted-foreground">{sub}</dd> : null}
-      {progress != null ? (
-        <div className={styles.habitBar} aria-hidden="true" style={{ marginTop: 8 }}>
-          <div className={styles.habitBarFill} style={{ width: `${Math.round(progress * 100)}%` }} />
-        </div>
-      ) : null}
+    <div className={styles.pulseTile}>
+      <dt className={styles.pulseLabel}>{label}</dt>
+      <dd className={styles.pulseValue}>{value}</dd>
+      {sub ? <dd className={styles.pulseSub}>{sub}</dd> : null}
     </div>
   );
 }
 
-function SectionHeading({ icon: Icon, title, meta }: { icon: typeof CalendarDays; title: string; meta?: string }) {
+function SectionHeading({ icon: Icon, title, meta }: { icon?: typeof CalendarDays; title: string; meta?: string }) {
   return (
     <div>
-      <h2 className={styles.sectionTitle}><Icon aria-hidden="true" className="size-5" />{title}</h2>
+      <h2 className={styles.sectionTitle}>{Icon ? <Icon aria-hidden="true" className="size-5" /> : null}{title}</h2>
       {meta ? <p className={styles.sectionMeta}>{meta}</p> : null}
     </div>
   );
@@ -182,6 +172,8 @@ export default function OverviewPage() {
       : null;
   const missedYesterday = pulse?.missedYesterday ?? [];
   const needsAttention = Boolean(pulse && (missedYesterday.length > 0 || pulse.overdueTaskCount > 0));
+  const topStreak = pulse && pulse.streaks.length > 0 ? pulse.streaks[0] : null;
+  const streakRest = pulse ? pulse.streaks.slice(1) : [];
   const habitDays = habits?.today ?? [];
   const focusWeek = focus?.last7Days ?? [];
   const focusWeekTotal = focusWeek.reduce((sum, day) => sum + day.seconds, 0);
@@ -215,41 +207,71 @@ export default function OverviewPage() {
 
   const habitTotal = habits ? habits.scheduled : 0;
   const habitDone = habits ? habits.completed : 0;
-  const habitPartial = habits ? habits.partial : 0;
   const habitOpen = Math.max(0, habitTotal - habitDone);
 
   const showLoading = !today || (isLoading && !data);
   const showFullError = Boolean(today && isError && !data);
 
+  const heroScheduled = habits ? habits.scheduled : pulse ? pulse.today.habitsScheduled : 0;
+  const heroCompleted = habits ? habits.completed : pulse ? pulse.today.habitsCompleted : 0;
+  const heroPercent = heroScheduled > 0 ? Math.round((heroCompleted / heroScheduled) * 100) : null;
+  const heroRingCircumference = 2 * Math.PI * 62;
+
   return (
     <div className={styles.page}>
-      <Card style={{ gridColumn: "1 / -1" }}>
-        <CardContent className="space-y-3 py-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            {greeting ? <p className={styles.greeting}>{greeting}</p> : null}
-            {today && dailyQuote ? (
-              <figure className={cn(styles.quoteLine, "max-w-md shrink-0 text-right sm:pl-6")}>
-                <blockquote className={styles.quoteText}>“{dailyQuote.text}”</blockquote>
-                <figcaption className={styles.quoteCredit}>
-                  {dailyQuote.author} ·{" "}
-                  <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
-                </figcaption>
-              </figure>
-            ) : null}
+      <section className={styles.hero} aria-labelledby="overview-greeting">
+        <div className={styles.heroMain}>
+          <p className={styles.heroEyebrow}>{dateLabel}</p>
+          <h1 id="overview-greeting" className={styles.heroGreeting}>{greeting ?? "Overview"}</h1>
+          <p className={styles.heroSub}>
+            {heroScheduled > 0
+              ? `${heroCompleted} of ${heroScheduled} habits done today. ${Math.max(0, heroScheduled - heroCompleted)} ${heroScheduled - heroCompleted === 1 ? "is" : "are"} still open.`
+              : "Nothing scheduled for today yet."}
+          </p>
+          <div className={styles.heroActions}>
+            <Button asChild className="rounded-full">
+              <Link href="/app/today">Check in habits</Link>
+            </Button>
+            <Button asChild variant="outline" className="rounded-full">
+              <Link href="/app/tasks">Open Tasks</Link>
+            </Button>
           </div>
-          <PageHeader
-            eyebrow={greeting ? "Your workspace" : name ? `For ${name}` : "Your workspace"}
-            title="Overview"
-            description={dateLabel}
-            actions={
-              <Button asChild>
-                <Link href="/app/tasks"><ListTodo className="size-4" aria-hidden="true" />Open Tasks</Link>
-              </Button>
-            }
-          />
+          {today && dailyQuote ? (
+            <p className={styles.heroQuote}>
+              <span className={styles.quoteText}>“{dailyQuote.text}”</span>{" "}
+              <span className={styles.quoteCredit}>
+                {dailyQuote.author} ·{" "}
+                <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
+              </span>
+            </p>
+          ) : null}
           <p className="sr-only" role="status" aria-live="polite">{showLoading ? "Loading overview…" : isFetching && data ? "Updating overview…" : ""}</p>
-        </CardContent>
-      </Card>
+        </div>
+        <div className={styles.heroRingWrap}>
+          <div className={styles.heroRing} role="img" aria-label={`Habits today: ${heroCompleted} of ${heroScheduled} complete${heroPercent != null ? `, ${heroPercent}%` : ""}`}>
+            <svg viewBox="0 0 140 140" className={styles.heroRingSvg} aria-hidden="true">
+              <circle cx="70" cy="70" r="62" className={styles.heroRingTrack} />
+              {heroPercent != null && heroPercent > 0 ? (
+                <circle
+                  cx="70"
+                  cy="70"
+                  r="62"
+                  className={styles.heroRingFill}
+                  strokeDasharray={`${Math.round((heroPercent / 100) * heroRingCircumference)} ${Math.round(heroRingCircumference)}`}
+                />
+              ) : null}
+            </svg>
+            <div className={styles.heroRingCenter} aria-hidden="true">
+              <p className={styles.heroRingValue}>
+                {heroScheduled > 0 ? heroCompleted : "—"}
+                {heroScheduled > 0 ? <span className={styles.heroRingTotal}>/{heroScheduled}</span> : null}
+              </p>
+              <p className={styles.heroRingPercent}>{heroPercent != null ? `${heroPercent}% complete` : "Nothing scheduled"}</p>
+            </div>
+          </div>
+          <p className={styles.heroRingCaption}>Habits today</p>
+        </div>
+      </section>
 
       {showLoading ? (
         <>
@@ -275,151 +297,222 @@ export default function OverviewPage() {
         </Card>
       ) : (
         <>
-          <Card style={{ gridColumn: "1 / -1" }}>
-            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-              <SectionHeading icon={Activity} title="Today at a glance" meta="How today is going, whether the week is holding, and what needs attention." />
-              <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                <Link href="/app/insights" className={styles.inlineLink}>Insights</Link>
-                <Link href="/app/analytics" className={styles.inlineLink}>Analytics</Link>
+          {pulseUnavailable ? (
+            <section className={styles.needsStrip} aria-label="Needs attention">
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">Today&apos;s summary unavailable right now.</p>
+                <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
               </div>
-            </CardHeader>
-            <CardContent>
+            </section>
+          ) : pulse && needsAttention ? (
+            <section className={styles.needsStrip} aria-label="Needs attention">
+              <p className={styles.needsLabel}>
+                <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+                Needs attention{missedYesterday.length > 0 ? " · Missed yesterday" : pulse.overdueTaskCount > 0 ? " · Overdue tasks" : ""}
+              </p>
+              <div className={styles.needsPills}>
+                {missedYesterday.map((habit) => (
+                  <Link
+                    key={habit.habitId}
+                    href={`/app/habits/${encodeURIComponent(habit.habitId)}`}
+                    className={styles.needsPill}
+                  >
+                    {habit.name}
+                  </Link>
+                ))}
+                {pulse.overdueTaskCount > 0 ? (
+                  <Link href="/app/tasks" className={styles.needsPill}>
+                    {pulse.overdueTaskCount} overdue task{pulse.overdueTaskCount === 1 ? "" : "s"}
+                  </Link>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
+          <div className={styles.rowMain}>
+            <Card>
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading title="Habit check-ins" meta="Today's scheduled habits." />
+                <Link href="/app/today" className={styles.inlineLink}>Open Today <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {habitsUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Habits unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : habitTotal === 0 ? (
+                  <p className="text-sm text-muted-foreground">No habits scheduled for today.</p>
+                ) : (
+                  <>
+                    <div className={styles.checkinProgress}>
+                      <div className={styles.habitBar} role="progressbar" aria-valuenow={habitDone} aria-valuemin={0} aria-valuemax={habitTotal} aria-label={`${habitDone} of ${habitTotal} habits complete`}>
+                        <div className={styles.habitBarFill} style={{ width: `${Math.round((habitDone / habitTotal) * 100)}%` }} />
+                      </div>
+                      <p className={styles.checkinProgressText}>
+                        {habitDone} of {habitTotal} complete · {habitOpen} still open
+                      </p>
+                    </div>
+                    {habitDays.length > 0 ? (
+                      <ul className={styles.habitTileGrid}>
+                        {habitDays.slice(0, 8).map((day) => {
+                          const label = habitStatusLabel(day.status);
+                          const detail = day.scheduled > 1 ? `, ${day.completed} of ${day.scheduled} check-ins` : "";
+                          return (
+                            <li key={day.habitId} className="min-w-0">
+                              <Link
+                                href="/app/today"
+                                className={cn(styles.habitTile, day.status === 1 && styles.habitTileDone)}
+                                aria-label={`${day.name}: ${label}${detail}. Open today to check in.`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    styles.habitTileMark,
+                                    day.status === 1 && styles.habitTileMarkDone,
+                                    day.status === 0.5 && styles.habitTileMarkPartial,
+                                    day.status === 0 && styles.habitTileMarkMissed,
+                                  )}
+                                >
+                                  {day.status === 1 ? <Check className="size-4" strokeWidth={3} /> : null}
+                                </span>
+                                <span className={styles.habitTileName}>{day.name}</span>
+                                <span
+                                  className={cn(
+                                    styles.habitTileStatus,
+                                    day.status === 1 && styles.habitTileStatusDone,
+                                    day.status === 0.5 && styles.habitTileStatusPartial,
+                                    day.status === 0 && styles.habitTileStatusMissed,
+                                  )}
+                                >
+                                  {label}
+                                </span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                        {habitDays.length > 8 ? (
+                          <li className="min-w-0">
+                            <Link href="/app/today" className={styles.habitTileMore} aria-label={`Open today to see ${habitDays.length - 8} more habits`}>
+                              +{habitDays.length - 8} more habits
+                            </Link>
+                          </li>
+                        ) : null}
+                      </ul>
+                    ) : null}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            <section className={styles.streakCard} aria-label="Current streaks">
+              <Flame className={styles.streakGhost} aria-hidden="true" />
+              <div className={styles.streakHeader}>
+                <p className={styles.streakEyebrow}>
+                  <Flame className="size-4" aria-hidden="true" /> Current streaks
+                </p>
+                {pulse && pulse.streaks.length > 0 ? (
+                  <p className={styles.streakActiveCount}>{pulse.streaks.length} active</p>
+                ) : null}
+              </div>
               {pulseUnavailable ? (
                 <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">Today&apos;s summary unavailable right now.</p>
+                  <p className="text-sm text-muted-foreground">Streaks unavailable right now.</p>
                   <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
                 </div>
-              ) : pulse ? (
-                <div className="space-y-4">
-                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    <PulseTile
-                      label="Habits today"
-                      value={pulse.today.habitsScheduled > 0 ? `${pulse.today.habitsCompleted} of ${pulse.today.habitsScheduled}` : "—"}
-                      sub={
-                        pulse.today.habitsScheduled > 0
-                          ? `${Math.round((pulse.today.habitsCompleted / pulse.today.habitsScheduled) * 100)}% complete${pulse.today.habitsPartial > 0 ? ` · ${pulse.today.habitsPartial} partial` : ""}`
-                          : "Nothing scheduled today"
-                      }
-                      progress={pulse.today.habitsScheduled > 0 ? pulse.today.habitsCompleted / pulse.today.habitsScheduled : null}
-                    />
-                    <PulseTile
-                      label="Tasks today"
-                      value={`${pulse.today.tasksCompleted} done`}
-                      sub={`${pulse.today.tasksDueOpen} open due${pulse.overdueTaskCount > 0 ? ` · ${pulse.overdueTaskCount} overdue` : ""}`}
-                    />
-                    <PulseTile
-                      label="Focus today"
-                      value={fmtDuration(pulse.today.focusSeconds)}
-                      sub={`${fmtDuration(pulse.last7Days.focusSeconds)} this week`}
-                    />
-                    <PulseTile
-                      label="Habits this week"
-                      value={pulse.last7Days.habitRatePercent != null ? `${pulse.last7Days.habitRatePercent}%` : "—"}
-                      sub={
-                        pulse.last7Days.habitsScheduled > 0
-                          ? `${pulse.last7Days.habitsCompleted} of ${pulse.last7Days.habitsScheduled} completed${
-                              weekRateDelta == null
-                                ? ""
-                                : weekRateDelta > 0
-                                  ? ` · up ${weekRateDelta} pts vs prior week`
-                                  : weekRateDelta < 0
-                                    ? ` · down ${-weekRateDelta} pts vs prior week`
-                                    : " · same as prior week"
-                            }`
-                          : "No habits scheduled this week"
-                      }
-                    />
-                    <PulseTile
-                      label="Reading this week"
-                      value={`${pulse.last7Days.readingPages} ${pulse.last7Days.readingPages === 1 ? "page" : "pages"}`}
-                      sub={`${pulse.last7Days.readingMinutes} min read`}
-                    />
-                  </dl>
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <div
-                      className="rounded-lg border border-border bg-muted/30 px-3 py-2.5"
-                      style={needsAttention ? { borderColor: "var(--ethos-red)" } : undefined}
-                    >
-                      <p
-                        className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] uppercase"
-                        style={{ color: needsAttention ? "var(--color-missed)" : "var(--muted-foreground)" }}
-                      >
-                        {needsAttention ? (
-                          <TriangleAlert className="size-3.5" aria-hidden="true" />
-                        ) : (
-                          <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                        )}
-                        Needs attention
-                      </p>
-                      {needsAttention ? (
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          {missedYesterday.length > 0 ? (
-                            <span className="text-xs text-muted-foreground">Missed yesterday:</span>
-                          ) : null}
-                          {missedYesterday.map((habit) => (
-                            <Link
-                              key={habit.habitId}
-                              href={`/app/habits/${encodeURIComponent(habit.habitId)}`}
-                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium transition-colors hover:border-[var(--ethos-red)]"
-                            >
-                              {habit.name}
-                            </Link>
-                          ))}
-                          {pulse.overdueTaskCount > 0 ? (
-                            <Link
-                              href="/app/tasks"
-                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold transition-colors hover:border-[var(--ethos-red)]"
-                              style={{ color: "var(--color-missed)" }}
-                            >
-                              {pulse.overdueTaskCount} overdue task{pulse.overdueTaskCount === 1 ? "" : "s"}
-                            </Link>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <p className="mt-1.5 text-sm text-muted-foreground">
-                          Nothing needs attention — no habits missed yesterday and no overdue tasks.
-                        </p>
-                      )}
-                    </div>
-                    <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-                      <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-[var(--label-accent)] uppercase">
-                        <Flame className="size-3.5" aria-hidden="true" />
-                        Current streaks
-                      </p>
-                      {pulse.streaks.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          {pulse.streaks.map((streak) => (
-                            <Link
-                              key={streak.habitId}
-                              href={`/app/habits/${encodeURIComponent(streak.habitId)}`}
-                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium transition-colors hover:border-[var(--label-accent)]"
-                            >
-                              {streak.name} ·{" "}
-                              <span className="font-bold text-[var(--label-accent)]">
-                                {streak.currentStreakDays}d
-                              </span>
-                            </Link>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="mt-1.5 text-sm text-muted-foreground">
-                          No active streaks yet — complete a habit two days running to start one.
-                        </p>
-                      )}
+              ) : topStreak ? (
+                <>
+                  <div className={styles.streakHero}>
+                    <p className={styles.streakHeroValue}>
+                      {topStreak.currentStreakDays}
+                      <span className={styles.streakHeroUnit}>days</span>
+                    </p>
+                    <div className="min-w-0">
+                      <Link href={`/app/habits/${encodeURIComponent(topStreak.habitId)}`} className={styles.streakHeroName}>
+                        {topStreak.name}
+                      </Link>
+                      <p className={styles.streakHeroMeta}>Longest running streak</p>
                     </div>
                   </div>
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
+                  {streakRest.length > 0 ? (
+                    <>
+                      <p className={styles.streakAlsoLabel}>Also active</p>
+                      <ul className={styles.streakList}>
+                        {streakRest.map((streak) => (
+                          <li key={streak.habitId}>
+                            <Link href={`/app/habits/${encodeURIComponent(streak.habitId)}`} className={styles.streakRow} aria-label={`${streak.name}: ${streak.currentStreakDays} day streak`}>
+                              <span className={styles.streakRowTop}>
+                                <span className={styles.streakRowName}>{streak.name}</span>
+                                <span className={styles.streakRowDays}>{streak.currentStreakDays}d</span>
+                              </span>
+                              <span className={styles.streakBar} aria-hidden="true">
+                                <span
+                                  className={styles.streakBarFill}
+                                  style={{ width: `${Math.max(4, Math.round((streak.currentStreakDays / Math.max(1, topStreak.currentStreakDays)) * 100))}%` }}
+                                />
+                              </span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <p className={styles.streakEmpty}>No active streaks yet — complete a habit two days running to start one.</p>
+              )}
+            </section>
+          </div>
 
-          <div className={styles.lead}>
+          {pulse ? (
+            <dl className={styles.statsRow}>
+              <PulseTile
+                label="Tasks today"
+                value={`${pulse.today.tasksCompleted} done`}
+                sub={`${pulse.today.tasksDueOpen} open due${pulse.overdueTaskCount > 0 ? ` · ${pulse.overdueTaskCount} overdue` : ""}`}
+              />
+              <PulseTile
+                label="Focus today"
+                value={fmtDuration(pulse.today.focusSeconds)}
+                sub={`${fmtDuration(pulse.last7Days.focusSeconds)} this week`}
+              />
+              <PulseTile
+                label="Habits this week"
+                value={pulse.last7Days.habitRatePercent != null ? `${pulse.last7Days.habitRatePercent}%` : "—"}
+                sub={
+                  pulse.last7Days.habitsScheduled > 0
+                    ? `${pulse.last7Days.habitsCompleted} of ${pulse.last7Days.habitsScheduled} completed${
+                        weekRateDelta == null
+                          ? ""
+                          : weekRateDelta > 0
+                            ? ` · up ${weekRateDelta} pts vs prior week`
+                            : weekRateDelta < 0
+                              ? ` · down ${-weekRateDelta} pts vs prior week`
+                              : " · same as prior week"
+                      }`
+                    : "No habits scheduled this week"
+                }
+              />
+              <PulseTile
+                label="Reading this week"
+                value={`${pulse.last7Days.readingPages} ${pulse.last7Days.readingPages === 1 ? "page" : "pages"}`}
+                sub={`${pulse.last7Days.readingMinutes} min read`}
+              />
+            </dl>
+          ) : null}
+
+          <div className={styles.rowLower}>
+          <div className={styles.mainCol}>
             <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={CalendarDays} title="Today's schedule" meta="Your schedule, in order." />
-                <Link href={plannerDayHref(today)} className={styles.inlineLink}>
-                  Open {today ? fmtShortDate(today) : "today"} in Planner <ArrowUpRight className="inline size-3.5" aria-hidden="true" />
-                </Link>
+              <div className={styles.schedDead}>
+              <section aria-label="Today's schedule">
+              <CardHeader>
+                <div>
+                  <SectionHeading title="Today's schedule" meta="Your schedule, in order." />
+                  <Link href={plannerDayHref(today)} className={styles.inlineLink}>
+                    Open {today ? fmtShortDate(today) : "today"} in Planner <ArrowUpRight className="inline size-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
               </CardHeader>
               <CardContent className="space-y-3">
                 {plannerUnavailable ? (
@@ -428,12 +521,13 @@ export default function OverviewPage() {
                     <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
                   </div>
                 ) : scheduleItems.length === 0 ? (
-                  <div className="space-y-3">
-                    <p className="text-sm text-muted-foreground">Nothing scheduled for this day.</p>
-                    <Button variant="outline" size="sm" asChild><Link href={plannerDayHref(today)}>Open Planner</Link></Button>
+                  <div className={styles.dashedBox}>
+                    <p>No tasks or events scheduled. Your day is open.</p>
                   </div>
                 ) : visibleSchedule.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No tasks or events scheduled for this day.</p>
+                  <div className={styles.dashedBox}>
+                    <p>No tasks or events scheduled. Your day is open.</p>
+                  </div>
                 ) : (
                   <ol className={styles.scheduleList}>
                     {schedulePreview.map((item) => {
@@ -492,7 +586,7 @@ export default function OverviewPage() {
                 )}
                 {scheduleOverflow > 0 ? <p className="text-sm text-muted-foreground">+{scheduleOverflow} more in planner.</p> : null}
                 {planner && allDayHabits.length > 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
+                  <div className={styles.allDayStrip}>
                     <span className="text-muted-foreground">
                       <span className="font-medium text-foreground">{allDayHabits.length}</span> all-day habit{allDayHabits.length === 1 ? "" : "s"} scheduled
                     </span>
@@ -502,11 +596,10 @@ export default function OverviewPage() {
                 {taskError ? <p className="text-sm text-destructive" role="alert">{taskError}</p> : null}
                 {pendingTaskId ? <p className="text-sm text-muted-foreground" role="status">Saving…</p> : null}
               </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={ListTodo} title="Deadlines" meta="Overdue and due today. Scheduled work stays in the schedule above." />
+              </section>
+              <section className={styles.deadlinesCol} aria-label="Deadlines">
+              <CardHeader>
+                <SectionHeading title="Deadlines" meta="Overdue and due today." />
               </CardHeader>
               <CardContent className="space-y-4">
                 {tasksUnavailable ? (
@@ -515,7 +608,13 @@ export default function OverviewPage() {
                     <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
                   </div>
                 ) : overdue.length === 0 && dueToday.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No overdue or due-today tasks.</p>
+                  <div className={styles.allClear}>
+                    <span className={styles.allClearIcon} aria-hidden="true"><Check className="size-4" strokeWidth={3} /></span>
+                    <div>
+                      <p className={styles.allClearTitle}>All clear</p>
+                      <p className={styles.allClearSub}>No overdue or due-today tasks.</p>
+                    </div>
+                  </div>
                 ) : (
                   <ul className={styles.deadlineList}>
                     {overdue.map((task) => (
@@ -543,74 +642,17 @@ export default function OverviewPage() {
                   </ul>
                 )}
               </CardContent>
+              </section>
+              </div>
             </Card>
 
-            <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={CheckCircle2} title="Habit check-ins" meta="Today's scheduled habits." />
-                <Link href="/app/today" className={styles.inlineLink}>Open Today</Link>
-              </CardHeader>
-              <CardContent>
-                {habitsUnavailable ? (
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Habits unavailable right now.</p>
-                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-                  </div>
-                ) : habitTotal === 0 ? (
-                  <p className="text-sm text-muted-foreground">No habits scheduled for today.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {habitDays.length > 0 ? (
-                      <ul className={styles.ringGrid}>
-                        {habitDays.map((day) => {
-                          const circumference = 2 * Math.PI * 15;
-                          const label = habitStatusLabel(day.status);
-                          const detail = day.scheduled > 1 ? `, ${day.completed} of ${day.scheduled} check-ins` : "";
-                          return (
-                            <li key={day.habitId} className="min-w-0">
-                              <Link
-                                href={`/app/habits/${encodeURIComponent(day.habitId)}`}
-                                className={styles.ringItem}
-                                aria-label={`${day.name}: ${label}${detail}`}
-                              >
-                                <svg viewBox="0 0 36 36" className={styles.ringSvg} aria-hidden="true" focusable="false">
-                                  <circle cx="18" cy="18" r="15" className={styles.ringTrack} />
-                                  {day.fraction > 0 ? (
-                                    <circle
-                                      cx="18"
-                                      cy="18"
-                                      r="15"
-                                      className={day.status === 1 ? styles.ringDone : day.status === 0.5 ? styles.ringPartial : styles.ringOpen}
-                                      strokeDasharray={`${Math.round(day.fraction * circumference)} ${Math.round(circumference)}`}
-                                    />
-                                  ) : null}
-                                </svg>
-                                <span className={styles.ringName}>{day.name}</span>
-                                <span className={styles.ringStatus}>{label}</span>
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    ) : null}
-                    <div className={styles.habitSummary}>
-                      <p className="text-sm text-foreground">
-                        <span className="font-medium">{habitDone}</span> of <span className="font-medium">{habitTotal}</span> complete
-                        {habitPartial > 0 ? <span className="text-muted-foreground"> · {habitPartial} partial</span> : null}
-                        {habitOpen > 0 ? <span className="text-muted-foreground"> · {habitOpen} still open</span> : null}
-                      </p>
-                      <div className={styles.habitBar} aria-hidden="true">
-                        <div className={styles.habitBarFill} style={{ width: `${Math.round((habitDone / habitTotal) * 100)}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={Timer} title="Focus this week" meta="Recorded focus time over the last 7 days." />
-                <Link href="/app/focus" className={styles.inlineLink}>Open Focus <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading title="Focus this week" meta="Recorded focus time over the last 7 days." />
+                <div className={styles.focusWeekHead}>
+                  <p className={styles.focusWeekTotal}>{fmtDuration(focusWeekTotal)}</p>
+                  <Link href="/app/focus" className={styles.inlineLink}>Open Focus <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+                </div>
               </CardHeader>
               <CardContent className="space-y-3">
                 {focusUnavailable ? (
@@ -625,18 +667,16 @@ export default function OverviewPage() {
                     <ul className={styles.focusChart} aria-label="Recorded focus time by day">
                       {focusWeek.map((day) => (
                         <li key={day.date} className={styles.focusBarWrap} aria-label={`${fmtWeekday(day.date)}: ${fmtDuration(day.seconds)}`}>
+                          {day.seconds > 0 ? <span className={styles.focusBarValue} aria-hidden="true">{fmtDuration(day.seconds)}</span> : null}
                           <div
-                            className={cn(styles.focusBar, day.date === today && styles.focusBarToday)}
-                            style={{ height: `${day.seconds > 0 && focusWeekMax > 0 ? Math.max(3, Math.round((day.seconds / focusWeekMax) * 100)) : 0}%` }}
+                            className={cn(day.seconds > 0 ? styles.focusBar : styles.focusBarZero, day.date === today && styles.focusBarToday)}
+                            style={day.seconds > 0 ? { height: `${focusWeekMax > 0 ? Math.max(6, Math.round((day.seconds / focusWeekMax) * 100)) : 0}%` } : undefined}
                             aria-hidden="true"
                           />
-                          <span className={styles.focusDayLabel} aria-hidden="true">{day.date === today ? "Today" : fmtWeekday(day.date)}</span>
+                          <span className={cn(styles.focusDayLabel, day.date === today && styles.focusDayLabelToday)} aria-hidden="true">{day.date === today ? "Today" : fmtWeekday(day.date)}</span>
                         </li>
                       ))}
                     </ul>
-                    <p className="text-sm text-muted-foreground">
-                      <span className="font-medium text-foreground">{fmtDuration(focusWeekTotal)}</span> recorded in the last 7 days. Elapsed time from sessions; breaks excluded.
-                    </p>
                   </>
                 )}
               </CardContent>
@@ -644,32 +684,32 @@ export default function OverviewPage() {
           </div>
           <aside className={styles.support} aria-label="Focus and context">
             <div data-workspace-tone="ink" className={styles.focusPanel}>
-              <div className={styles.focusEyebrow}><Timer className="size-4" aria-hidden="true" />Focus</div>
               {focusUnavailable ? (
-                <div>
+                <>
+                  <div className={styles.focusEyebrow}>Focus · Unavailable</div>
                   <p className={styles.focusBody}>Focus unavailable right now.</p>
                   <button type="button" className={styles.focusRetry} onClick={() => void refetch()}>Retry</button>
-                </div>
+                </>
               ) : focus?.active ? (
                 <>
-                  <p className={styles.focusState}>{focus.active.status === "paused" ? "Paused" : "Running"}</p>
+                  <div className={styles.focusEyebrow}>Focus · {focus.active.status === "paused" ? "Paused" : "Running"}</div>
                   <p className={styles.focusTitle}>{focus.active.label || "Focus session"}</p>
                   <p className={styles.focusBody}>
-                    {focus.active.linkedEntityType ? `Linked to a ${focus.active.linkedEntityType}.` : "No linked record."}
+                    {focus.active.linkedEntityType === "habit" ? "Linked to a habit" : focus.active.linkedEntityType ? `Linked to a ${focus.active.linkedEntityType}` : "No linked record."}
                   </p>
                   <div className={styles.focusActions}>
-                    <Button asChild className="w-full">
+                    <Button asChild className="w-full rounded-full">
                       <Link href="/app/focus"><Play className="size-4" aria-hidden="true" />{focus.active.status === "paused" ? "Resume in Focus" : "Open Focus"}</Link>
                     </Button>
                   </div>
                 </>
               ) : (
                 <>
-                  <p className={styles.focusState}>Ready</p>
+                  <div className={styles.focusEyebrow}>Focus · Ready</div>
                   <p className={styles.focusTitle}>Make room for one thing</p>
                   <p className={styles.focusBody}>Start a focus session when you want a protected block of time.</p>
                   <div className={styles.focusActions}>
-                    <Button asChild className="w-full">
+                    <Button asChild className="w-full rounded-full">
                       <Link href="/app/focus"><Timer className="size-4" aria-hidden="true" />Open Focus</Link>
                     </Button>
                   </div>
@@ -678,9 +718,9 @@ export default function OverviewPage() {
             </div>
 
           <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={BookOpen} title="Continue reading" meta="From your reading hub." />
-                <Link href="/app/reading" className={styles.inlineLink}>Open Reading <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading title="Continue reading" meta="From your reading hub." />
+                <Link href="/app/reading" className={styles.inlineLink}>Open <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
               </CardHeader>
               <CardContent className="space-y-3">
                 {readingUnavailable ? (
@@ -708,7 +748,7 @@ export default function OverviewPage() {
                           aria-valuemax={100}
                           aria-label={`${reading.current.title}: ${reading.current.progressPercent}% read`}
                         >
-                          <div className={styles.habitBarFill} style={{ width: `${reading.current.progressPercent}%` }} />
+                          <div className={cn(styles.habitBarFill, styles.readBarFill)} style={{ width: `${reading.current.progressPercent}%` }} />
                         </div>
                       ) : null}
                       {reading.current.lastSession ? (
@@ -723,9 +763,8 @@ export default function OverviewPage() {
             </Card>
 
 <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={Target} title="Upcoming goals" meta="Active personal goals with recorded progress." />
-                <Link href="/app/goals" className={styles.inlineLink}>Open Goals <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading title="Upcoming goals" meta="Active personal goals with recorded progress." />
               </CardHeader>
               <CardContent className="space-y-3">
                 {goalsUnavailable ? (
@@ -734,7 +773,10 @@ export default function OverviewPage() {
                     <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
                   </div>
                 ) : !goals || goals.active.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No active goals. <Link href="/app/goals" className={styles.inlineLink}>Open Goals</Link></p>
+                  <div className={styles.dashedBoxCenter}>
+                    <p>No active goals yet.</p>
+                    <Link href="/app/goals" className={styles.inlineLink}>Set a goal <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+                  </div>
                 ) : (
                   <ul className={styles.compactList}>
                     {goals.active.map((goal) => (
@@ -766,10 +808,11 @@ export default function OverviewPage() {
               </CardContent>
             </Card>
           </aside>
+          </div>
 
           <div className={styles.lower}>
             <Card style={{ gridColumn: "1 / -1" }}>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
                 <SectionHeading icon={Clock3} title="Next 7 days" meta="Dated commitments first. Routine habits stay summarized." />
                 <Link href="/app/planner" className={styles.inlineLink}>Open Planner <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
               </CardHeader>
