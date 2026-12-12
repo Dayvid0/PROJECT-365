@@ -8,7 +8,6 @@ import {
   Check,
   Circle,
   Clock3,
-  Flame,
   Play,
   RotateCcw,
   Timer,
@@ -80,6 +79,39 @@ function habitStatusLabel(status: 1 | 0.5 | 0 | null): string {
 
 function plannerDayHref(date: string): string {
   return `/app/planner?view=day&date=${encodeURIComponent(date)}`;
+}
+
+/**
+ * Proper flame mark for the streaks card (owner, 2026-12-12): gradient
+ * outer/inner flames with a gentle flicker (CSS, reduced-motion safe)
+ * instead of the generic outline icon.
+ */
+function StreakFlame({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 72" className={className} aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="ethos-flame-outer" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#d33d34" />
+          <stop offset="55%" stopColor="#ee7b21" />
+          <stop offset="100%" stopColor="#f2c744" />
+        </linearGradient>
+        <linearGradient id="ethos-flame-inner" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#f2c744" />
+          <stop offset="100%" stopColor="#ffe08a" />
+        </linearGradient>
+      </defs>
+      <path
+        className={styles.flameOuter}
+        fill="url(#ethos-flame-outer)"
+        d="M32 3c3 11 20 23 20 41a20 20 0 1 1-40 0c0-12 6-18 10-24 1 6 4 9 7 10-2-10-1-20 3-27z"
+      />
+      <path
+        className={styles.flameInner}
+        fill="url(#ethos-flame-inner)"
+        d="M32 34c3 7 9 11 9 18a9.5 9.5 0 1 1-19 0c0-7 6-11 10-18z"
+      />
+    </svg>
+  );
 }
 
 function PulseTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -406,10 +438,10 @@ export default function OverviewPage() {
             </Card>
 
             <section className={styles.streakCard} aria-label="Current streaks">
-              <Flame className={styles.streakGhost} aria-hidden="true" />
+              <StreakFlame className={styles.streakGhost} />
               <div className={styles.streakHeader}>
                 <p className={styles.streakEyebrow}>
-                  <Flame className="size-4" aria-hidden="true" /> Current streaks
+                  <StreakFlame className={styles.streakEyebrowFlame} /> Current streaks
                 </p>
                 {pulse && pulse.streaks.length > 0 ? (
                   <p className={styles.streakActiveCount}>{pulse.streaks.length} active</p>

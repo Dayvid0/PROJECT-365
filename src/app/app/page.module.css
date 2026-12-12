@@ -1,6 +1,20 @@
 .page {
   display: grid;
   gap: 1.25rem;
+  /* Light-mode Overview accent (owner, 2026-12-12): golden amber instead of
+     the muddy brown deep-gold. #a15c07 is 4.6:1 on cream (WCAG AA). */
+  --label-accent: #a15c07;
+  --accent-icon: #a15c07;
+  /* Graphic fills (bars, ring, big number, check discs) run one step
+     brighter than the text accent so light mode reads golden, not brown.
+     #d97706 is ≥3:1 on white/cream for large text and graphics. */
+  --ov-fill: #d97706;
+}
+
+:global(.dark) .page {
+  --label-accent: #f2c744;
+  --accent-icon: #f2c744;
+  --ov-fill: #f2c744;
 }
 
 .lead {
@@ -234,7 +248,7 @@
 .habitBarFill {
   height: 100%;
   border-radius: inherit;
-  background: var(--accent-icon);
+  background: var(--ov-fill, var(--accent-icon));
   transition: width 180ms ease;
 }
 
@@ -584,7 +598,7 @@
 
 .heroRingFill {
   fill: none;
-  stroke: var(--label-accent);
+  stroke: var(--ov-fill, var(--label-accent));
   stroke-width: 9;
   stroke-linecap: round;
   transition: stroke-dasharray 300ms ease;
@@ -742,7 +756,7 @@
 
 .habitTileMarkDone {
   border-color: transparent;
-  background: var(--label-accent);
+  background: var(--ov-fill, var(--label-accent));
   color: var(--primary-foreground);
 }
 
@@ -812,12 +826,43 @@
 
 .streakGhost {
   position: absolute;
-  top: -0.75rem;
-  right: 0.5rem;
-  width: 6.5rem;
-  height: 6.5rem;
-  color: color-mix(in oklab, var(--label-accent) 26%, transparent);
+  top: 3.25rem;
+  right: 0.75rem;
+  width: 5.25rem;
+  height: auto;
+  opacity: 0.55;
   pointer-events: none;
+}
+
+.streakCard > *:not(.streakGhost) {
+  position: relative;
+  z-index: 1;
+}
+
+.streakEyebrowFlame {
+  width: 0.875rem;
+  height: 1rem;
+  flex: none;
+}
+
+.flameOuter {
+  transform-origin: 50% 92%;
+  animation: ethosFlameFlicker 1.8s ease-in-out infinite alternate;
+}
+
+.flameInner {
+  transform-origin: 50% 96%;
+  animation: ethosFlamePulse 1.25s ease-in-out infinite alternate;
+}
+
+@keyframes ethosFlameFlicker {
+  from { transform: scale(1, 1) rotate(0deg); }
+  to { transform: scale(1.04, 1.09) rotate(-1.8deg); }
+}
+
+@keyframes ethosFlamePulse {
+  from { transform: scale(1, 1); }
+  to { transform: scale(0.86, 1.12); }
 }
 
 .streakHeader {
@@ -862,7 +907,7 @@
   font-size: 4.5rem;
   font-weight: 600;
   line-height: 0.95;
-  color: var(--label-accent);
+  color: var(--ov-fill, var(--label-accent));
   font-variant-numeric: tabular-nums;
 }
 
@@ -953,7 +998,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--label-accent);
+  background: var(--ov-fill, var(--label-accent));
 }
 
 .streakEmpty {
@@ -1131,7 +1176,7 @@
 }
 
 .focusBar {
-  background: linear-gradient(180deg, color-mix(in oklab, var(--label-accent) 72%, var(--ethos-yellow)), var(--label-accent));
+  background: linear-gradient(180deg, color-mix(in oklab, var(--ov-fill, var(--label-accent)) 68%, var(--ethos-yellow)), var(--ov-fill, var(--label-accent)));
 }
 
 .focusDayLabelToday {
