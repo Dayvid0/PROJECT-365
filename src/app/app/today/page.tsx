@@ -1,13 +1,12 @@
 "use client";
 
-import { useRef, useState, type CSSProperties } from "react";
+import { useRef, useState } from "react";
 import {
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
-  Grid3X3,
   Heart,
+  Play,
 } from "lucide-react";
 import { InAppReminders } from "@/components/today/in-app-reminders";
 import { GridCheckInDialog } from "@/components/habits/grid-check-in-dialog";
@@ -16,11 +15,11 @@ import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { Button } from "@/components/ui/button";
 import { RowsSkeleton } from "@/components/ui/page-skeletons";
-import { PageHeader } from "@/components/ui/page-header";
-import { dedupeLogs, formatPercent, logKey } from "@/domain/calculations";
-import { getDailyConquestAreas, getDailyConquestScore } from "@/domain/conquest";
-import { DailyConquestPanel } from "@/components/conquest/daily-conquest";
-import { DailyReflectionJournal } from "@/components/reflection/daily-reflection-journal";
+import { dedupeLogs, logKey } from "@/domain/calculations";
+import { DEFAULT_PILLAR_CATEGORY_MAP, getDailyConquestScore } from "@/domain/conquest";
+import { HabitEditorDialog, useHabitEditor } from "@/components/habits/habit-editor-dialog";
+import { StreakFlame } from "@/components/brand/streak-flame";
+import { useOverview } from "@/lib/hooks/use-overview";
 import {
   addDays,
   localDateForInstant,
@@ -30,7 +29,6 @@ import {
   weekdayOf,
 } from "@/domain/schedule";
 import type { Habit } from "@/domain/types";
-import { getCategoryFallback, getImagesByCategory } from "@/lib/image-library";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import {
@@ -66,6 +64,8 @@ function TodaySchedule({ now }: { now: number }) {
   const { habits, schedules, exceptions, user, isLoading: bootstrapLoading, isError: bootstrapError, refetch } = useHabits(userId);
   const [manualDate, setManualDate] = useState<string | null>(null);
   const [cell, setCell] = useState<{ habit: Habit; date: string } | null>(null);
+  const [showDone, setShowDone] = useState(false);
+  const editor = useHabitEditor();
   const opener = useRef<HTMLButtonElement>(null);
   const habitHeading = useRef<HTMLHeadingElement>(null);
 
@@ -93,7 +93,6 @@ function TodaySchedule({ now }: { now: number }) {
   const loading = bootstrapLoading || monthLoading;
   const unavailable = bootstrapError || monthError;
   const progress = total ? earned / total : 0;
-  const allDoneForToday = !loading && !unavailable && total > 0 && earned === total;
 
   // Build the per-habit check-in list for the selected day, keeping the real
   // schedule (occurrences, partials, misses) behind the existing grid dialog.
@@ -172,6 +171,36 @@ function TodaySchedule({ now }: { now: number }) {
     date,
   });
 
+  // Overview pulse/focus sections feed the focus tile, streak spotlight and
+  // badges, and the flat This week strip (mock, 2026-12-12).
+  const overviewQuery = useOverview(userId, date);
+  const ovSection = <T,>(value: T | { unavailable: true } | undefined): T | null =>
+    value && typeof value === "object" && "unavailable" in (value as Record<string, unknown>) ? null : (value as T | undefined) ?? null;
+  const ovPulse = ovSection(overviewQuery.data?.pulse);
+  const ovFocus = ovSection(overviewQuery.data?.focus);
+  const streakByHabit = new Map((ovPulse?.streaks ?? []).map((s) => [s.habitId, s.currentStreakDays]));
+  const pendingHabits = todayHabits
+    .filter((item) => item.status !== 1)
+    .sort((a, b) => (streakByHabit.get(b.habit.id) ?? 0) - (streakByHabit.get(a.habit.id) ?? 0));
+  const doneHabits = todayHabits.filter((item) => item.status === 1);
+  const spotlight =
+    date === accountToday
+      ? pendingHabits
+          .map((item) => ({ habit: item.habit, days: streakByHabit.get(item.habit.id) ?? 0 }))
+          .find((entry) => entry.days > 0) ?? null
+      : null;
+  const statusTextFor = (occurrences: number[], status: ReturnType<typeof gridDayStatus>, completed: number) =>
+    occurrences.length > 1
+      ? `${completed} of ${occurrences.length} done`
+      : status == null
+        ? "Check in"
+        : CHECK_IN_STATUS_LABEL[status];
+  const weekDelta = ovPulse && ovPulse.last7Days.habitRatePercent != null && ovPulse.last7Days.previousHabitRatePercent != null
+    ? ovPulse.last7Days.habitRatePercent - ovPulse.last7Days.previousHabitRatePercent
+    : null;
+  const weekDeltaText =
+    weekDelta === null ? "—" : weekDelta > 0 ? `up ${weekDelta} pts vs prior week` : weekDelta < 0 ? `down ${-weekDelta} pts vs prior week` : "same as prior week";
+
   const seed = quoteSeed(userId);
   const dailyQuoteQuery = useDailyQuote({
     date,
@@ -197,14 +226,6 @@ function TodaySchedule({ now }: { now: number }) {
     });
   };
 
-  // The quote card is wide, so only rotate through landscape movement images.
-  const thoughtImages = getImagesByCategory("movement").filter(
-    (image) => image.width >= image.height
-  );
-  const thoughtImage =
-    thoughtImages[Number(date.replaceAll("-", "")) % thoughtImages.length] ??
-    getCategoryFallback("movement");
-
   const selectedLabel = new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
@@ -215,208 +236,337 @@ function TodaySchedule({ now }: { now: number }) {
   return (
     <div className={styles.page}>
       <HabitsSectionNav />
-      <PageHeader
-        eyebrow="Your practice"
-        title={date === accountToday ? "Today" : selectedLabel}
-        description={
-          <>
-            {selectedLabel} · Small steps count. Rest days count too.
-          </>
-        }
-        actions={
-          <>
-            <div className={styles.dayNav}>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                aria-label="Previous day"
-                onClick={() => setManualDate(addDays(date, -1))}
-              >
-                <ChevronLeft />
-              </Button>
-              <time className={styles.dayTime} dateTime={date}>
-                {new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
-                  weekday: "short",
-                  month: "short",
-                  day: "numeric",
-                  timeZone: "UTC",
-                })}
-              </time>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                aria-label="Next day"
-                onClick={() => setManualDate(addDays(date, 1))}
-              >
-                <ChevronRight />
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setManualDate(accountToday)}>
-                Today
-              </Button>
+
+      <header className={styles.todayHead}>
+        <div>
+          <h1 ref={habitHeading} tabIndex={-1} className={styles.title}>
+            {date === accountToday ? "Today" : selectedLabel}
+          </h1>
+          <p className={styles.subtitle}>
+            {date === accountToday ? selectedLabel : "Small steps count. Rest days count too."}
+          </p>
+        </div>
+        <div className={styles.headNav}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Previous day"
+            onClick={() => setManualDate(addDays(date, -1))}
+          >
+            <ChevronLeft />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Next day"
+            onClick={() => setManualDate(addDays(date, 1))}
+          >
+            <ChevronRight />
+          </Button>
+          {date !== accountToday ? (
+            <Button variant="ghost" size="sm" onClick={() => setManualDate(accountToday)}>
+              Today
+            </Button>
+          ) : null}
+          <WorkspaceLink href={gridHref} className={styles.gridLink}>
+            Open grid
+          </WorkspaceLink>
+        </div>
+      </header>
+
+      {/* Focus tile — pinned at the top (owner, 2026-12-12). */}
+      {ovFocus?.active ? (
+        <section className={styles.focusTile} aria-label="Current focus session">
+          <span className={styles.focusTileEyebrow}>
+            Focus · {ovFocus.active.status === "paused" ? "Paused" : "Running"}
+          </span>
+          <div className={styles.focusTileMain}>
+            <div className="min-w-0">
+              <p className={styles.focusTileTitle}>{ovFocus.active.label || "Focus session"}</p>
+              <p className={styles.focusTileSub}>
+                {ovFocus.active.linkedEntityType === "habit"
+                  ? "Linked to a habit"
+                  : ovFocus.active.linkedEntityType
+                    ? `Linked to a ${ovFocus.active.linkedEntityType}`
+                    : "No linked record."}
+              </p>
             </div>
-            <Button asChild size="lg" className={styles.openGrid}>
-              <WorkspaceLink href={gridHref}>
-                <Grid3X3 aria-hidden="true" /> Open grid
+            <Button asChild className="shrink-0 rounded-full">
+              <WorkspaceLink href="/app/focus">
+                <Play className="size-4" aria-hidden="true" />
+                {ovFocus.active.status === "paused" ? "Resume in Focus" : "Open Focus"}
               </WorkspaceLink>
             </Button>
-          </>
-        }
-      />
+          </div>
+        </section>
+      ) : ovFocus ? (
+        <section className={styles.focusTile} aria-label="Focus">
+          <div className={styles.focusTileMain}>
+            <div className="min-w-0">
+              <p className={styles.focusTileTitle}>Focus</p>
+              <p className={styles.focusTileSub}>Start a session when you want a protected block of time.</p>
+            </div>
+            <WorkspaceLink href="/app/focus" className={styles.textLink}>
+              Open Focus →
+            </WorkspaceLink>
+          </div>
+        </section>
+      ) : null}
 
-      {/* The daily check-in surface — the primary object of this page. */}
-      <section
-        aria-label="Today's habits"
-        className="overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgb(24_28_23/0.04)]"
-      >
-        <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5">
-          <div>
-            <span className={styles.eyebrow}>Your commitments</span>
-            <p className={styles.progressCount}>
-              {loading ? "…" : total ? `${earned} of ${total}` : "Nothing scheduled"}
-              {total ? <small> opportunities complete</small> : null}
-            </p>
-          </div>
-          <span className={styles.progressValue} aria-hidden="true">
-            {formatPercent(progress)}
+      {/* Commitments — flat, no card (mock). */}
+      <section aria-label="Today's habits">
+        <span className={styles.eyebrow}>Your commitments</span>
+        <p className={styles.bigCount}>
+          {loading ? "…" : total ? earned : "0"}
+          <span className={styles.bigCountRest}>
+            {total ? ` of ${total} opportunities complete` : unavailable ? "" : " opportunities complete"}
           </span>
+        </p>
+        <div
+          className={styles.progressTrack}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
+          aria-label="Daily completion progress"
+        >
+          <div className={styles.progressFill} style={{ width: `${progress * 100}%` }} />
         </div>
-        <div className="px-5 pt-3">
-          <div
-            className={styles.progressTrack}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress * 100)}
-            aria-label="Daily completion progress"
-          >
-            <div className={styles.progressFill} style={{ width: `${progress * 100}%` }} />
-          </div>
-        </div>
-        <p className={styles.progressNote} style={{ padding: "0.5rem 1.25rem 0" }}>
+        <p className={styles.progressNote}>
           {unavailable
             ? "Schedule or check-ins unavailable for this date"
             : loading
-            ? "Loading the schedule and check-ins…"
-            : total
-              ? `${earned} of ${total} scheduled opportunities complete`
-              : "Nothing scheduled for this date"}
+              ? "Loading the schedule and check-ins…"
+              : total
+                ? `${Math.round(progress * 100)}% · ${Math.max(0, total - earned)} still open`
+                : "Nothing scheduled for this date"}
         </p>
 
-        <h2 ref={habitHeading} tabIndex={-1} className="sr-only">Habits to check in</h2>
         {loading ? (
-          <div className="p-5" role="status" aria-label="Loading today's habits">
+          <div className="pt-4" role="status" aria-label="Loading today's habits">
             <RowsSkeleton rows={5} />
           </div>
         ) : unavailable ? (
-          <div className="flex flex-col items-start gap-2 border-t border-border/70 px-5 py-5">
+          <div className="flex flex-col items-start gap-2 pt-4">
             <p className="text-sm text-destructive" role="alert">Schedule or check-ins could not be loaded for this date.</p>
             <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
           </div>
         ) : todayHabits.length === 0 ? (
-          <div className="flex flex-col items-start gap-2 border-t border-border/70 px-5 py-5">
-            <p className="text-sm text-muted-foreground">
-              No habits are scheduled for this date.
-            </p>
+          <div className="flex flex-col items-start gap-2 pt-4">
+            <p className="text-sm text-muted-foreground">No habits are scheduled for this date.</p>
             <Button variant="outline" size="sm" asChild>
               <WorkspaceLink href="/app/habits">Manage habits</WorkspaceLink>
             </Button>
           </div>
         ) : (
-          <ul className="mt-4 divide-y divide-border/70 border-t border-border/70">
-            {todayHabits.map(({ habit, occurrences, status, completed }) => {
-              const tone =
-                status === 1
-                  ? "text-[var(--color-complete)]"
-                  : status === 0.5
-                    ? "text-[var(--color-partial)]"
-                    : status === 0
-                      ? "text-[var(--color-missed)]"
-                      : "text-muted-foreground";
-              const statusText =
-                occurrences.length > 1
-                  ? `${completed} of ${occurrences.length} done`
-                  : status == null
-                    ? "Check in"
-                    : CHECK_IN_STATUS_LABEL[status];
-              return (
-                <li key={habit.id}>
+          <>
+            {spotlight ? (
+              <div className={styles.spotlight}>
+                <StreakFlame className={styles.spotlightFlame} />
+                <div className="min-w-0 flex-1">
+                  <p className={styles.spotlightName}>{spotlight.habit.name}</p>
+                  <p className={styles.spotlightSub}>Keeps your {spotlight.days}-day streak going.</p>
+                </div>
+                <Button
+                  className="shrink-0 rounded-full"
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setCell({ habit: spotlight.habit, date });
+                  }}
+                >
+                  Check in
+                </Button>
+              </div>
+            ) : null}
+
+            <div className={styles.listHead}>
+              <h2 className={styles.listTitle}>To check in · {pendingHabits.length}</h2>
+              <span className={styles.listHeadNote}>Streaks first</span>
+            </div>
+            <ul className={styles.checkList}>
+              {pendingHabits.map(({ habit, occurrences, status, completed }) => {
+                const streakDays = streakByHabit.get(habit.id);
+                return (
+                  <li key={habit.id}>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-label={`${habit.name}: ${statusTextFor(occurrences, status, completed)}${streakDays ? `, ${streakDays} day streak` : ""}`}
+                      onClick={(event) => {
+                        opener.current = event.currentTarget;
+                        setCell({ habit, date });
+                      }}
+                      className={styles.checkRow}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          styles.checkCircle,
+                          status === 0.5 && styles.checkCirclePartial,
+                          status === 0 && styles.checkCircleMissed,
+                        )}
+                      />
+                      <span className={styles.checkName}>{habit.name}</span>
+                      {streakDays ? (
+                        <span className={styles.streakBadge}>
+                          <StreakFlame className={styles.streakBadgeFlame} />
+                          {streakDays}d
+                        </span>
+                      ) : status === 0.5 ? (
+                        <span className={cn(styles.rowStatus, styles.rowStatusPartial)}>Partial</span>
+                      ) : status === 0 ? (
+                        <span className={cn(styles.rowStatus, styles.rowStatusMissed)}>Missed</span>
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {doneHabits.length > 0 ? (
+              <>
+                <div className={styles.listHead}>
+                  <h2 className={styles.listTitle}>Done · {doneHabits.length}</h2>
                   <button
                     type="button"
-                    aria-haspopup="dialog"
-                    onClick={(event) => {
-                      opener.current = event.currentTarget;
-                      setCell({ habit, date });
-                    }}
-                    className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+                    className={styles.showToggle}
+                    aria-expanded={showDone}
+                    onClick={() => setShowDone((value) => !value)}
                   >
-                    <span
-                      className={styles.rowDot}
-                      style={{ backgroundColor: habit.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-sm font-semibold", status === 1 && "text-muted-foreground")}>
-                        {habit.name}
-                      </span>
-                      <span className="block text-xs capitalize text-muted-foreground">
-                        {habit.category}
-                      </span>
-                    </span>
-                    <span className={cn("shrink-0 text-sm font-medium tabular-nums", tone)}>
-                      {statusText}
-                    </span>
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    {showDone ? "Hide" : "Show"} <span aria-hidden="true">{showDone ? "▴" : "▾"}</span>
                   </button>
-                </li>
-              );
-            })}
-          </ul>
+                </div>
+                {showDone ? (
+                  <ul className={styles.checkList}>
+                    {doneHabits.map(({ habit, occurrences, completed }) => (
+                      <li key={habit.id}>
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-label={`${habit.name}: Done${occurrences.length > 1 ? `, ${completed} of ${occurrences.length} check-ins` : ""}`}
+                          onClick={(event) => {
+                            opener.current = event.currentTarget;
+                            setCell({ habit, date });
+                          }}
+                          className={styles.checkRow}
+                        >
+                          <span aria-hidden="true" className={cn(styles.checkCircle, styles.checkCircleDone)}>
+                            <Check className="size-3.5" strokeWidth={3} />
+                          </span>
+                          <span className={cn(styles.checkName, styles.checkNameDone)}>{habit.name}</span>
+                          <span className={styles.rowStatus}>Complete</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            ) : null}
+          </>
         )}
       </section>
 
-      {allDoneForToday ? (
-        <p className={styles.doneNote} role="status" style={{ marginTop: "1rem" }}>
-          <Check className="size-4" aria-hidden="true" />
-          Done for today. Nothing left to prove.
-        </p>
-      ) : (
-        <div className={styles.gentleNote} style={{ marginTop: "1rem" }}>
-          <Heart className="size-4" aria-hidden="true" />
-          <span>
-            Rest days count too. Missed one? Your progress stays — start with one small step.
-          </span>
-        </div>
-      )}
-
+      {/* Four areas — flat columns (mock). */}
       {!loading && !unavailable ? (
-        <DailyConquestPanel areas={getDailyConquestAreas(conquest)} nextHabitOrder={habits.length} />
+        <section aria-labelledby="today-conquest-title" className={styles.conquest}>
+          <div className={styles.listHead}>
+            <h2 id="today-conquest-title" className={styles.listTitle}>Four areas, one day</h2>
+            <span className={styles.listHeadNote}>{conquest.won}/4 wins today</span>
+          </div>
+          <div className={styles.conquestGrid}>
+            {conquest.pillars.map((pillar) => {
+              const earnedPct = pillar.summary.scheduled > 0
+                ? Math.round(((pillar.summary.completed + pillar.summary.partial * 0.5) / pillar.summary.scheduled) * 100)
+                : null;
+              return (
+                <div key={pillar.pillar} className={styles.conquestCol}>
+                  <p className={styles.conquestLabel}>{pillar.label}</p>
+                  <p className={styles.conquestPct}>
+                    {earnedPct === null ? "—" : <>{earnedPct}<small>%</small></>}
+                  </p>
+                  <div
+                    className={styles.conquestBar}
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={earnedPct ?? 0}
+                    aria-label={`${pillar.label}: ${earnedPct === null ? "no habits scheduled" : `${earnedPct}% complete`}`}
+                  >
+                    <div className={styles.conquestBarFill} style={{ width: `${earnedPct ?? 0}%` }} />
+                  </div>
+                  {pillar.isEmpty ? (
+                    <>
+                      <p className={styles.conquestSub}>No habits scheduled</p>
+                      <button
+                        type="button"
+                        className={styles.addHabitLink}
+                        aria-label={`Add a ${pillar.label} habit`}
+                        onClick={(event) => editor.openCreate(event.currentTarget, DEFAULT_PILLAR_CATEGORY_MAP[pillar.pillar][0])}
+                      >
+                        + Add a {pillar.label} habit
+                      </button>
+                    </>
+                  ) : (
+                    <p className={styles.conquestSub}>
+                      {pillar.habitsDone} of {pillar.habitsTotal} done
+                      {pillar.hasProgress ? <> · <span className={styles.winTag}>Win</span></> : null}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       ) : null}
 
-      <section
-        className={styles.thought}
-        aria-label="A thought to begin"
-        style={{ "--thought-image": `url("${thoughtImage.src}")` } as CSSProperties}
-      >
-        <div className={styles.thoughtCopy}>
-          <span className={styles.eyebrow}>A THOUGHT TO BEGIN</span>
-          <blockquote className={styles.quote}>
-            “{dailyQuote.text}”
-          </blockquote>
-          <span className={styles.quoteCredit}>
-            {dailyQuote.author} ·{" "}
-            <a
-              href={dailyQuote.attributionUrl}
-              target="_blank"
-              rel="noreferrer"
-              title={dailyQuote.attribution}
-              aria-label={dailyQuote.attribution}
-            >
-              QuoteSlate
-            </a>
-          </span>
+      {/* Daily reflection — compact link row into the journal (mock). */}
+      <section className={styles.reflectionRow} aria-label="Daily reflection">
+        <div className="min-w-0">
+          <h2 className={styles.reflectionTitle}>Daily reflection</h2>
+          <p className={styles.reflectionSub}>Check in with your day. Six optional prompts, private to you.</p>
+        </div>
+        <WorkspaceLink href="/app/journal" className={styles.textLink}>
+          Open journal →
+        </WorkspaceLink>
+      </section>
+
+      {/* This week strip (mock). */}
+      {ovPulse ? (
+        <section aria-label="This week" className={styles.thisWeek}>
+          <span className={styles.eyebrow}>This week</span>
+          <p className={styles.weekPct}>
+            {ovPulse.last7Days.habitRatePercent != null ? `${ovPulse.last7Days.habitRatePercent}%` : "—"}
+            <span className={styles.weekPctSub}>
+              {ovPulse.last7Days.habitsScheduled > 0
+                ? `${ovPulse.last7Days.habitsCompleted} of ${ovPulse.last7Days.habitsScheduled} completed · ${weekDeltaText}`
+                : "No habits scheduled this week"}
+            </span>
+          </p>
+          <div className={styles.weekLetters} aria-hidden="true">
+            {week.map((item) => (
+              <span key={item.day} className={cn(styles.weekLetter, item.today && styles.weekLetterToday)}>
+                {WEEKDAY_ABBREVIATIONS[weekdayOf(item.day)]}
+              </span>
+            ))}
+          </div>
+          <p className="sr-only">{week.map((item) => item.label).join(". ")}</p>
+          <WorkspaceLink href={gridHref} className={styles.textLink}>
+            Monthly grid →
+          </WorkspaceLink>
+        </section>
+      ) : null}
+
+      {/* Quote — flat (mock). */}
+      <section aria-label="A thought to begin" className={styles.quoteBlock}>
+        <blockquote className={styles.quoteFlat}>“{dailyQuote.text}”</blockquote>
+        <p className={styles.quoteCreditFlat}>
+          {dailyQuote.author} ·{" "}
+          <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" title={dailyQuote.attribution} aria-label={dailyQuote.attribution}>
+            QuoteSlate
+          </a>
           <button
             type="button"
-            className={cn(styles.saveQuote, isQuoteSaved && styles.saveQuoteActive)}
+            className={cn(styles.saveQuoteFlat, isQuoteSaved && styles.saveQuoteActiveFlat)}
             onClick={toggleSavedQuote}
             disabled={quoteId === null || toggleQuoteFavorite.isPending}
             aria-pressed={isQuoteSaved}
@@ -425,53 +575,14 @@ function TodaySchedule({ now }: { now: number }) {
             <Heart aria-hidden="true" />
             {isQuoteSaved ? "Saved" : "Save"}
           </button>
-        </div>
+        </p>
       </section>
 
-      {date === accountToday ? <div className={styles.reminders}><InAppReminders /></div> : null}
-
-      <DailyReflectionJournal
-        key={date}
-        date={date}
-        context={{ completed: earned, scheduled: total, conquestWon: conquest.won, conquestTotal: conquest.total }}
-      />
-
-      <section className={styles.miniCard} aria-label="This week" style={{ marginTop: "1.5rem" }}>
-        <span className={styles.eyebrow}>THIS WEEK</span>
-        <div className={styles.weekDots}>
-          {week.map((item) => (
-            <div key={item.day} className={styles.weekDay}>
-              <span
-                role="img"
-                aria-label={item.label}
-                className={cn(
-                  styles.weekDot,
-                  item.complete && styles.weekDone,
-                  item.partial && styles.weekPartial,
-                  item.rest && styles.weekRest,
-                  item.today && styles.weekToday
-                )}
-              >
-                {item.complete ? (
-                  <Check className="size-3" aria-hidden="true" />
-                ) : item.today ? (
-                  <span className={styles.weekTodayDot} aria-hidden="true" />
-                ) : null}
-              </span>
-              <small aria-hidden="true">{WEEKDAY_ABBREVIATIONS[weekdayOf(item.day)]}</small>
-            </div>
-          ))}
+      {date === accountToday ? (
+        <div className={styles.reminders}>
+          <InAppReminders />
         </div>
-        <small className={styles.weekCaption}>A rhythm, not a streak.</small>
-      </section>
-
-      <div className={styles.footerLinks}>
-        <WorkspaceLink href={gridHref}>
-          <CalendarDays className="size-3.5" /> Monthly grid
-        </WorkspaceLink>
-        <span>·</span>
-        <WorkspaceLink href="/app/habits">Manage habits</WorkspaceLink>
-      </div>
+      ) : null}
 
       <GridCheckInDialog
         userId={userId}
@@ -483,6 +594,7 @@ function TodaySchedule({ now }: { now: number }) {
         fallbackFocus={habitHeading}
         onClose={() => setCell(null)}
       />
+      <HabitEditorDialog {...editor.dialogProps} nextOrder={habits.length} fallbackFocus={habitHeading} />
     </div>
   );
 }

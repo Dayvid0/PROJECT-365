@@ -829,6 +829,7 @@ export const createFocusSessionSchema = z.object({
   linkedEntityType: z.enum(["task","habit","goal"]).nullable().optional(),
   linkedEntityId: z.string().trim().min(1).max(128).nullable().optional(),
   note: z.string().trim().max(2000).nullable().optional(),
+  targetMinutes: z.number().int().min(1).max(1440).nullable().optional(),
 }).strict().refine((v) => !(v.linkedEntityType && !v.linkedEntityId) && !(!v.linkedEntityType && v.linkedEntityId), {
   message: "Linked entity type and id must be provided together.",
 });

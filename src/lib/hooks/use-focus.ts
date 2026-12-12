@@ -18,7 +18,7 @@ export function useFocus(userId: string) {
 export function useStartFocus(userId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { kind?: "focus" | "break"; label?: string | null; linkedEntityType?: "task" | "habit" | "goal" | null; linkedEntityId?: string | null; note?: string | null }) =>
+    mutationFn: (input: { kind?: "focus" | "break"; label?: string | null; linkedEntityType?: "task" | "habit" | "goal" | null; linkedEntityId?: string | null; note?: string | null; targetMinutes?: number | null }) =>
       apiFetch<{ session: FocusSession }>("/api/workspace/focus", { method: "POST", body: JSON.stringify(input) }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.focus(userId) }); toast.success("Focus session started"); },
     onError: (e) => toast.error(errorMessage(e)),

@@ -8,11 +8,12 @@ const migrationsFolder = "drizzle";
 const config = { migrationsFolder };
 
 // A running app may already have applied the only statement of a single-ALTER
-// migration via its runtime self-heal (0017 week_starts_on, 0026 journal link).
+// migration via its runtime self-heal (0017 week_starts_on, 0026 journal link,
+// 0027 focus target_minutes).
 // SQLite has no ADD COLUMN IF NOT EXISTS. Reconcile only those known schema
 // changes, only when each is next in the journal; never skip other migrations.
-async function reconcileAddColumn(client, { tag, columnName, expectedSql, matchesColumn }) {
-  const { rows } = await client.execute("PRAGMA table_info('user_preferences')");
+async function reconcileAddColumn(client, { tag, columnName, expectedSql, matchesColumn, table = "user_preferences" }) {
+  const { rows } = await client.execute(`PRAGMA table_info('${table}')`);
   const column = rows.find((row) => row.name === columnName);
   if (!column) return;
 
@@ -59,6 +60,17 @@ async function reconcileWeekStart(client) {
   });
 }
 
+async function reconcileFocusTargetMinutes(client) {
+  await reconcileAddColumn(client, {
+    tag: "0027_focus_target_minutes",
+    table: "focus_sessions",
+    columnName: "target_minutes",
+    expectedSql: "ALTER TABLE `focus_sessions` ADD `target_minutes` integer;",
+    matchesColumn: (column) =>
+      String(column.type).toUpperCase() === "INTEGER" && Number(column.notnull) === 0,
+  });
+}
+
 async function reconcileJournalHabitLink(client) {
   await reconcileAddColumn(client, {
     tag: "0026_journal_habit_link",
@@ -80,6 +92,7 @@ async function main() {
   try {
     await reconcileWeekStart(client);
     await reconcileJournalHabitLink(client);
+    await reconcileFocusTargetMinutes(client);
     await migrate(drizzle(client), config);
     console.log("Database migrations are up to date.");
   } finally {

@@ -13,6 +13,7 @@ export const focusSessions = sqliteTable(
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     endedAt: integer("ended_at", { mode: "timestamp_ms" }),
     durationSeconds: integer("duration_seconds").notNull().default(0),
+    targetMinutes: integer("target_minutes"),
     linkedEntityType: text("linked_entity_type", { enum: ["task", "habit", "goal"] }),
     linkedEntityId: text("linked_entity_id"),
     note: text("note"),

@@ -11,6 +11,7 @@ function session(overrides: Partial<FocusSession>): FocusSession {
     startedAt: "2026-12-07T09:00:00.000Z",
     endedAt: "2026-12-07T10:00:00.000Z",
     durationSeconds: 3600,
+    targetMinutes: null,
     linkedEntityType: null,
     linkedEntityId: null,
     note: null,

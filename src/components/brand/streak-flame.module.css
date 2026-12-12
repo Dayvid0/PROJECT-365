@@ -1,0 +1,19 @@
+.flameOuter {
+  transform-origin: 50% 92%;
+  animation: ethosFlameFlicker 1.8s ease-in-out infinite alternate;
+}
+
+.flameInner {
+  transform-origin: 50% 96%;
+  animation: ethosFlamePulse 1.25s ease-in-out infinite alternate;
+}
+
+@keyframes ethosFlameFlicker {
+  from { transform: scale(1, 1) rotate(0deg); }
+  to { transform: scale(1.04, 1.09) rotate(-1.8deg); }
+}
+
+@keyframes ethosFlamePulse {
+  from { transform: scale(1, 1); }
+  to { transform: scale(0.86, 1.12); }
+}

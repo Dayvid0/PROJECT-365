@@ -16,6 +16,8 @@ export interface FocusSession {
   startedAt: string;
   endedAt: string | null;
   durationSeconds: number;
+  /** Planned session length in minutes (ring target), when chosen at start. */
+  targetMinutes: number | null;
   linkedEntityType: FocusLinkType | null;
   linkedEntityId: string | null;
   note: string | null;

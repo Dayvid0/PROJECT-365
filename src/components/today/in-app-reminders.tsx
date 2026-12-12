@@ -35,8 +35,28 @@ export function InAppReminders() {
   const { statuses, reminders, profile, snooze, dismiss, isLoading, isError } = useReminderCenter();
   if (!profile.enabled || reminders.length === 0) return null;
 
+  // Focus quiet mode (Focus page session settings): suppress nudges entirely
+  // while a session is running.
+  try {
+    if (window.localStorage.getItem("ethos:focus-quiet") === "1") return null;
+  } catch {
+    // Storage unavailable: nudges behave normally.
+  }
+
   const due = statuses.filter((item) => item.state === "due");
   const held = statuses.filter((item) => HELD_STATES.includes(item.state));
+
+  // Nothing due: one quiet line instead of a whole card (Today mock).
+  if (!isLoading && !isError && due.length === 0 && held.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Nothing needs a nudge right now.{" "}
+        <Link href="/app/notifications" className="font-medium text-[var(--label-accent)] underline-offset-4 hover:underline">
+          Open Notifications
+        </Link>
+      </p>
+    );
+  }
 
   return (
     <Card className={styles.panelAccent}>

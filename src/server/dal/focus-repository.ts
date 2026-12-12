@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { ulid } from "ulidx";
 import { elapsedFocusSeconds, isCountedFocusWorkSession, type FocusSession, type FocusSummary } from "@/domain/focus";
 import { localDateForInstant, scheduleVersionForDate, scheduledOpportunitiesForRange } from "@/domain/schedule";
@@ -17,12 +17,45 @@ function toSession(r: FocusSessionRow): FocusSession {
     startedAt: r.startedAt.toISOString(),
     endedAt: r.endedAt ? r.endedAt.toISOString() : null,
     durationSeconds: r.durationSeconds ?? 0,
+    targetMinutes: r.targetMinutes ?? null,
     linkedEntityType: r.linkedEntityType ?? null,
     linkedEntityId: r.linkedEntityId ?? null,
     note: r.note ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   };
+}
+
+let focusSchemaPromise: Promise<void> | null = null;
+
+/**
+ * Migration 0027 adds `focus_sessions.target_minutes`, but a deploy can reach
+ * the app before the migration workflow runs. Self-heal on first use,
+ * mirroring ensurePreferencesSchema (additive, idempotent).
+ */
+async function ensureFocusSchema(): Promise<void> {
+  if (focusSchemaPromise) return focusSchemaPromise;
+  focusSchemaPromise = (async () => {
+    try {
+      await db.run(sql.raw("ALTER TABLE `focus_sessions` ADD COLUMN `target_minutes` integer"));
+    } catch (error) {
+      // libsql buries the SQLite message in the cause chain (same walk as
+      // ensurePreferencesSchema in workspace-repository).
+      const parts: string[] = [];
+      let current: unknown = error;
+      while (current) {
+        parts.push(current instanceof Error ? current.message : String(current));
+        current = (current as { cause?: unknown } | null)?.cause;
+      }
+      if (!/duplicate column/i.test(parts.join(" "))) throw error;
+    }
+  })();
+  try {
+    await focusSchemaPromise;
+  } catch (error) {
+    focusSchemaPromise = null;
+    throw error;
+  }
 }
 
 async function assertLinkOwned(userId: string, type: "task" | "habit" | "goal", id: string): Promise<void> {
@@ -81,16 +114,19 @@ async function syncTimerHabitCheckIn(userId: string, session: FocusSession, now:
 
 export class FocusRepository {
   async list(userId: string, limit = 50): Promise<FocusSession[]> {
+    await ensureFocusSchema();
     const rows = await db.select().from(focusSessions).where(eq(focusSessions.userId, userId)).orderBy(desc(focusSessions.startedAt)).limit(Math.min(Math.max(limit, 1), 200));
     return rows.map(toSession);
   }
 
   async getActive(userId: string): Promise<FocusSession | null> {
+    await ensureFocusSchema();
     const [row] = await db.select().from(focusSessions).where(and(eq(focusSessions.userId, userId), inArray(focusSessions.status, ["running", "paused"]))).orderBy(desc(focusSessions.startedAt)).limit(1);
     return row ? toSession(row) : null;
   }
 
-  async start(userId: string, input: { kind?: "focus" | "break"; label?: string | null; linkedEntityType?: "task" | "habit" | "goal" | null; linkedEntityId?: string | null; note?: string | null }, now = new Date()): Promise<FocusSession> {
+  async start(userId: string, input: { kind?: "focus" | "break"; label?: string | null; linkedEntityType?: "task" | "habit" | "goal" | null; linkedEntityId?: string | null; note?: string | null; targetMinutes?: number | null }, now = new Date()): Promise<FocusSession> {
+    await ensureFocusSchema();
     if (input.linkedEntityType && input.linkedEntityId) await assertLinkOwned(userId, input.linkedEntityType, input.linkedEntityId);
     if ((input.linkedEntityType && !input.linkedEntityId) || (!input.linkedEntityType && input.linkedEntityId)) {
       throw new ValidationError("Linked entity type and id must be provided together.");
@@ -105,6 +141,7 @@ export class FocusRepository {
         id: ulid(), userId, status: "running", kind: input.kind ?? "focus",
         label: input.label?.trim() || null,
         startedAt: now, endedAt: null, durationSeconds: 0,
+        targetMinutes: input.targetMinutes ?? null,
         linkedEntityType: input.linkedEntityType ?? null,
         linkedEntityId: input.linkedEntityId ?? null,
         note: input.note?.trim() || null,
@@ -115,6 +152,7 @@ export class FocusRepository {
   }
 
   async applyAction(userId: string, sessionId: string, action: "pause" | "resume" | "complete" | "cancel", note?: string | null, now = new Date()): Promise<FocusSession> {
+    await ensureFocusSchema();
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx.select().from(focusSessions).where(and(eq(focusSessions.userId, userId), eq(focusSessions.id, sessionId))).limit(1);
       if (!row) throw new NotFoundError("Focus session not found.");
@@ -162,6 +200,7 @@ export class FocusRepository {
   }
 
   async summary(userId: string, now = new Date()): Promise<FocusSummary> {
+    await ensureFocusSchema();
     // Read-only aggregation over recent sessions (bounded). No stored metrics.
     const rows = await db.select().from(focusSessions).where(eq(focusSessions.userId, userId)).orderBy(desc(focusSessions.startedAt)).limit(500);
     const sessions = rows.map(toSession);
