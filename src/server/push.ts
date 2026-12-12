@@ -56,7 +56,7 @@ async function sendToSubscription(
   payload: string
 ): Promise<ReminderPushSendResult> {
   setVapidDetails(
-    process.env.VAPID_SUBJECT ?? "mailto:daymark@daymark-habits.vercel.app",
+    process.env.VAPID_SUBJECT ?? "mailto:ethos@ethos-habits.vercel.app",
     process.env.VAPID_PUBLIC_KEY!,
     process.env.VAPID_PRIVATE_KEY!
   );
