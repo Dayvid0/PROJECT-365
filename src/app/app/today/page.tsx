@@ -274,6 +274,60 @@ function TodaySchedule({ now }: { now: number }) {
         </div>
       </header>
 
+      {/* Four areas — flat columns (mock). */}
+      {!loading && !unavailable ? (
+        <section aria-labelledby="today-conquest-title" className={styles.conquest}>
+          <div className={styles.listHead}>
+            <h2 id="today-conquest-title" className={styles.listTitle}>Four areas, one day</h2>
+            <span className={styles.listHeadNote}>{conquest.won}/4 wins today</span>
+          </div>
+          <div className={styles.conquestGrid}>
+            {conquest.pillars.map((pillar) => {
+              const earnedPct = pillar.summary.scheduled > 0
+                ? Math.round(((pillar.summary.completed + pillar.summary.partial * 0.5) / pillar.summary.scheduled) * 100)
+                : null;
+              return (
+                <div key={pillar.pillar} className={styles.conquestCol}>
+                  <p className={styles.conquestLabel}>{pillar.label}</p>
+                  <p className={styles.conquestPct}>
+                    {earnedPct === null ? "—" : <>{earnedPct}<small>%</small></>}
+                  </p>
+                  <div
+                    className={styles.conquestBar}
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={earnedPct ?? 0}
+                    aria-label={`${pillar.label}: ${earnedPct === null ? "no habits scheduled" : `${earnedPct}% complete`}`}
+                  >
+                    <div className={styles.conquestBarFill} style={{ width: `${earnedPct ?? 0}%` }} />
+                  </div>
+                  {pillar.isEmpty ? (
+                    <>
+                      <p className={styles.conquestSub}>No habits scheduled</p>
+                      <button
+                        type="button"
+                        className={styles.addHabitLink}
+                        aria-label={`Add a ${pillar.label} habit`}
+                        onClick={(event) => editor.openCreate(event.currentTarget, DEFAULT_PILLAR_CATEGORY_MAP[pillar.pillar][0])}
+                      >
+                        + Add a {pillar.label} habit
+                      </button>
+                    </>
+                  ) : (
+                    <p className={styles.conquestSub}>
+                      {pillar.habitsDone} of {pillar.habitsTotal} done
+                      {pillar.hasProgress ? <> · <span className={styles.winTag}>Win</span></> : null}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+
       {/* Focus tile — pinned at the top (owner, 2026-12-12). */}
       {ovFocus?.active ? (
         <section className={styles.focusTile} aria-label="Current focus session">
@@ -465,59 +519,6 @@ function TodaySchedule({ now }: { now: number }) {
           </>
         )}
       </section>
-
-      {/* Four areas — flat columns (mock). */}
-      {!loading && !unavailable ? (
-        <section aria-labelledby="today-conquest-title" className={styles.conquest}>
-          <div className={styles.listHead}>
-            <h2 id="today-conquest-title" className={styles.listTitle}>Four areas, one day</h2>
-            <span className={styles.listHeadNote}>{conquest.won}/4 wins today</span>
-          </div>
-          <div className={styles.conquestGrid}>
-            {conquest.pillars.map((pillar) => {
-              const earnedPct = pillar.summary.scheduled > 0
-                ? Math.round(((pillar.summary.completed + pillar.summary.partial * 0.5) / pillar.summary.scheduled) * 100)
-                : null;
-              return (
-                <div key={pillar.pillar} className={styles.conquestCol}>
-                  <p className={styles.conquestLabel}>{pillar.label}</p>
-                  <p className={styles.conquestPct}>
-                    {earnedPct === null ? "—" : <>{earnedPct}<small>%</small></>}
-                  </p>
-                  <div
-                    className={styles.conquestBar}
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={earnedPct ?? 0}
-                    aria-label={`${pillar.label}: ${earnedPct === null ? "no habits scheduled" : `${earnedPct}% complete`}`}
-                  >
-                    <div className={styles.conquestBarFill} style={{ width: `${earnedPct ?? 0}%` }} />
-                  </div>
-                  {pillar.isEmpty ? (
-                    <>
-                      <p className={styles.conquestSub}>No habits scheduled</p>
-                      <button
-                        type="button"
-                        className={styles.addHabitLink}
-                        aria-label={`Add a ${pillar.label} habit`}
-                        onClick={(event) => editor.openCreate(event.currentTarget, DEFAULT_PILLAR_CATEGORY_MAP[pillar.pillar][0])}
-                      >
-                        + Add a {pillar.label} habit
-                      </button>
-                    </>
-                  ) : (
-                    <p className={styles.conquestSub}>
-                      {pillar.habitsDone} of {pillar.habitsTotal} done
-                      {pillar.hasProgress ? <> · <span className={styles.winTag}>Win</span></> : null}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
 
       {/* Daily reflection — compact link row into the journal (mock). */}
       <section className={styles.reflectionRow} aria-label="Daily reflection">
