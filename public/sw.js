@@ -2,7 +2,7 @@
  * Keep the allowlists in sync with src/domain/offline.ts. Never cache auth,
  * owner, social, export, or RSC responses; never replay writes here.
  */
-const VERSION = "v7";
+const VERSION = "v8";
 const BUILD = "sw-2026-12-12-ethos";
 const DEBUG = "daymark-debug";
 const LAST_PUSH = "/__daymark__/last-push";

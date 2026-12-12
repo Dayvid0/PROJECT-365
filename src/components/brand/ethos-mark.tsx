@@ -5,7 +5,7 @@ export function EthosMark({ className }: { className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- supplied brand artwork
     <img
-      src="/brand/ethos-tiger.png"
+      src="/brand/ethos-tiger-128.png"
       alt=""
       aria-hidden="true"
       className={cn("size-8 rounded-[22%] object-cover", className)}

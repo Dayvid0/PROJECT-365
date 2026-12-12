@@ -55,6 +55,13 @@ function isReadRequest(init?: RequestInit) {
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof Error && error.message) {
+    // Raw fetch failures ("Failed to fetch", "NetworkError…") mean the server
+    // was unreachable — say that plainly instead of surfacing the browser string.
+    if (/failed to fetch|networkerror|load failed|network request failed/i.test(error.message)) {
+      return "Could not reach the server. Check your connection and try again.";
+    }
+    return error.message;
+  }
   return "Something went wrong. Please try again.";
 }
