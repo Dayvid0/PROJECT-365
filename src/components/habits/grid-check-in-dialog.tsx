@@ -71,6 +71,7 @@ export function GridCheckInDialog({
             onRemove={(occurrence) => removeLog.mutateAsync({ month: date.slice(0, 7), habitId: habit.id, date, occurrence })}
             onExcuse={() => excuse.mutateAsync({ habitId: habit.id, startDate: date, endDate: date, kind: "skip", clearBareMisses: true })}
             onUnexcuse={(id) => unexcuse.mutateAsync({ id, date })}
+            onClose={onClose}
           />
         ) : null}
       </DialogContent>
@@ -79,7 +80,7 @@ export function GridCheckInDialog({
 }
 
 function GridDayEditor({
-  habit, date, logs, schedules, exceptions, busy, online, syncing, onSave, onRemove, onExcuse, onUnexcuse,
+  habit, date, logs, schedules, exceptions, busy, online, syncing, onSave, onRemove, onExcuse, onUnexcuse, onClose,
 }: Selection & {
   logs: HabitLog[];
   schedules: HabitSchedule[];
@@ -91,6 +92,7 @@ function GridDayEditor({
   onRemove: (occurrence: number) => Promise<unknown>;
   onExcuse: () => Promise<unknown>;
   onUnexcuse: (id: string) => Promise<unknown>;
+  onClose: () => void;
 }) {
   const id = useId();
   const [selected, setSelected] = useState<number>();
@@ -197,7 +199,12 @@ function GridDayEditor({
             canRemove={canChangeDay}
             onSave={async (fields) => {
               const saved = await run(() => onSave(occurrence, fields, log));
-              if (saved) clearDraft();
+              if (saved) {
+                clearDraft();
+                // QA D10: a successful save closes the dialog (like Tasks/Journal);
+                // failures stay open with the draft intact for retry.
+                onClose();
+              }
               return saved;
             }}
             onRemove={async () => {

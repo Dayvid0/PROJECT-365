@@ -3,7 +3,7 @@ import { FinancePeriodProvider } from "@/components/finance/finance-period-conte
 import { FinanceShell } from "@/components/finance/finance-shell";
 
 export const metadata: Metadata = {
-  title: "Private finance",
+  title: "Private finance · ETHOS",
   robots: { index: false, follow: false, nocache: true },
 };
 

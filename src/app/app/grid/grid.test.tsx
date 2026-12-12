@@ -91,10 +91,16 @@ async function openCell(status: string) {
 async function save(dialog: ReturnType<typeof within>) {
   const button = dialog.getByRole("button", { name: "Save check-in" });
   fireEvent.click(button);
-  await waitFor(() => {
-    expect(button).toBeDisabled();
-    expect(dialog.getByRole("textbox", { name: "Note" })).toBeEnabled();
-  });
+  // QA D10: a successful save closes the dialog.
+  await waitFor(() => expect(button).not.toBeInTheDocument());
+}
+
+/** Reopen the Walk cell after an auto-close, whatever its aggregate status. */
+async function reopenCell() {
+  const cell = await screen.findByRole("button", { name: /^Walk on Dec 7:/i }, { timeout: 15000 });
+  fireEvent.click(cell);
+  const dialog = within(await screen.findByRole("dialog", { name: "Walk" }));
+  return { cell, dialog };
 }
 
 beforeEach(() => {
@@ -111,24 +117,27 @@ afterEach(() => {
 
 it("edits only the selected occurrence and aggregates both occurrences in the cell", async () => {
   const { writes } = openGrid();
-  const { cell, dialog } = await openCell("No log");
+  const { dialog } = await openCell("No log");
   fireEvent.click(dialog.getByRole("button", { name: "Done" }));
   fireEvent.change(dialog.getByRole("textbox", { name: "Note" }), { target: { value: "First check-in only" } });
   await save(dialog);
   expect(writes[0]).toMatchObject({ occurrence: 1, status: 1, note: "First check-in only" });
 
-  fireEvent.change(dialog.getByRole("combobox", { name: "Check-in" }), { target: { value: "2" } });
-  expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue("");
-  fireEvent.click(dialog.getByRole("button", { name: "Partial" }));
-  await save(dialog);
+  const second = (await reopenCell()).dialog;
+  fireEvent.change(second.getByRole("combobox", { name: "Check-in" }), { target: { value: "2" } });
+  expect(second.getByRole("textbox", { name: "Note" })).toHaveValue("");
+  fireEvent.click(second.getByRole("button", { name: "Partial" }));
+  await save(second);
   expect(writes[1]).toMatchObject({ occurrence: 2, status: 0.5 });
   expect(writes[1]).not.toHaveProperty("note");
-  fireEvent.click(dialog.getByRole("button", { name: "Done" }));
-  await save(dialog);
 
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  await waitFor(() => expect(cell).toHaveFocus());
-  expect(cell).toHaveAccessibleName(cellName("Done"));
+  const third = await reopenCell();
+  fireEvent.change(third.dialog.getByRole("combobox", { name: "Check-in" }), { target: { value: "2" } });
+  fireEvent.click(third.dialog.getByRole("button", { name: "Done" }));
+  await save(third.dialog);
+
+  await waitFor(() => expect(third.cell).toHaveFocus());
+  expect(third.cell).toHaveAccessibleName(cellName("Done"));
 });
 
 it("disables Close while a check-in saves and restores focus when the dialog closes", async () => {
@@ -145,8 +154,8 @@ it("disables Close while a check-in saves and restores focus when the dialog clo
   } finally {
     finishSave();
   }
-  await waitFor(() => expect(close).toBeEnabled());
-  fireEvent.click(close);
+  // QA D10: completing the save auto-closes and returns focus to the cell.
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
   await waitFor(() => expect(cell).toHaveFocus());
   expect(cell).toHaveAccessibleName(cellName("Partial"));
 });
@@ -155,17 +164,17 @@ it("uses the scheduled target, and changing a note does not rewrite the count", 
   const { writes } = openGrid({
     habit: { kind: "count", targetValue: 2, unit: "glasses" }, schedule: { targetValue: 5, unit: "glasses", timesPerDay: 1 },
   });
-  const { cell, dialog } = await openCell("No log");
+  const { dialog } = await openCell("No log");
   fireEvent.change(dialog.getByRole("spinbutton", { name: "Amount" }), { target: { value: "3.5" } });
   await save(dialog);
   expect(writes[0]).toMatchObject({ status: 0.5, value: 3.5, unit: "glasses" });
-  fireEvent.change(dialog.getByRole("textbox", { name: "Note" }), { target: { value: "Still going" } });
-  await save(dialog);
+  const again = await reopenCell();
+  fireEvent.change(again.dialog.getByRole("textbox", { name: "Note" }), { target: { value: "Still going" } });
+  await save(again.dialog);
   expect(writes[1]).toMatchObject({ note: "Still going" });
   expect(writes[1]).not.toHaveProperty("value");
   expect(writes[1]).not.toHaveProperty("status");
-  fireEvent.click(dialog.getByRole("button", { name: "Close" }));
-  await waitFor(() => expect(cell).toHaveAccessibleName(cellName("Partial")));
+  await waitFor(() => expect(again.cell).toHaveAccessibleName(cellName("Partial")));
 });
 
 it("clears a plain miss through the excuse flow and returns to no log on undo", async () => {
@@ -197,8 +206,8 @@ it("reopens a paused timer for the same occurrence without sharing it with other
   fireEvent.change(reopened.getByRole("combobox", { name: "Check-in" }), { target: { value: "2" } });
   expect(reopened.getByLabelText("Timer elapsed")).toHaveTextContent("0m 17s");
   fireEvent.click(reopened.getByRole("button", { name: "Finish timer" }));
-  await waitFor(() => expect(reopened.getByRole("spinbutton", { name: "Duration (seconds)" })).toHaveValue(17));
-  await waitFor(() => expect(reopened.getByLabelText("Timer elapsed")).toHaveTextContent("0m 00s"));
+  // QA D10: finishing (saving) the timer auto-closes the dialog.
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
   expect(writes).toEqual([expect.objectContaining({
     occurrence: 2, value: 17, status: 0.5, unit: "seconds", source: "timer",
     startedAt: updatedAt, endedAt: `${date}T12:00:17.000Z`,

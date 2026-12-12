@@ -15,7 +15,9 @@ import "./workspace.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Workspace",
+  // Per-route titles live in segment layouts (QA D10); the root template
+  // renders this one as "Overview · ETHOS".
+  title: "Overview",
   robots: { index: false, follow: false, nocache: true },
 };
 

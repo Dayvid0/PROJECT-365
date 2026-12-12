@@ -206,6 +206,18 @@ export function TasksClient() {
     await updateTask.mutateAsync({ taskId: task.id, action });
     if (action === "complete") {
       celebrateCompletion({ emoji: "🎉", label: `Task completed: ${task.title}` });
+      // QA D10: under the default Active filter the row leaves the list at
+      // once; offer Undo so completion never reads like deletion.
+      toast.success("Task completed", {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void updateTask.mutateAsync({ taskId: task.id, action: "reopen" }).catch(() => {
+              toast.error("Could not reopen task");
+            });
+          },
+        },
+      });
     }
   }
 

@@ -72,19 +72,21 @@ export function UsageConsentPrompt() {
   };
 
   return (
+    // Slim docked bar (QA D6): one compact row that sits above the mobile
+    // compact nav instead of covering primary controls at the viewport edge.
     <div
       role="region"
       aria-label="Usage measurement choice"
-      className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-xl border border-border bg-card p-4 shadow-lg sm:left-auto sm:right-4 sm:mx-0"
+      className="fixed inset-x-3 bottom-[calc(var(--ws-compact-bar-size,3.5rem)+0.75rem)] z-50 flex flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-w-lg sm:flex-row sm:items-center sm:gap-3 sm:p-3.5"
     >
-      <p className="text-sm text-foreground">
+      <p className="min-w-0 flex-1 text-xs leading-snug text-foreground sm:text-sm">
         Allow ETHOS to count this browser&apos;s visits and a few feature actions? Only totals
         reach the owner — no personal content.{" "}
         <a href="/usage-privacy" className="underline">
           Usage privacy
         </a>
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2">
         <Button size="sm" disabled={busy} onClick={() => void choose(true)}>
           Allow measurement
         </Button>

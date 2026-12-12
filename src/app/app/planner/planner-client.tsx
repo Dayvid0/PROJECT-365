@@ -388,6 +388,7 @@ export function PlannerClient() {
       <button
         key={item.key}
         type="button"
+        title={item.title}
         onClick={(event) => openDetails(item, event.currentTarget)}
         className={cn(planner.block, itemTone(item))}
         style={{
@@ -410,7 +411,7 @@ export function PlannerClient() {
     const done = (item.kind === "task" && item.status === "completed") || (item.kind === "habit" && item.status === 1);
     const overdue = item.kind === "task" && item.date < today && item.status !== "completed";
     return (
-      <button key={item.key} data-item-key={item.key} type="button" onClick={(event) => openDetails(item, event.currentTarget)} className={cn(planner.agendaRow, inList && planner.listRow)}>
+      <button key={item.key} data-item-key={item.key} type="button" title={item.title} onClick={(event) => openDetails(item, event.currentTarget)} className={cn(planner.agendaRow, inList && planner.listRow)}>
         <span className={planner.agendaTime}>{inList ? itemTimeLabel(item) : isAllDay(item) ? "All day" : fmtTime(item.startMinute!)}</span>
         <span
           aria-hidden="true"
@@ -618,7 +619,7 @@ export function PlannerClient() {
                     const done = (item.kind === "task" && item.status === "completed") || (item.kind === "habit" && item.status === 1);
                     const overdue = item.kind === "task" && item.date < today && item.status !== "completed";
                     return (
-                      <button key={item.key} type="button" onClick={(event) => openDetails(item, event.currentTarget)} className={planner.monthItem}>
+                      <button key={item.key} type="button" title={item.title} onClick={(event) => openDetails(item, event.currentTarget)} className={planner.monthItem}>
                         <span className={cn(planner.chipDot, item.kind === "event" && planner.chipDotEvent, done && planner.chipDotDone, overdue && planner.chipDotOverdue)} aria-hidden="true" />
                         <span className={cn(done && "line-through")}>{item.title}</span>
                       </button>
