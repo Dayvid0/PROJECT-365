@@ -81,11 +81,17 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
 
   return (
     <>
+      {/* Direct download (owner, 2026-12-12): the common case needs no popup. */}
+      <Button variant="outline" asChild>
+        <a href={`/api/share/week-card?week=${encodeURIComponent(currentWeekStart)}`} download={`ethos-week-${currentWeekStart}.png`}>
+          <Download className="size-4" aria-hidden="true" /> Download week
+        </a>
+      </Button>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <Share2 className="size-4" aria-hidden="true" /> Share week
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Share this week</DialogTitle>
             <DialogDescription>

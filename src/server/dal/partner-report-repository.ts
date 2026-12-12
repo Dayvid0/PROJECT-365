@@ -7,7 +7,7 @@ import {
   type PartnerReportView,
   type PartnerReportWeek,
 } from "@/domain/partner-reports";
-import { habitDayStatus, localDateForInstant, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
+import { addDays, habitDayStatus, localDateForInstant, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
 import { shareableFields } from "@/domain/sharing";
 import { weekEndFor, weekStartFor } from "@/domain/weekly-review";
 import { db } from "@/server/db";
@@ -115,7 +115,15 @@ async function computeWeekGrid(
   if (!labeled.length) {
     return { weekStart, weekEnd, days, rows: [] as WeekGridRow[], performancePercent: null as number | null };
   }
-  const months = [...new Set([weekStart.slice(0, 7), weekEnd.slice(0, 7)])];
+  // Performance window (owner, 2026-12-12): weekly cards report the trailing
+  // 7 days ending at the range end (or today for the current week), exactly
+  // matching the Overview "Habits this week" pulse window — previously the
+  // Mon–Sun-to-date window disagreed with the app's own week percentage.
+  // Past weeks are unaffected (their trailing 7 days are the full Mon–Sun
+  // span). Month ranges keep month-to-date performance.
+  const perfEnd = to < today ? to : today;
+  const perfStart = days.length <= 7 ? addDays(perfEnd, -6) : from;
+  const months = [...new Set([weekStart.slice(0, 7), weekEnd.slice(0, 7), perfStart.slice(0, 7), perfEnd.slice(0, 7)])];
   const [habits, schedules, exceptions] = await Promise.all([
     workspaceRepository.listHabits(ownerId),
     workspaceRepository.listSchedules(ownerId),
@@ -139,10 +147,10 @@ async function computeWeekGrid(
     const potential = scheduledOpportunitiesForRange(schedules, [], weekStart, weekEnd, habit.id);
     const weekLogs = logs.filter((log) => log.habitId === habit.id && log.date >= weekStart && log.date <= weekEnd);
     if (!includeUnscheduled && opportunities.length === 0 && potential.length === 0 && weekLogs.length === 0) continue;
-    // Performance is week-to-date: future days are not yet earnable, so they
-    // stay out of the denominator (cells for them still render blank).
-    const elapsedOpportunities = opportunities.filter((opportunity) => opportunity.date <= today);
-    const summary = summarizeOpportunities(logs, elapsedOpportunities);
+    // Performance window computed above: future days are excluded (not yet
+    // earnable); cells for them still render blank.
+    const perfOpportunities = scheduledOpportunitiesForRange(schedules, exceptions, perfStart, perfEnd, habit.id);
+    const summary = summarizeOpportunities(logs, perfOpportunities);
     earned += summary.completed + summary.partial * 0.5;
     scheduledTotal += summary.scheduled;
     const cells = days.map((day) => {
