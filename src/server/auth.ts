@@ -21,6 +21,10 @@ const googleSocialProviders = googleAuthEnabled
 export const auth = betterAuth({
   appName: APP_NAME,
   baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+  // Both production hosts serve the app; BETTER_AUTH_URL (the primary) points
+  // at ethos-habits.vercel.app, and the legacy domain stays trusted so email
+  // sign-in keeps working there too.
+  trustedOrigins: ["https://ethos-habits.vercel.app", "https://daymark-habits.vercel.app"],
   secret: process.env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
     provider: "sqlite",
