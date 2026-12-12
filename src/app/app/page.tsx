@@ -225,7 +225,18 @@ export default function OverviewPage() {
     <div className={styles.page}>
       <Card style={{ gridColumn: "1 / -1" }}>
         <CardContent className="space-y-3 py-5">
-          {greeting ? <p className={styles.greeting}>{greeting}</p> : null}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            {greeting ? <p className={styles.greeting}>{greeting}</p> : null}
+            {today && dailyQuote ? (
+              <figure className={cn(styles.quoteLine, "max-w-md shrink-0 text-right sm:pl-6")}>
+                <blockquote className={styles.quoteText}>“{dailyQuote.text}”</blockquote>
+                <figcaption className={styles.quoteCredit}>
+                  {dailyQuote.author} ·{" "}
+                  <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
+                </figcaption>
+              </figure>
+            ) : null}
+          </div>
           <PageHeader
             eyebrow={greeting ? "Your workspace" : name ? `For ${name}` : "Your workspace"}
             title="Overview"
@@ -236,15 +247,6 @@ export default function OverviewPage() {
               </Button>
             }
           />
-          {today && dailyQuote ? (
-            <figure className={cn(styles.quoteLine, "border-t border-border/70 pt-3 text-left")}>
-              <blockquote className={styles.quoteText}>“{dailyQuote.text}”</blockquote>
-              <figcaption className={styles.quoteCredit}>
-                {dailyQuote.author} ·{" "}
-                <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
-              </figcaption>
-            </figure>
-          ) : null}
           <p className="sr-only" role="status" aria-live="polite">{showLoading ? "Loading overview…" : isFetching && data ? "Updating overview…" : ""}</p>
         </CardContent>
       </Card>
@@ -641,134 +643,7 @@ export default function OverviewPage() {
               )}
             </div>
 
-          </aside>
-
-          <div className={styles.lower}>
-            <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={Clock3} title="Next 7 days" meta="Dated commitments first. Routine habits stay summarized." />
-                <Link href="/app/planner" className={styles.inlineLink}>Open Planner <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {plannerUnavailable ? (
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Upcoming schedule unavailable right now.</p>
-                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-                  </div>
-                ) : nextCommitments.length === 0 && !hasHabitOnlyNextDays ? (
-                  <p className="text-sm text-muted-foreground">No dated commitments in the next 7 days.</p>
-                ) : nextCommitments.length === 0 && hasHabitOnlyNextDays ? (
-                  <p className="text-sm text-muted-foreground">No dated tasks or events in the next 7 days. Routine habit opportunities are scheduled.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {nextGrouped.map((group) => (
-                      <div key={group.date}>
-                        <p className="mb-2 text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">{fmtShortDate(group.date)}</p>
-                        <ul className={styles.compactList}>
-                          {group.items.map((item) => (
-                            <li key={item.key} className={styles.compactRow}>
-                              <div className="min-w-0">
-                                <p className={styles.itemTitle}>{item.title}</p>
-                                <p className={styles.compactMeta}>
-                                  {item.kind === "task" ? "Task" : "Event"}
-                                  {!item.isAllDay && item.startMinute != null ? ` · ${fmtTime(item.startMinute)}` : item.isAllDay ? " · All day" : ""}
-                                </p>
-                              </div>
-                              <Link href={plannerDayHref(item.date)} className={cn(styles.inlineLink, "shrink-0 self-start text-sm")}>Open</Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                    {nextCommitments.length > nextPreview.length ? (
-                      <p className="text-sm text-muted-foreground">+{nextCommitments.length - nextPreview.length} more dated commitments in Planner.</p>
-                    ) : null}
-                  </div>
-                )}
-                {nextCommitments.length > 0 && hasHabitOnlyNextDays ? <p className="text-sm text-muted-foreground">Routine habit opportunities are also scheduled this week.</p> : null}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={Target} title="Upcoming goals" meta="Active personal goals with recorded progress." />
-                <Link href="/app/goals" className={styles.inlineLink}>Open Goals <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {goalsUnavailable ? (
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Goals unavailable right now.</p>
-                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-                  </div>
-                ) : !goals || goals.active.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No active goals. <Link href="/app/goals" className={styles.inlineLink}>Open Goals</Link></p>
-                ) : (
-                  <ul className={styles.compactList}>
-                    {goals.active.map((goal) => (
-                      <li key={goal.id} className={styles.compactRow}>
-                        <div className="min-w-0 flex-1">
-                          <Link href="/app/goals" className={cn(styles.itemTitle, "block hover:underline")}>{goal.title}</Link>
-                          <p className={styles.compactMeta}>
-                            {goal.progressText}
-                            {goal.progressPercent != null ? ` · ${goal.progressPercent}%` : ""}
-                            {` · ${goal.milestonesDone}/${goal.milestonesTotal} milestones`}
-                            {goal.nextMilestoneTitle ? ` · Next: ${goal.nextMilestoneTitle}${goal.nextMilestoneDueDate ? ` (${goal.nextMilestoneDueDate})` : ""}` : ""}
-                            {goal.targetDate ? ` · Target ${goal.targetDate}` : ""}
-                          </p>
-                          <div
-                            className={`${styles.habitBar} mt-2`}
-                            role="progressbar"
-                            aria-valuenow={goal.progressPercent ?? undefined}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-label={goal.progressPercent == null ? `${goal.title}: no measurable progress` : `${goal.title}: ${goal.progressPercent}% complete`}
-                          >
-                            <div className={styles.habitBarFill} style={{ width: `${goal.progressPercent ?? 0}%` }} />
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-                <SectionHeading icon={Timer} title="Focus this week" meta="Recorded focus time over the last 7 days." />
-                <Link href="/app/focus" className={styles.inlineLink}>Open Focus <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {focusUnavailable ? (
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Focus unavailable right now.</p>
-                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
-                  </div>
-                ) : focusWeekTotal === 0 ? (
-                  <p className="text-sm text-muted-foreground">No focus sessions in the last 7 days. <Link href="/app/focus" className={styles.inlineLink}>Open Focus</Link></p>
-                ) : (
-                  <>
-                    <ul className={styles.focusChart} aria-label="Recorded focus time by day">
-                      {focusWeek.map((day) => (
-                        <li key={day.date} className={styles.focusBarWrap} aria-label={`${fmtWeekday(day.date)}: ${fmtDuration(day.seconds)}`}>
-                          <div
-                            className={cn(styles.focusBar, day.date === today && styles.focusBarToday)}
-                            style={{ height: `${day.seconds > 0 && focusWeekMax > 0 ? Math.max(3, Math.round((day.seconds / focusWeekMax) * 100)) : 0}%` }}
-                            aria-hidden="true"
-                          />
-                          <span className={styles.focusDayLabel} aria-hidden="true">{day.date === today ? "Today" : fmtWeekday(day.date)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-sm text-muted-foreground">
-                      <span className="font-medium text-foreground">{fmtDuration(focusWeekTotal)}</span> recorded in the last 7 days. Elapsed time from sessions; breaks excluded.
-                    </p>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
+          <Card>
               <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
                 <SectionHeading icon={BookOpen} title="Continue reading" meta="From your reading hub." />
                 <Link href="/app/reading" className={styles.inlineLink}>Open Reading <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
@@ -813,13 +688,143 @@ export default function OverviewPage() {
               </CardContent>
             </Card>
 
+<Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={Target} title="Upcoming goals" meta="Active personal goals with recorded progress." />
+                <Link href="/app/goals" className={styles.inlineLink}>Open Goals <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {goalsUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Goals unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : !goals || goals.active.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No active goals. <Link href="/app/goals" className={styles.inlineLink}>Open Goals</Link></p>
+                ) : (
+                  <ul className={styles.compactList}>
+                    {goals.active.map((goal) => (
+                      <li key={goal.id} className={styles.compactRow}>
+                        <div className="min-w-0 flex-1">
+                          <Link href="/app/goals" className={cn(styles.itemTitle, "block hover:underline")}>{goal.title}</Link>
+                          <p className={styles.compactMeta}>
+                            {goal.progressText}
+                            {goal.progressPercent != null ? ` · ${goal.progressPercent}%` : ""}
+                            {` · ${goal.milestonesDone}/${goal.milestonesTotal} milestones`}
+                            {goal.nextMilestoneTitle ? ` · Next: ${goal.nextMilestoneTitle}${goal.nextMilestoneDueDate ? ` (${goal.nextMilestoneDueDate})` : ""}` : ""}
+                            {goal.targetDate ? ` · Target ${goal.targetDate}` : ""}
+                          </p>
+                          <div
+                            className={`${styles.habitBar} mt-2`}
+                            role="progressbar"
+                            aria-valuenow={goal.progressPercent ?? undefined}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label={goal.progressPercent == null ? `${goal.title}: no measurable progress` : `${goal.title}: ${goal.progressPercent}% complete`}
+                          >
+                            <div className={styles.habitBarFill} style={{ width: `${goal.progressPercent ?? 0}%` }} />
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </aside>
+
+          <div className={styles.lower}>
             <Card style={{ gridColumn: "1 / -1" }}>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={Clock3} title="Next 7 days" meta="Dated commitments first. Routine habits stay summarized." />
+                <Link href="/app/planner" className={styles.inlineLink}>Open Planner <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {plannerUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Upcoming schedule unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : nextCommitments.length === 0 && !hasHabitOnlyNextDays ? (
+                  <p className="text-sm text-muted-foreground">No dated commitments in the next 7 days.</p>
+                ) : nextCommitments.length === 0 && hasHabitOnlyNextDays ? (
+                  <p className="text-sm text-muted-foreground">No dated tasks or events in the next 7 days. Routine habit opportunities are scheduled.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {nextGrouped.map((group) => (
+                      <div key={group.date}>
+                        <p className="mb-2 text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">{fmtShortDate(group.date)}</p>
+                        <ul className={styles.compactList}>
+                          {group.items.map((item) => (
+                            <li key={item.key} className={styles.compactRow}>
+                              <div className="min-w-0">
+                                <p className={styles.itemTitle}>{item.title}</p>
+                                <p className={styles.compactMeta}>
+                                  {item.kind === "task" ? "Task" : "Event"}
+                                  {!item.isAllDay && item.startMinute != null ? ` · ${fmtTime(item.startMinute)}` : item.isAllDay ? " · All day" : ""}
+                                </p>
+                              </div>
+                              <Link href={plannerDayHref(item.date)} className={cn(styles.inlineLink, "shrink-0 self-start text-sm")}>Open</Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                    {nextCommitments.length > nextPreview.length ? (
+                      <p className="text-sm text-muted-foreground">+{nextCommitments.length - nextPreview.length} more dated commitments in Planner.</p>
+                    ) : null}
+                  </div>
+                )}
+                {nextCommitments.length > 0 && hasHabitOnlyNextDays ? <p className="text-sm text-muted-foreground">Routine habit opportunities are also scheduled this week.</p> : null}
+              </CardContent>
+            </Card>
+
+            
+
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <SectionHeading icon={Timer} title="Focus this week" meta="Recorded focus time over the last 7 days." />
+                <Link href="/app/focus" className={styles.inlineLink}>Open Focus <ArrowUpRight className="inline size-3.5" aria-hidden="true" /></Link>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {focusUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Focus unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : focusWeekTotal === 0 ? (
+                  <p className="text-sm text-muted-foreground">No focus sessions in the last 7 days. <Link href="/app/focus" className={styles.inlineLink}>Open Focus</Link></p>
+                ) : (
+                  <>
+                    <ul className={styles.focusChart} aria-label="Recorded focus time by day">
+                      {focusWeek.map((day) => (
+                        <li key={day.date} className={styles.focusBarWrap} aria-label={`${fmtWeekday(day.date)}: ${fmtDuration(day.seconds)}`}>
+                          <div
+                            className={cn(styles.focusBar, day.date === today && styles.focusBarToday)}
+                            style={{ height: `${day.seconds > 0 && focusWeekMax > 0 ? Math.max(3, Math.round((day.seconds / focusWeekMax) * 100)) : 0}%` }}
+                            aria-hidden="true"
+                          />
+                          <span className={styles.focusDayLabel} aria-hidden="true">{day.date === today ? "Today" : fmtWeekday(day.date)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">{fmtDuration(focusWeekTotal)}</span> recorded in the last 7 days. Elapsed time from sessions; breaks excluded.
+                    </p>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            
+
+            <Card>
               <CardHeader>
                 <SectionHeading icon={WalletCards} title="Recorded balances" meta="Recorded amounts from your accounts. No live or safe-to-spend estimate." />
               </CardHeader>
               <CardContent className="space-y-4">
                 {finance ? (
-                  <FinanceSummaryContent summary={finance.summary} />
+                  <FinanceSummaryContent summary={finance.summary} compact />
                 ) : (
                   <div className="space-y-2">
                     <p className="text-sm text-muted-foreground">Finance summary unavailable.</p>
