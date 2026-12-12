@@ -132,7 +132,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Daily Conquest (foundation, 2026-12-05)
 - Derived domain model: `src/domain/conquest.ts` computes 4 daily pillars (Physical/Mental/Financial/Spiritual) from existing habits/logs/schedules/exceptions (no schema change).
-- Default pillar mapping (customizable later): Physical=`health`, Mental=`learning`, Financial=`work`, Spiritual=`mindset`.
+- Default pillar mapping (customizable later): Physical=`health`+`routine`, Mental=`learning`, Financial=`work`, Spiritual=`mindset`+`other` — every category counts in exactly one pillar so area totals sum to the day's scheduled opportunities (QA D2, 2026-12-12).
 - `DailyConquestPanel` (`src/components/conquest/daily-conquest.tsx`) shows wins out of four, rounded habit completion by area, and segmented progress bars that become continuous above 12 habits.
 - Integrated into `/app/today` and `/app` dashboard (current month/day).
 - Conquest streak helper (`getConquestStreak`) added with tests; UI streak display is deferred until full-history log loading is wired to avoid misleading numbers.

@@ -382,7 +382,7 @@ export default function OverviewPage() {
                       )}
                     </div>
                     <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-                      <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-[var(--ethos-yellow)] uppercase">
+                      <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-[var(--label-accent)] uppercase">
                         <Flame className="size-3.5" aria-hidden="true" />
                         Current streaks
                       </p>
@@ -392,10 +392,10 @@ export default function OverviewPage() {
                             <Link
                               key={streak.habitId}
                               href={`/app/habits/${encodeURIComponent(streak.habitId)}`}
-                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium transition-colors hover:border-[var(--ethos-yellow)]"
+                              className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium transition-colors hover:border-[var(--label-accent)]"
                             >
                               {streak.name} ·{" "}
-                              <span className="font-bold" style={{ color: "var(--ethos-yellow)" }}>
+                              <span className="font-bold text-[var(--label-accent)]">
                                 {streak.currentStreakDays}d
                               </span>
                             </Link>

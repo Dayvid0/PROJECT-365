@@ -13,7 +13,7 @@
   --cream: #f5f1e8;
   --lime: var(--ethos-yellow);
   --coral: var(--ethos-red);
-  --sage: #8f6b14;
+  --sage: #7a5c0e;
 
   /* ETHOS canonical palette (--lime/--coral/--sage/--cream/--paper/--ink above are legacy-named aliases of these). */
   --ethos-ink: #0b0b0d;
@@ -24,17 +24,18 @@
   --ethos-green: #2e9e5b;
   --ethos-cream: #f5f1e8;
   --ethos-muted: #b5b0a7;
-  --ethos-border: #39393b;
+  /* Dark-surface border: ≥3:1 against --ethos-surface (QA D3). */
+  --ethos-border: #656568;
 
   /* Semantic accents. Text/icons use these instead of fixed brand greens so
      they stay legible on both paper and dark surfaces. */
-  --label-accent: #8f6b14;
+  --label-accent: #7a5c0e;
   --accent-wash: color-mix(in oklab, var(--lime) 12%, var(--card));
   --accent-border: color-mix(in oklab, var(--sage) 45%, var(--border));
-  --accent-icon: #8f6b14;
+  --accent-icon: #7a5c0e;
   --selected-surface: color-mix(in oklab, var(--lime) 35%, var(--card));
   --selected-foreground: var(--ink);
-  --selected-border: #8f6b14;
+  --selected-border: #7a5c0e;
   --selected-wash: color-mix(in oklab, var(--lime) 14%, transparent);
   --field: var(--paper);
   --ui-field-fill: color-mix(in oklab, var(--input) 20%, transparent);
@@ -82,10 +83,10 @@
   --destructive-foreground: #ffffff;
   --border: #ddd6c6;
   --input: #cfc8b4;
-  --ring: #8f6b14;
+  --ring: #7a5c0e;
 
   /* Status colors and tinted surfaces, paired for WCAG AA contrast. */
-  --color-complete: #8f6b14;
+  --color-complete: #7a5c0e;
   --color-partial: #b85c1e;
   --color-missed: #b42318;
   --color-nolog: #6e6a5f;
@@ -123,8 +124,9 @@
   --accent-foreground: #f5f1e8;
   --destructive: #e5534b;
   --destructive-foreground: #ffffff;
-  --border: #39393b;
-  --input: #3a3a3c;
+  /* ≥3:1 vs --card #171719 so control/card boundaries stay identifiable (QA D3). */
+  --border: #656568;
+  --input: #656568;
   --ring: #f2c744;
 
   --label-accent: #f2c744;
@@ -139,14 +141,14 @@
   --ui-field-fill: color-mix(in oklab, var(--input) 30%, transparent);
 
   --chrome: #171719;
-  --chrome-border: #39393b;
+  --chrome-border: #656568;
   --chrome-foreground: #f5f4ed;
   --chrome-muted: #b5b0a7;
 
   --rail: #101012;
   --rail-foreground: #f5f1e8;
   --rail-muted: #b5b0a7;
-  --rail-border: #39393b;
+  --rail-border: #656568;
   --rail-hover: #1e1e20;
   --rail-active: rgb(242 199 68 / 0.16);
   --rail-avatar: var(--ethos-yellow);

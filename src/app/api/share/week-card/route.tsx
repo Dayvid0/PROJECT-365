@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ImageResponse } from "next/og";
 import { z } from "zod";
 import { dateSchema } from "@/domain/validation";
@@ -24,6 +25,53 @@ interface WeekCardData {
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/**
+ * Bounded in-memory render cache (QA D1, owner-approved): Satori layout over
+ * a full habit grid is by far the slowest part of this route, while the grid
+ * fetch itself is cheap. Cards are keyed by a fingerprint of the rendered
+ * data, so edits/grants changes always miss. Hard caps keep memory bounded
+ * regardless of traffic: at most 24 cards and 8 MB total, LRU eviction.
+ * Process-local by design — on multi-instance hosting each instance simply
+ * renders once per card; no shared store or extra infrastructure.
+ */
+const CACHE_MAX_ENTRIES = 24;
+const CACHE_MAX_BYTES = 8 * 1024 * 1024;
+const cardCache = new Map<string, { png: Buffer; etag: string }>();
+let cardCacheBytes = 0;
+
+function cardEtag(fingerprint: string): string {
+  return `"ethos-card-${fingerprint}"`;
+}
+
+function cacheGet(key: string): { png: Buffer; etag: string } | undefined {
+  const hit = cardCache.get(key);
+  if (!hit) return undefined;
+  // Refresh LRU position.
+  cardCache.delete(key);
+  cardCache.set(key, hit);
+  return hit;
+}
+
+function cacheSet(key: string, png: Buffer, etag: string) {
+  const prior = cardCache.get(key);
+  if (prior) {
+    cardCacheBytes -= prior.png.length;
+    cardCache.delete(key);
+  }
+  if (png.length > CACHE_MAX_BYTES) return; // Never cache an oversized card.
+  while (
+    cardCache.size >= CACHE_MAX_ENTRIES ||
+    cardCacheBytes + png.length > CACHE_MAX_BYTES
+  ) {
+    const oldest = cardCache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    cardCacheBytes -= (cardCache.get(oldest)?.png.length ?? 0);
+    cardCache.delete(oldest);
+  }
+  cardCache.set(key, { png, etag });
+  cardCacheBytes += png.length;
+}
 
 function cellStyle(cell: GridCell): Record<string, string | number> {
   switch (cell) {
@@ -56,45 +104,50 @@ function fitLabel(label: string): string {
   return label.length > 56 ? `${label.slice(0, 55)}…` : label;
 }
 
-/** Inline SVG marks (font-independent: Satori's default font lacks ✓/✗). */
+/**
+ * Shape-coded cell marks as plain divs (QA D1): per-cell inline SVGs made
+ * Satori/resvg rasterize ~450 tiny paths per week card (~57s locally);
+ * divs render the same card in ~1s. Each state keeps a distinct shape —
+ * filled circle (done), ring (partial), filled square (missed), hollow
+ * square (excused), dash (no log) — so status is never color-only.
+ */
 function CellMark({ cell }: { cell: GridCell }) {
-  if (cell === 1) {
-    return (
-      <svg width="20" height="20" viewBox="0 0 24 24">
-        <path d="M4 12.5 L10 18.5 L20 6.5" stroke="#2e5b34" strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
+  switch (cell) {
+    case 1:
+      return <div style={{ width: 15, height: 15, borderRadius: 999, backgroundColor: "#2e5b34" }} />;
+    case 0.5:
+      return (
+        <div
+          style={{
+            width: 16,
+            height: 16,
+            borderRadius: 999,
+            borderWidth: 3,
+            borderStyle: "solid",
+            borderColor: "#7a5c14",
+          }}
+        />
+      );
+    case 0:
+      return <div style={{ width: 13, height: 13, borderRadius: 3, backgroundColor: "#a03a2c" }} />;
+    case "excused":
+      return (
+        <div
+          style={{
+            width: 15,
+            height: 15,
+            borderRadius: 3,
+            borderWidth: 2.5,
+            borderStyle: "solid",
+            borderColor: "#8b8880",
+          }}
+        />
+      );
+    default:
+      // No-log / not-scheduled: muted dash, matching the app grid's "–" mark
+      // for undefined status instead of a blank cell.
+      return <div style={{ width: 15, height: 3.5, borderRadius: 999, backgroundColor: "#9aa08f" }} />;
   }
-  if (cell === 0) {
-    return (
-      <svg width="18" height="18" viewBox="0 0 24 24">
-        <path d="M6 6 L18 18" stroke="#a03a2c" strokeWidth={3} fill="none" strokeLinecap="round" />
-        <path d="M18 6 L6 18" stroke="#a03a2c" strokeWidth={3} fill="none" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (cell === 0.5) {
-    return (
-      <svg width="19" height="19" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="8" stroke="#7a5c14" strokeWidth={2.5} fill="none" />
-        <path d="M12 4 A8 8 0 0 1 12 20 Z" fill="#7a5c14" />
-      </svg>
-    );
-  }
-  if (cell === "excused") {
-    return (
-      <svg width="19" height="19" viewBox="0 0 24 24">
-        <path d="M12 5 L20 19 L4 19 Z" stroke="#8b8880" strokeWidth={2} fill="none" strokeDasharray="3.5 3" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  // No-log / not-scheduled: muted dash, matching the app grid's "–" mark
-  // for undefined status instead of a blank cell.
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24">
-      <path d="M5 12 H19" stroke="#9aa08f" strokeWidth={3} fill="none" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 /**
@@ -146,9 +199,32 @@ export async function GET(request: Request) {
     return routeErrorResponse(error);
   }
 
+  // Fingerprint the rendered content so any data/grant change misses the cache.
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([data.weekStart, data.weekEnd, data.firstName, data.days, data.rows, data.performancePercent, data.solo, data.period]))
+    .digest("hex")
+    .slice(0, 32);
+  const etag = cardEtag(fingerprint);
+  const cacheKey = `${fingerprint}`;
+  const disposition = `attachment; filename="ethos-${data.period}-${data.weekStart.slice(0, data.period === "month" ? 7 : 10)}.png"`;
+  const responseHeaders = {
+    "Content-Disposition": disposition,
+    "Cache-Control": "private, max-age=60, must-revalidate",
+    ETag: etag,
+  };
+  if (request.headers.get("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers: responseHeaders });
+  }
+  const cached = cacheGet(cacheKey);
+  if (cached) {
+    return new Response(new Uint8Array(cached.png), {
+      headers: { ...responseHeaders, "Content-Type": "image/png" },
+    });
+  }
+
   const shown = data.rows;
   const cardHeight = Math.max(690, 300 + shown.length * 50);
-  return new ImageResponse(
+  const rendered = new ImageResponse(
     (
       <div
         style={{
@@ -255,10 +331,11 @@ export async function GET(request: Request) {
     {
       width: data.days.length > 7 ? 96 + LABEL_WIDTH + data.days.length * 36 + (data.days.length - 1) * 6 : 1200,
       height: cardHeight,
-      headers: {
-        "Content-Disposition": `attachment; filename="ethos-${data.period}-${data.weekStart.slice(0, data.period === "month" ? 7 : 10)}.png"`,
-        "Cache-Control": "private, no-store",
-      },
     },
   );
+  const png = Buffer.from(await rendered.arrayBuffer());
+  cacheSet(cacheKey, png, etag);
+  return new Response(new Uint8Array(png), {
+    headers: { ...responseHeaders, "Content-Type": "image/png" },
+  });
 }

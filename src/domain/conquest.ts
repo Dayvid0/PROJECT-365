@@ -28,7 +28,7 @@ export const CONQUEST_PILLAR_META: Record<ConquestPillar, ConquestPillarMeta> = 
     id: "physical",
     label: "Physical",
     description: "Move, train, and care for your body.",
-    defaultCategories: ["health"],
+    defaultCategories: ["health", "routine"],
   },
   mental: {
     id: "mental",
@@ -46,17 +46,23 @@ export const CONQUEST_PILLAR_META: Record<ConquestPillar, ConquestPillarMeta> = 
     id: "spiritual",
     label: "Spiritual",
     description: "Reflect, reset, and stay grounded.",
-    defaultCategories: ["mindset"],
+    defaultCategories: ["mindset", "other"],
   },
 };
 
 export type PillarCategoryMap = Record<ConquestPillar, HabitCategory[]>;
 
+/**
+ * Every habit category belongs to exactly one pillar (owner decision, QA D2):
+ * routine habits count toward Physical and other habits toward Spiritual, so
+ * the four area totals always sum to the day's scheduled opportunities.
+ * The first category per pillar is the default for "Add a habit" in that area.
+ */
 export const DEFAULT_PILLAR_CATEGORY_MAP: PillarCategoryMap = {
-  physical: ["health"],
+  physical: ["health", "routine"],
   mental: ["learning"],
   financial: ["work"],
-  spiritual: ["mindset"],
+  spiritual: ["mindset", "other"],
 };
 
 export interface PillarDayProgress {

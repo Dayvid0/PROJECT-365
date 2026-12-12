@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getConquestStreak, getDailyConquestAreas, getDailyConquestScore } from "./conquest";
+import { getConquestStreak, getDailyConquestAreas, getDailyConquestScore, resolvePillarForCategory } from "./conquest";
 import type { Habit, HabitLog, HabitSchedule } from "./types";
 
 function habit(overrides: Partial<Habit> & Pick<Habit, "id" | "name" | "category">): Habit {
@@ -83,6 +83,33 @@ describe("Daily Conquest", () => {
       ["financial", 0, 1],
       ["spiritual", 0, 1],
     ]);
+  });
+
+  it("includes routine and other habits in the pillar totals (QA D2)", () => {
+    expect(resolvePillarForCategory("routine")).toBe("physical");
+    expect(resolvePillarForCategory("other")).toBe("spiritual");
+
+    const habits = [
+      habit({ id: "h-routine", name: "Make the bed", category: "routine" }),
+      habit({ id: "h-other", name: "Water the plants", category: "other" }),
+      habit({ id: "h-health", name: "Walk", category: "health" }),
+    ];
+    const schedules = habits.map((h) => schedule({ id: `s-${h.id}`, habitId: h.id }));
+    const logs = [
+      log({ habitId: "h-routine", date: "2026-03-10", status: 1 }),
+      log({ habitId: "h-other", date: "2026-03-10", status: 0 }),
+      // health habit not logged yet
+    ];
+    const score = getDailyConquestScore({ habits, logs, schedules, exceptions: [], date: "2026-03-10" });
+    expect(getDailyConquestAreas(score).map(({ id, habitsDone, habitsTotal }) => [id, habitsDone, habitsTotal])).toEqual([
+      ["physical", 1, 2],
+      ["mental", 0, 0],
+      ["financial", 0, 0],
+      ["spiritual", 0, 1],
+    ]);
+    // Area scheduled-opportunity totals agree with the scheduled habit count.
+    const scheduledByPillar = score.pillars.reduce((sum, p) => sum + p.summary.scheduled, 0);
+    expect(scheduledByPillar).toBe(3);
   });
 
   it("counts each scheduled habit once and requires all its scheduled occurrences", () => {

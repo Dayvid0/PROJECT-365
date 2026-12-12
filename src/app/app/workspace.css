@@ -13,7 +13,7 @@
   --ws-on-selected: #171719;
   --ws-divider: #ddd6c6;
   --ws-control-outline: #8a8578;
-  --ws-focus: #8f6b14;
+  --ws-focus: #7a5c0e;
   --ws-warning-surface: #fbf3dc;
   --ws-warning-text: #7a5510;
   --ws-danger-surface: #fbeae7;
@@ -40,10 +40,12 @@
   --primary-hover: var(--ws-action-hover);
   --accent: var(--ws-selected);
   --accent-foreground: var(--ws-on-selected);
-  --label-accent: var(--ws-action);
+  /* Yellow is a background/action color on light surfaces; text and icons
+     use the deep-gold token so they stay ≥4.5:1 on cream/white (QA D3). */
+  --label-accent: #7a5c0e;
   --accent-wash: var(--ws-selected);
-  --accent-border: var(--ws-action);
-  --accent-icon: var(--ws-action);
+  --accent-border: #7a5c0e;
+  --accent-icon: #7a5c0e;
   --selected-surface: var(--ws-selected);
   --selected-foreground: var(--ws-on-selected);
   --selected-border: var(--ws-action);
@@ -160,7 +162,8 @@ html.dark :where([data-ui-scope="workspace"], body:has([data-ethos-workspace]) [
   --ws-action-hover: #ffd34d;
   --ws-selected: #2a2718;
   --ws-on-selected: #f5f1e8;
-  --ws-divider: #39393b;
+  /* ≥3:1 vs --ws-surface #171719 (QA D3). */
+  --ws-divider: #656568;
   --ws-control-outline: #8b8880;
   --ws-focus: #f2c744;
   --ws-warning-surface: #3a3018;
@@ -169,6 +172,10 @@ html.dark :where([data-ui-scope="workspace"], body:has([data-ethos-workspace]) [
   --ws-danger-text: #f08179;
   --ws-scrim: rgb(0 0 0 / 56%);
   --ws-shadow-overlay: 0 8px 24px rgb(0 0 0 / 36%);
+  /* On dark surfaces the yellow accent is legible as text again (QA D3). */
+  --label-accent: var(--ws-on-ink-accent);
+  --accent-border: var(--ws-on-ink-accent);
+  --accent-icon: var(--ws-on-ink-accent);
 }
 
 @media (min-width: 40rem) {

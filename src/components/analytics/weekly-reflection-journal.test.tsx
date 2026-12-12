@@ -77,7 +77,7 @@ it("saves only the current nonblank answer before the turn and locks navigation 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("retains skipped drafts for the visit, offers Review answers, and reloads only saved answers", () => {
+it("retains skipped drafts for the visit, offers Review answers, and reloads saved answers plus autosaved drafts", () => {
   vi.useFakeTimers();
   const view = render(<WeeklyReflectionJournal {...props} />);
   typeAnswer("Saved answer");
@@ -108,8 +108,9 @@ it("retains skipped drafts for the visit, offers Review answers, and reloads onl
   expect(answer()).toHaveValue("Saved answer");
   fireEvent.click(next());
   finishTurn();
-  expect(answer()).toHaveValue("");
-  expect(localStorage).toHaveLength(1);
+  // QA D5: the unsaved draft was autosaved and is restored after remount.
+  expect(answer()).toHaveValue("Unsaved answer");
+  expect(localStorage).toHaveLength(2);
 });
 
 it("reveals pages instantly in reduced motion without advancing twice on a rapid repeat", () => {

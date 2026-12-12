@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type AnimationEvent, type MouseEvent } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Leaf, LockKeyhole } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { readWeeklyJournalAnswer, writeWeeklyJournalAnswer } from "@/lib/weekly-journal-storage";
+import {
+  clearWeeklyJournalDraft,
+  readWeeklyJournalAnswer,
+  readWeeklyJournalDraft,
+  writeWeeklyJournalAnswer,
+  writeWeeklyJournalDraft,
+} from "@/lib/weekly-journal-storage";
 import styles from "./weekly-reflection-journal.module.css";
 
 const PROMPTS = [
@@ -40,14 +46,19 @@ const subscribeNoop = () => () => {};
 
 function loadAnswers({ userId, weekStart }: JournalProps) {
   const answers: Answers = {};
+  const drafts: Answers = {};
   try {
     for (const { id } of PROMPTS) {
       const answer = readWeeklyJournalAnswer(userId, weekStart, id);
       if (answer) answers[id] = answer;
+      // Autosaved unsaved drafts are restored on return (QA D5); a draft that
+      // now matches the saved answer is stale and dropped by the autosave pass.
+      const draft = readWeeklyJournalDraft(userId, weekStart, id);
+      if (draft && draft !== answer) drafts[id] = draft;
     }
-    return { answers, readFailed: false };
+    return { answers, drafts, readFailed: false };
   } catch {
-    return { answers, readFailed: true };
+    return { answers, drafts, readFailed: true };
   }
 }
 
@@ -65,8 +76,9 @@ function JournalPages({ userId, weekStart }: JournalProps) {
   const [page, setPage] = useState(0);
   const [turn, setTurn] = useState<Turn | null>(null);
   const [saved, setSaved] = useState(() => loadAnswers({ userId, weekStart }));
-  const [drafts, setDrafts] = useState<Answers>({});
+  const [drafts, setDrafts] = useState<Answers>(() => saved.drafts);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [draftAutosaveFailed, setDraftAutosaveFailed] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const prompt = PROMPTS[page];
   const answer = prompt ? drafts[prompt.id] ?? saved.answers[prompt.id] ?? "" : "";
@@ -102,6 +114,38 @@ function JournalPages({ userId, weekStart }: JournalProps) {
     heading.current?.focus();
   }, [page]);
 
+  // Autosave typed drafts (debounced) so leaving the page never loses text
+  // (QA D5). Drafts equal to the saved answer are cleared, not stored.
+  const flushDrafts = useCallback((nextDrafts: Answers, savedAnswers: Answers) => {
+    let failed = false;
+    for (const { id } of PROMPTS) {
+      const desired = nextDrafts[id] && nextDrafts[id] !== savedAnswers[id] ? (nextDrafts[id] as string) : "";
+      try {
+        if (readWeeklyJournalDraft(userId, weekStart, id) !== (desired || null)) {
+          writeWeeklyJournalDraft(userId, weekStart, id, desired);
+        }
+      } catch {
+        failed = true;
+      }
+    }
+    setDraftAutosaveFailed(failed);
+  }, [userId, weekStart]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => flushDrafts(drafts, saved.answers), 500);
+    return () => window.clearTimeout(timer);
+  }, [drafts, saved.answers, flushDrafts]);
+
+  const latestRef = useRef({ drafts, answers: saved.answers, flushDrafts });
+  useEffect(() => {
+    latestRef.current = { drafts, answers: saved.answers, flushDrafts };
+  });
+  useEffect(() => () => {
+    // Flush pending keystrokes synchronously on unmount (navigation away).
+    const latest = latestRef.current;
+    latest.flushDrafts(latest.drafts, latest.answers);
+  }, []);
+
   function navigate(action: Action, event: MouseEvent<HTMLButtonElement>) {
     if (pending.current || event.detail > 1) return;
     const reduced = window.matchMedia(REDUCED_MOTION).matches;
@@ -119,6 +163,12 @@ function JournalPages({ userId, weekStart }: JournalProps) {
       } catch {
         setSaveFailed(true);
         return;
+      }
+      try {
+        clearWeeklyJournalDraft(userId, weekStart, prompt.id);
+      } catch {
+        // The autosave pass recomputes drafts against the saved answers and
+        // removes the stale key on its next run.
       }
       setSaved((current) => ({ ...current, answers: { ...current.answers, [prompt.id]: text } }));
       setDrafts((current) => ({ ...current, [prompt.id]: text }));
@@ -229,7 +279,13 @@ function JournalPages({ userId, weekStart }: JournalProps) {
           </button>
           {prompt && (
             <span className={styles.saveStatus}>
-              {answer !== savedAnswer ? "Draft · not saved" : savedAnswer ? "Saved on this device" : "Not saved yet"}
+              {answer !== savedAnswer
+                ? draftAutosaveFailed
+                  ? "Draft · could not autosave in this browser"
+                  : "Draft autosaved on this device · Save & turn to finish"
+                : savedAnswer
+                  ? "Saved on this device"
+                  : "Not saved yet"}
             </span>
           )}
           <div className={styles.actions}>
