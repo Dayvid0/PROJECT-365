@@ -191,9 +191,18 @@
   line-height: 1;
 }
 
+/* Done = green tick on a green wash in the grid (owner, 2026-12-12).
+   Grid-scoped on purpose: the app-wide done tokens stay gold elsewhere. */
 .swatchDone {
-  background: var(--status-done-surface);
-  color: var(--status-done-foreground);
+  --grid-done-bg: color-mix(in oklab, #1f9d55 16%, var(--card));
+  --grid-done-fg: #166534;
+  background: var(--grid-done-bg);
+  color: var(--grid-done-fg);
+}
+
+:global(.dark) .swatchDone {
+  --grid-done-bg: color-mix(in oklab, #2e9e5b 26%, var(--card));
+  --grid-done-fg: #4ade80;
 }
 
 .swatchPartial {
@@ -256,9 +265,16 @@
 }
 
 .gridDone {
-  border-color: color-mix(in oklab, var(--status-done-foreground) 45%, var(--border));
-  background: var(--status-done-surface);
-  color: var(--status-done-foreground);
+  --grid-done-bg: color-mix(in oklab, #1f9d55 16%, var(--card));
+  --grid-done-fg: #166534;
+  border-color: color-mix(in oklab, var(--grid-done-fg) 45%, var(--border));
+  background: var(--grid-done-bg);
+  color: var(--grid-done-fg);
+}
+
+:global(.dark) .gridDone {
+  --grid-done-bg: color-mix(in oklab, #2e9e5b 26%, var(--card));
+  --grid-done-fg: #4ade80;
 }
 
 .gridPartial {
