@@ -213,12 +213,12 @@ function GridDayEditor({
               return removed;
             }}
           />
-          {scheduled.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <Button variant="outline" disabled={!canChangeDay} onClick={() => void run(onExcuse)}>Excuse day</Button>
-              <p className="text-xs text-muted-foreground">Skip this date without affecting your scores.</p>
-            </div>
-          )}
+          {/* Excuse is always offered when the day isn't already excused
+              (owner, 2026-12-12) — previously hidden on unscheduled days. */}
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <Button variant="outline" disabled={!canChangeDay} onClick={() => void run(onExcuse)}>Excuse day</Button>
+            <p className="text-xs text-muted-foreground">Skip this date without affecting your scores.</p>
+          </div>
         </>
       )}
       {(!online || syncing) && <p className="text-xs text-muted-foreground">{online ? "Check-ins are waiting to sync." : "Offline: you can save check-ins on this device. Excusing or removing a day or check-in needs a connection."}</p>}

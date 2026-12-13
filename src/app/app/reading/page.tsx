@@ -514,6 +514,14 @@ export default function ReadingHubPreviewPage() {
   const [hasPdf, setHasPdf] = useState(false);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [readerOpen, setReaderOpen] = useState(false);
+
+  // Tapping a shelf book selects it and, when it has a PDF attached, opens
+  // the reader right away at the saved current page (owner, 2026-12-12).
+  const openBook = async (id: string) => {
+    setSelectedBookId(id);
+    const found = await hasBookFile(id).catch(() => false);
+    if (found) setReaderOpen(true);
+  };
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const pdfCreateInputRef = useRef<HTMLInputElement>(null);
   const readerRemainderRef = useRef(0);
@@ -1274,7 +1282,7 @@ export default function ReadingHubPreviewPage() {
                       selected={entry.id === accountBook.id}
                       pagesLabel={`${entryPage} / ${entry.totalPages} pages`}
                       percent={entry.totalPages > 0 ? Math.min(1, entryPage / entry.totalPages) : 0}
-                      onSelect={() => setSelectedBookId(entry.id)}
+                      onSelect={() => void openBook(entry.id)}
                     />
                   );
                 })}
