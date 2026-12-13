@@ -137,7 +137,7 @@
   --ws-dialog-overflow: auto;
   --ws-rail-width: 13.75rem;
   --ws-compact-nav-height: 3.5rem;
-  --ws-compact-bar-size: calc(var(--ws-compact-nav-height) + env(safe-area-inset-bottom));
+  --ws-compact-bar-size: calc(var(--ws-compact-nav-height) + .75rem + env(safe-area-inset-bottom));
   --ws-z-chrome: 20;
   --ws-z-scrim: 40;
   --ws-z-dialog: 50;

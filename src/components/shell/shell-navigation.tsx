@@ -127,9 +127,12 @@ export function CompactNavigation({ pathname, dueCount, moreSections, ownerAvail
     const hosts = [bar.closest<HTMLElement>("[data-ethos-workspace]"), document.querySelector<HTMLElement>("[data-ethos-toast-host]")];
     const property = "--ethos-compact-bar-size";
     const update = () => {
-      const height = bar.getBoundingClientRect().height;
+      const rect = bar.getBoundingClientRect();
+      // The bar floats above the viewport edge, so clearance is measured
+      // from its top edge to the bottom of the viewport (bar + gap + inset).
+      const height = window.innerHeight - rect.top;
       for (const host of hosts) {
-        if (height) host?.style.setProperty(property, `${height}px`);
+        if (rect.height && height > 0) host?.style.setProperty(property, `${height}px`);
         else host?.style.removeProperty(property);
       }
     };

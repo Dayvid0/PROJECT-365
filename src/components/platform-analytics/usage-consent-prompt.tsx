@@ -77,7 +77,7 @@ export function UsageConsentPrompt() {
     <div
       role="region"
       aria-label="Usage measurement choice"
-      className="fixed inset-x-3 bottom-[calc(var(--ws-compact-bar-size,3.5rem)+0.75rem)] z-50 flex flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-w-lg sm:flex-row sm:items-center sm:gap-3 sm:p-3.5"
+      className="fixed inset-x-3 bottom-[calc(var(--ws-compact-bar-size,4.25rem)+0.75rem)] z-50 flex flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-lg sm:inset-x-auto sm:right-4 lg:bottom-4 sm:max-w-lg sm:flex-row sm:items-center sm:gap-3 sm:p-3.5"
     >
       <p className="min-w-0 flex-1 text-xs leading-snug text-foreground sm:text-sm">
         Allow ETHOS to count this browser&apos;s visits and a few feature actions? Only totals

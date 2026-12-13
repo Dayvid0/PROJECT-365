@@ -87,7 +87,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Navigation (WP1 consolidation)
 
-- **Grouped app shell** — Expandable 220px workspace rail from 1024px. Below it, Overview / Plan / Habits / Finance / More; Plan opens a named Tasks / Planner / Focus sheet, and More holds Grow, Review, Community and available utilities. Only the actual destination link is marked current. Existing routes and access rules are preserved. (Live)
+- **Grouped app shell** — Expandable 220px workspace rail from 1024px. Below it, a floating pill navigation bar (Overview / Plan / Habits / Finance / More) with a pill-shaped selected state; Plan opens a named Tasks / Planner / Focus sheet, and More holds Grow, Review, Community and available utilities. Only the actual destination link is marked current. Existing routes and access rules are preserved. (Live)
 - **Section sub-navigation** — Shared section navs for Habits (Today/Manage/History), Grow (Goals/Journal/Reading & library), and Review (Insights/Habit analytics); Finance keeps its existing subsection nav. (Live)
 
 ## Developer/ops notes
@@ -98,6 +98,8 @@ Living reference for what the product currently includes. Update this file when 
 - **Preview routes** — `/app/preview` is an intentional, reversible concept surface; `/app/preview/reading` permanently redirects to the confirmed Reading hub at `/app/reading`.
 
 ## Recently added (update this section as work lands)
+
+- 2026-12-13: Compact (below-1024px) workspace navigation is now a floating pill bar with translucent blurred surface, soft shadow, and a pill-shaped selected item, replacing the full-width bottom bar; destinations, sheets, badges, and focus behavior are unchanged.
 
 - 2026-12-09: WP11.4 extends Overview with per-habit progress rings, upcoming-goals and seven-day focus previews, a continue-reading card, and the shared daily quote in the header — all additive sections on the existing Overview query, with Journal content kept off the page.
 - 2026-12-09: WP11.3 fixes Habit-detail hydration on hard opens (a loading skeleton instead of a premature not-found render) and Planner day-view hour-guide drift (day columns now use the 3.5rem row height their CSS defines); the Planner dense-month test's wait budget was corrected for slow first paint, assertion unchanged.
