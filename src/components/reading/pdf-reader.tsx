@@ -29,6 +29,22 @@ function positionKey(bookId: string) {
   return `daymark-reading-pos:${bookId}`;
 }
 
+/** Definitive open/render failure reasons (owner, 2026-12-12). */
+function openFailureReason(error: unknown, stage: "open" | "render"): string {
+  const name = error instanceof Error ? error.name : "";
+  const message = error instanceof Error ? error.message : "";
+  if (name === "PasswordException" || /password/i.test(message)) {
+    return "This PDF is password-protected. Remove the password and try again.";
+  }
+  if (name === "InvalidPDFException" || /invalid pdf|no pdf header|missing pdf/i.test(message)) {
+    return "This PDF file is corrupted or incomplete, so ETHOS can't open it. Re-upload a clean copy.";
+  }
+  const detail = message ? `: ${message}` : "";
+  return stage === "open"
+    ? `Could not open this PDF on this device${detail}.`
+    : `Could not render this page${detail}.`;
+}
+
 function readPosition(bookId: string, fallback: number): number {
   try {
     const raw = window.localStorage.getItem(positionKey(bookId));
@@ -134,8 +150,8 @@ export function PdfReader({
         setPage(resume);
         setPageInput(String(resume));
         setLoading(false);
-      } catch {
-        if (!cancelled) { setError("Could not open this PDF on this device."); setLoading(false); }
+      } catch (error) {
+        if (!cancelled) { setError(openFailureReason(error, "open")); setLoading(false); }
       }
     })();
     return () => { cancelled = true; };
@@ -245,7 +261,7 @@ export function PdfReader({
         await task.promise;
       } catch (error) {
         if ((error as { name?: string })?.name !== "RenderingCancelledException") {
-          if (!cancelled) setError("Could not render this page.");
+          if (!cancelled) setError(openFailureReason(error, "render"));
         }
       }
     })();

@@ -593,6 +593,22 @@ export default function ReadingHubPreviewPage() {
     const found = await hasBookFile(id).catch(() => false);
     if (found) setReaderOpen(true);
   };
+
+  // Continue reading: re-check storage at click time (stale hasPdf state
+  // must never silently fall through). When no PDF is on this device, say so
+  // definitively — and keep the existing paper-book behavior of logging the
+  // typed session, unchanged.
+  const continueReading = async () => {
+    if (!accountBook) return;
+    const found = await hasBookFile(accountBook.id).catch(() => false);
+    if (found) {
+      setHasPdf(true);
+      setReaderOpen(true);
+      return;
+    }
+    setPdfStatus("No PDF is stored on this device for this book yet. Upload it with More → Upload PDF to read it here — you can still log a paper session below.");
+    void saveProgress();
+  };
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const pdfCreateInputRef = useRef<HTMLInputElement>(null);
   const readerRemainderRef = useRef(0);
@@ -605,12 +621,13 @@ export default function ReadingHubPreviewPage() {
   const timerLoggedMinutesRef = useRef(0);
   const timerAutoLoggedRef = useRef(false);
 
+  const accountBookId = accountBook?.id;
   useEffect(() => {
+    if (!accountBookId) return;
     let cancelled = false;
-    if (!accountBook) return;
-    hasBookFile(accountBook.id).then((found) => { if (!cancelled) setHasPdf(found); }).catch(() => {});
+    hasBookFile(accountBookId).then((found) => { if (!cancelled) setHasPdf(found); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [accountBook]);
+  }, [accountBookId]);
 
   useEffect(() => {
     return () => {
@@ -1314,7 +1331,7 @@ export default function ReadingHubPreviewPage() {
   }));
 
   return (
-    <div className={styles.page}>
+    <div className={cn(styles.page, pageStyles.readingPageRoot)}>
       <GrowSectionNav />
 
       <section className={pageStyles.readingHero} aria-label="Your reading week">
@@ -1427,12 +1444,7 @@ export default function ReadingHubPreviewPage() {
                         aria-label="Upload PDF for this book"
                         onChange={(event) => void onPdfFile(event)}
                       />
-                      <Button
-                        onClick={() => {
-                          if (hasPdf) setReaderOpen(true);
-                          else void saveProgress();
-                        }}
-                      >
+                      <Button onClick={() => void continueReading()}>
                         Continue reading
                       </Button>
                       <Button variant="outline" disabled={!hasPdf} onClick={() => setReaderOpen(true)}>

@@ -1,5 +1,14 @@
 /* Reading page layout (owner mock, 2026-12-12). Presentation only. */
 
+/* Solid content panel: the shell's photo backdrop must never show through
+   the two-column layout gaps (owner, 2026-12-13) — important cards like
+   Daily reading rule / Finish-by pace sat floating over the imagery. */
+.readingPageRoot {
+  background: var(--ws-canvas);
+  border-radius: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.75rem);
+}
+
 .readingHero {
   display: flex;
   flex-wrap: wrap;
