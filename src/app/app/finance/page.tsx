@@ -5,8 +5,8 @@ import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import {
   FinanceCharts,
   FinanceInsights,
-  FinanceKpis,
   FinanceMonthOpening,
+  FinanceNetWorthPlan,
   FinanceStatus,
   FinanceTransactionTable,
 } from "@/components/finance/finance-panels";
@@ -34,7 +34,7 @@ export default function FinanceOverviewPage() {
       <FinanceStatus isLoading={isLoading} isError={isError} hasData={hasData}>
         {data ? (
           <>
-            <FinancePreferencesCard userId={userId} />
+            <FinanceNetWorthPlan page={data.monthPage} currency={currency} budgets={data.overview.budgetStatuses} />
             {data.accounts.length ? <FinanceQuickEntry
               userId={userId}
               accounts={data.accounts}
@@ -55,8 +55,6 @@ export default function FinanceOverviewPage() {
                 </div>
               </section>
             )}
-            <FinanceMonthOpening page={data.monthPage} currency={currency} />
-            <FinanceKpis metrics={data.overview.metrics} currency={currency} />
             {data.overview.undatedCount > 0 ? (
               <div className={styles.warning}>
                 <AlertCircle aria-hidden="true" /> {data.overview.undatedCount} record(s) still need a date. They are not counted in this period until you add one.
@@ -81,13 +79,16 @@ export default function FinanceOverviewPage() {
                     <div className={styles.stack}>
                       {data.overview.categoryBreakdown.slice(0, 8).map((slice) => (
                         <div key={slice.label}>
-                          <div className={styles.meta}>{slice.label} · {formatFinanceMoney(slice.value, currency)}</div>
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className={styles.meta}>{slice.label}</span>
+                            <span className="text-sm font-semibold tabular-nums">{formatFinanceMoney(slice.value, currency)}</span>
+                          </div>
                           <div className={styles.progressTrack}>
                             <div
                               className={styles.progressFill}
                               style={{
                                 width: `${Math.max(2, (slice.value / data.overview.categoryBreakdown[0]!.value) * 100)}%`,
-                                backgroundColor: slice.colour,
+                                backgroundColor: "#d97706",
                               }}
                             />
                           </div>
@@ -97,38 +98,16 @@ export default function FinanceOverviewPage() {
                   )}
                 </div>
               </section>
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <div>
-                    <h2 className={styles.panelTitle}>Plans this period</h2>
-                    <p className={styles.panelDescription}>A warning only; ETHOS never changes your records for you.</p>
-                  </div>
-                </div>
-                <div className={styles.panelBody}>
-                  {data.overview.budgetStatuses.length === 0 ? (
-                    <p className={styles.meta}>No budgets yet. Add one in Budgets.</p>
-                  ) : (
-                    <div className={styles.stack}>
-                      {data.overview.budgetStatuses.map((status) => (
-                        <div key={status.budget.id}>
-                          <div className={styles.meta}>
-                            {status.label} · {formatFinanceMoney(status.actual, currency)} of {formatFinanceMoney(status.planned, currency)}
-                            {status.isOver ? <strong className={styles.errorText}> · over plan</strong> : null}
-                          </div>
-                          <div className={styles.progressTrack}>
-                            <div
-                              className={`${styles.progressFill} ${status.isOver ? styles.progressOver : ""}`}
-                              style={{ width: `${Math.min(100, status.utilisation * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </section>
+              <FinanceInsights insights={data.overview.insights} />
             </div>
-            <FinanceInsights insights={data.overview.insights} />
+            <details className={styles.collapsePanel}>
+              <summary className={styles.collapseSummary}>How {data.monthPage.label.split(" ")[0]} started</summary>
+              <FinanceMonthOpening page={data.monthPage} currency={currency} />
+            </details>
+            <details className={styles.collapsePanel}>
+              <summary className={styles.collapseSummary}>Finance preferences · {currency}</summary>
+              <FinancePreferencesCard userId={userId} />
+            </details>
           </>
         ) : null}
       </FinanceStatus>
@@ -142,6 +121,9 @@ export default function FinanceOverviewPage() {
                 Only this month. Use the month selector above to open another page; older months stay intact.
               </p>
             </div>
+            <WorkspaceLink href="/app/finance/transactions" className="text-sm font-medium text-[var(--label-accent)] underline underline-offset-4">
+              View all →
+            </WorkspaceLink>
           </div>
           <div className={styles.panelBody}>
             <FinanceTransactionTable

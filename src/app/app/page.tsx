@@ -176,6 +176,9 @@ export default function OverviewPage() {
   const missedYesterday = pulse?.missedYesterday ?? [];
   const needsAttention = Boolean(pulse && (missedYesterday.length > 0 || pulse.overdueTaskCount > 0));
   const topStreak = pulse && pulse.streaks.length > 0 ? pulse.streaks[0] : null;
+  const nextStreakMilestone = topStreak
+    ? [7, 14, 30, 60, 90, 180, 365].find((m) => m > topStreak.currentStreakDays) ?? null
+    : null;
   const streakRest = pulse ? pulse.streaks.slice(1) : [];
   const habitDays = habits?.today ?? [];
   const focusWeek = focus?.last7Days ?? [];
@@ -450,6 +453,20 @@ export default function OverviewPage() {
                       <p className={styles.streakHeroMeta}>Longest running streak</p>
                     </div>
                   </div>
+                  {nextStreakMilestone ? (
+                    <div className={styles.streakMilestone}>
+                      <span className={styles.streakBar} aria-hidden="true">
+                        <span
+                          className={styles.streakBarFill}
+                          style={{ width: `${Math.max(4, Math.min(100, Math.round((topStreak.currentStreakDays / nextStreakMilestone) * 100)))}%` }}
+                        />
+                      </span>
+                      <p className={styles.streakMilestoneText}>
+                        {nextStreakMilestone - topStreak.currentStreakDays}{" "}
+                        {nextStreakMilestone - topStreak.currentStreakDays === 1 ? "day" : "days"} to a {nextStreakMilestone}-day streak
+                      </p>
+                    </div>
+                  ) : null}
                   {streakRest.length > 0 ? (
                     <>
                       <p className={styles.streakAlsoLabel}>Also active</p>

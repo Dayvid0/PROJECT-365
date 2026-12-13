@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/app/journal" }));
 
 const entry: JournalEntry = {
   id: "one", userId: "journal-qa", title: "A saved entry", body: "Original writing",
-  entryDate: "2026-12-08", tags: ["work"], source: "manual", sourceWeekStart: null,
+  entryDate: "2026-12-08", feeling: null, tags: ["work"], source: "manual", sourceWeekStart: null,
   createdAt: "2026-12-08T03:00:00.000Z", updatedAt: "2026-12-08T03:00:00.000Z",
 };
 
@@ -47,7 +47,7 @@ function showJournal() {
       <QueryClientProvider client={client}><JournalPage /></QueryClientProvider>
     </WorkspaceProvider>,
   );
-  return screen.findByRole("button", { name: /^A saved entry/ });
+  return screen.findByText("A saved entry").then((titleEl) => titleEl.closest("button")!);
 }
 
 function field(name: string) { return screen.getByLabelText(name, { exact: true }); }
@@ -77,8 +77,8 @@ it("retains every field and history filter on Keep editing or save failure, then
   const draft = { "Entry title": "Draft title", "Journal entry": "Private draft", "Date": "2026-12-10", "Tags (comma separated)": "Work, next" };
   for (const [name, value] of Object.entries(draft)) fill(name, value);
   fill("Search journal", "saved");
-  await screen.findByRole("button", { name: /^A saved entry/ });
-  const openHistory = () => fireEvent.click(screen.getByRole("button", { name: /^A saved entry/ }));
+  await screen.findByText("A saved entry");
+  const openHistory = () => fireEvent.click(screen.getByText("A saved entry").closest("button")!);
   const prompt = () => within(screen.getByRole("dialog", { name: "Unsaved journal changes" }));
   openHistory();
   fireEvent.click(prompt().getByRole("button", { name: "Keep editing" }));
@@ -99,7 +99,7 @@ it("retains every field and history filter on Keep editing or save failure, then
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(field("Entry title")).toHaveValue(entry.title);
   expect(writes).toEqual(Array(2).fill({ path: "/api/workspace/journal", payload: {
-    entryDate: draft.Date, title: draft["Entry title"], body: draft["Journal entry"], tags: ["Work", "next"],
+    entryDate: draft.Date, title: draft["Entry title"], body: draft["Journal entry"], feeling: null, tags: ["Work", "next"],
   } }));
   expect(history).toHaveTextContent(entry.title!);
 });

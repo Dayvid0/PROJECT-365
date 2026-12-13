@@ -11,6 +11,7 @@ export const journalEntries = sqliteTable(
     entryDate: text("entry_date").notNull(),
     title: text("title"),
     body: text("body").notNull().default(""),
+    feeling: text("feeling", { enum: ["calm", "grateful", "tired", "anxious", "hopeful"] }),
     tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default([]),
     source: text("source", { enum: ["manual", "weekly_review"] }).notNull().default("manual"),
     sourceWeekStart: text("source_week_start"),

@@ -14,6 +14,14 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { goalProgressPercent, goalProgressText, nextUncompletedMilestone, type Goal } from "@/domain/goals";
 import { useAddGoalLink, useAddGoalProgress, useAddMilestone, useCreateGoal, useDeleteGoal, useDeleteGoalLink, useDeleteMilestone, useGoals, useToggleMilestone, useUpdateGoal } from "@/lib/hooks/use-goals";
+import { useReadingBooks } from "@/lib/hooks/use-reading";
+import { useJournal } from "@/lib/hooks/use-journal";
+import { useFocus } from "@/lib/hooks/use-focus";
+import { useFinance } from "@/lib/hooks/use-finance";
+import { useHabits } from "@/lib/hooks/use-workspace";
+import { focusSecondsByDay } from "@/domain/focus";
+import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
+import { formatFinanceMoney } from "@/domain/finance/format";
 import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
@@ -68,6 +76,20 @@ export default function GoalsPage() {
   const [milestoneTitle, setMilestoneTitle] = useState<Record<string, string>>({});
   const [linkDraft, setLinkDraft] = useState<Record<string, { entityType: string; entityId: string; label: string }>>({});
   const [progressDraft, setProgressDraft] = useState<Record<string, { value: string; note: string }>>({});
+
+  const readingBooks = useReadingBooks(userId).data?.books ?? [];
+  const journalEntries = useJournal(userId).data?.entries ?? [];
+  const focusData = useFocus(userId).data;
+  const financeData = useFinance(userId).data;
+  const { habits: workspaceHabits } = useHabits(userId);
+  const [busySuggestion, setBusySuggestion] = useState<string | null>(null);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
+  const [ownTitle, setOwnTitle] = useState("");
+  const [ownDeadline, setOwnDeadline] = useState("");
+  const [ownLinkHabitId, setOwnLinkHabitId] = useState("none");
+  const [ownError, setOwnError] = useState<string | null>(null);
+
+  const [now] = useState(() => new Date());
 
   const goals = data?.goals ?? [];
   const active = goals.filter((g) => g.status === "active");
@@ -137,6 +159,113 @@ export default function GoalsPage() {
     { label: "Completed / archived", items: done },
   ].filter((g) => g.items.length > 0);
 
+  // Suggestions built only from records the user already has (redesign 2026-12-13).
+  // Nothing is created until "Create goal" is pressed; existing titles are not duplicated.
+  type GoalSuggestion = {
+    id: string; chip: string; title: string; baseline: string; pct: number; note: string;
+    payload: { title: string; description: string | null; targetValue: number; currentValue: number; unit: string; startDate: string; targetDate: string | null; reviewNote: string | null };
+  };
+  const suggestions: GoalSuggestion[] = [];
+  {
+    const book = [...readingBooks]
+      .filter((b) => b.totalPages > b.currentPage)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (book) {
+      const left = book.totalPages - book.currentPage;
+      const pct = Math.round((book.currentPage / book.totalPages) * 100);
+      const cutoff = new Date(now); cutoff.setDate(cutoff.getDate() - 14);
+      const cutoffKey = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}-${String(cutoff.getDate()).padStart(2, "0")}`;
+      const pages14 = (book.sessions ?? []).filter((s) => s.date >= cutoffKey).reduce((sum, s) => sum + s.pagesRead, 0);
+      const pace = pages14 / 14;
+      const eta = pace > 0 ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(now.getTime() + Math.ceil(left / pace) * 86_400_000)) : null;
+      suggestions.push({
+        id: "reading", chip: "Reading", title: `Finish ${book.title}`,
+        baseline: `Page ${book.currentPage} of ${book.totalPages} · ${pct}% · ${left} pages left`, pct,
+        note: eta ? `At your recent pace you'd finish around ${eta}.` : "Every session moves this forward.",
+        payload: { title: `Finish ${book.title}`, description: null, targetValue: book.totalPages, currentValue: book.currentPage, unit: "pages", startDate: localDate(), targetDate: null, reviewNote: null },
+      });
+    }
+    const streak = (() => {
+      const set = new Set(journalEntries.map((e) => e.entryDate));
+      const cursor = new Date(`${localDate()}T12:00:00`);
+      const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (!set.has(key(cursor))) cursor.setDate(cursor.getDate() - 1);
+      let n = 0;
+      while (set.has(key(cursor))) { n += 1; cursor.setDate(cursor.getDate() - 1); }
+      return n;
+    })();
+    if (streak > 0 && streak < 30) {
+      suggestions.push({
+        id: "journal-streak", chip: "Habit · Journal", title: "Build a 30-day journal streak",
+        baseline: `${streak}-day streak now · ${30 - streak} to go`, pct: Math.round((streak / 30) * 100),
+        note: "Every saved entry checks in the habit.",
+        payload: { title: "Build a 30-day journal streak", description: null, targetValue: 30, currentValue: streak, unit: "days", startDate: localDate(), targetDate: null, reviewNote: null },
+      });
+    }
+    const focusSessions = focusData?.sessions ?? [];
+    const weekMinutes = Math.round(
+      focusSecondsByDay(focusSessions, { endDate: localDate(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", now })
+        .reduce((sum, b) => sum + b.seconds, 0) / 60,
+    );
+    if (weekMinutes > 0 && weekMinutes < 120) {
+      const paused = focusSessions.find((s) => s.status === "paused");
+      const fmtMins = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
+      suggestions.push({
+        id: "focus-week", chip: "Focus", title: "Focus for 2 hours this week",
+        baseline: `${fmtMins(weekMinutes)} this week · ${fmtMins(120 - weekMinutes)} to go`, pct: Math.round((weekMinutes / 120) * 100),
+        note: paused ? `${paused.label || "A session"} is paused at ${Math.floor(paused.durationSeconds / 60)}m ${paused.durationSeconds % 60}s. Resume it first.` : "Timed sessions count toward this goal.",
+        payload: { title: "Focus for 2 hours this week", description: null, targetValue: 120, currentValue: weekMinutes, unit: "minutes", startDate: localDate(), targetDate: null, reviewNote: null },
+      });
+    }
+    const budgets = financeData?.overview?.budgetStatuses ?? [];
+    const plannedTotal = budgets.reduce((sum, b) => sum + b.planned, 0);
+    const spentTotal = budgets.reduce((sum, b) => sum + b.actual, 0);
+    if (plannedTotal > 0) {
+      const currency = financeData?.accounts[0]?.currency ?? FINANCE_DEFAULT_CURRENCY;
+      const pct = Math.round((spentTotal / plannedTotal) * 100);
+      const monthName = now.toLocaleString(undefined, { month: "long" });
+      suggestions.push({
+        id: "finance-plan", chip: "Finance · Plan", title: `Keep ${monthName} spending under ${formatFinanceMoney(plannedTotal, currency)}`,
+        baseline: `${formatFinanceMoney(spentTotal, currency)} spent · ${pct}% of plan`, pct: Math.min(100, pct),
+        note: "A warning only. Records are never changed for you.",
+        payload: { title: `Keep ${monthName} spending under ${formatFinanceMoney(plannedTotal, currency)}`, description: null, targetValue: plannedTotal, currentValue: spentTotal, unit: currency, startDate: localDate(), targetDate: null, reviewNote: null },
+      });
+    }
+  }
+  const visibleSuggestions = suggestions.filter((s) => !goals.some((g) => g.status === "active" && g.title === s.title));
+
+  async function createFromSuggestion(s: GoalSuggestion) {
+    if (busySuggestion) return;
+    setBusySuggestion(s.id);
+    setSuggestionError(null);
+    try {
+      await create.mutateAsync(s.payload);
+    } catch (error) {
+      setSuggestionError(errorMessage(error));
+    } finally {
+      setBusySuggestion(null);
+    }
+  }
+
+  async function submitOwnGoal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!ownTitle.trim()) { setOwnError("Give your goal a title first."); return; }
+    setOwnError(null);
+    try {
+      const { goal } = await create.mutateAsync({
+        title: ownTitle.trim(), description: null, targetValue: null, currentValue: 0, unit: null,
+        startDate: localDate(), targetDate: ownDeadline || null, reviewNote: null,
+      });
+      if (ownLinkHabitId !== "none") {
+        const habit = workspaceHabits.find((h) => h.id === ownLinkHabitId);
+        if (habit) await addLink.mutateAsync({ goalId: goal.id, entityType: "habit", entityId: habit.id, label: habit.name });
+      }
+      setOwnTitle(""); setOwnDeadline(""); setOwnLinkHabitId("none");
+    } catch (error) {
+      setOwnError(errorMessage(error));
+    }
+  }
+
   return (
     <div className={cn("space-y-6", styles.page)}>
       <GrowSectionNav />
@@ -156,11 +285,13 @@ export default function GoalsPage() {
         <p className="text-sm text-destructive">Could not load goals.</p>
       ) : goals.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-            <Target className="size-8 text-muted-foreground" />
-            <div>
-              <p className="font-serif text-xl">No goals yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Create one to give your effort a direction.</p>
+          <CardContent className="flex flex-wrap items-center gap-4 py-5">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent-wash)]">
+              <Target className="size-5 text-[var(--label-accent)]" />
+            </span>
+            <div className="min-w-48 flex-1">
+              <p className="font-serif text-xl font-medium">No goals yet</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">Create one to give your effort a direction.</p>
             </div>
             <Button onClick={(event) => openGoal(event.currentTarget)}><Plus className="size-4" /> New goal</Button>
           </CardContent>
@@ -410,6 +541,74 @@ export default function GoalsPage() {
           ))}
         </div>
       )}
+
+      {visibleSuggestions.length > 0 ? (
+        <section className="space-y-3" aria-label="Suggested goals">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-serif text-xl font-medium">Start from your own progress</h2>
+            <span className="rounded-full bg-[var(--accent-wash)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--label-accent)]">New</span>
+          </div>
+          <p className="text-sm text-muted-foreground">Suggested from what you already track. Nothing is created until you choose.</p>
+          {suggestionError ? <p role="alert" className="text-sm text-destructive">{suggestionError}</p> : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {visibleSuggestions.map((s) => (
+              <Card key={s.id}>
+                <CardContent className="space-y-3 py-5">
+                  <span className="inline-block rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{s.chip}</span>
+                  <p className="font-serif text-xl leading-snug font-medium">{s.title}</p>
+                  <div>
+                    <p className="text-sm text-muted-foreground">{s.baseline}</p>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                      <div className="h-full rounded-full" style={{ width: `${Math.max(2, s.pct)}%`, backgroundColor: "#d97706" }} />
+                    </div>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{s.note}</p>
+                  <Button type="button" variant="outline" disabled={busySuggestion === s.id || pending} onClick={() => void createFromSuggestion(s)}>
+                    {busySuggestion === s.id ? "Creating…" : "Create goal"}
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <Card>
+        <CardContent className="space-y-4 py-5">
+          <h2 className="font-serif text-xl font-medium">Or write your own</h2>
+          <form onSubmit={(event) => void submitOwnGoal(event)} className="grid gap-3">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="grid gap-1.5">
+                <Label htmlFor="own-goal-title" className="text-xs">Goal</Label>
+                <Input id="own-goal-title" value={ownTitle} onChange={(e) => setOwnTitle(e.target.value)} placeholder="What do you want to achieve?" maxLength={160} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="own-goal-deadline" className="text-xs">Deadline (optional)</Label>
+                <Input id="own-goal-deadline" type="date" value={ownDeadline} onChange={(e) => setOwnDeadline(e.target.value)} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="own-goal-link" className="text-xs">Linked record</Label>
+                <Select value={ownLinkHabitId} onValueChange={setOwnLinkHabitId}>
+                  <SelectTrigger id="own-goal-link" className="w-full" aria-label="Linked record">
+                    <SelectValue placeholder="None" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None</SelectItem>
+                    {workspaceHabits.filter((h) => h.isActive).map((h) => (
+                      <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">Linking reuses an existing habit, book or plan, so nothing is duplicated.</p>
+              <Button type="submit" disabled={pending}>Create goal</Button>
+            </div>
+            {ownError ? <p role="alert" className="text-sm text-destructive">{ownError}</p> : null}
+          </form>
+        </CardContent>
+      </Card>
 
       <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting.current) setOpen(false); }}>
         <DialogContent

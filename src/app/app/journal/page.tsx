@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Plus, Search, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useWorkspaceNavigation } from "@/components/providers/workspace-navigation";
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateJournalEntry, useDeleteJournalEntry, useImportWeeklyJournal, useJournal, useUpdateJournalEntry } from "@/lib/hooks/use-journal";
 import { useHabits, useUpdatePreferences } from "@/lib/hooks/use-workspace";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { celebrateCompletion } from "@/lib/rewards/celebrate";
-import type { JournalEntry } from "@/domain/journal";
+import { JOURNAL_FEELINGS, type JournalEntry, type JournalFeeling } from "@/domain/journal";
 import { errorMessage } from "@/lib/api";
 import { isDirtyJournal, journalEditor, type JournalFields } from "@/lib/journal-editor";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,26 @@ function fmtEntryDate(dateKey: string): string {
   return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(
     new Date(`${dateKey.slice(0, 10)}T12:00:00`)
   );
+}
+
+const JOURNAL_PROMPT = "What gave you energy today?";
+
+function entryDateParts(dateKey: string): { month: string; day: number } {
+  const d = new Date(`${dateKey.slice(0, 10)}T12:00:00`);
+  return { month: d.toLocaleString(undefined, { month: "short" }).toUpperCase(), day: d.getDate() };
+}
+
+function journalDayStreak(dates: Iterable<string>): number {
+  const set = new Set(dates);
+  const cursor = new Date(`${localDate()}T12:00:00`);
+  const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (!set.has(key(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (set.has(key(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
 }
 
 export default function JournalPage() {
@@ -65,7 +85,13 @@ export default function JournalPage() {
   const keepEditingButton = useRef<HTMLButtonElement>(null);
 
   const entries = data?.entries ?? [];
-  const { entryId, fields: { entryDate, title, body, tags } } = editor;
+  const { entryId, fields: { entryDate, title, body, feeling, tags } } = editor;
+  const dayStreak = q.trim() || tag.trim() ? 0 : journalDayStreak(entries.map((e) => e.entryDate));
+  const activeJournalHabits = useMemo(
+    () => [...journalHabits].filter((h) => h.isActive).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)),
+    [journalHabits],
+  );
+  const promptUsed = body.includes(JOURNAL_PROMPT);
   const dirty = isDirtyJournal(editor);
   const canSave = dirty && Boolean(entryDate && body.trim());
   const wordCount = useMemo(() => (body.trim() ? body.trim().split(/\s+/).length : 0), [body]);
@@ -127,7 +153,7 @@ export default function JournalPage() {
     setSaveError(null);
     setDecisionError(null);
     try {
-      const payload = { entryDate, title: title.trim() || null, body: body.trim(), tags: parseTags(tags) };
+      const payload = { entryDate, title: title.trim() || null, body: body.trim(), feeling: (feeling || null) as JournalFeeling | null, tags: parseTags(tags) };
       const { entry } = entryId
         ? await update.mutateAsync({ id: entryId, ...payload })
         : await create.mutateAsync(payload);
@@ -196,13 +222,23 @@ export default function JournalPage() {
         {/* Writing surface. */}
         <Card className="self-start">
           <CardHeader className="gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <p ref={editorLabel} tabIndex={-1} className="scroll-mt-20 text-[0.6875rem] font-semibold tracking-[0.16em] text-[var(--label-accent)] uppercase">
                 {entryId ? "Editing entry" : "New entry"}
               </p>
-              <p role="status" className="text-xs text-muted-foreground">
-                {saving ? "Saving…" : dirty ? "Unsaved changes" : entryId ? "Saved" : "Private"}
-              </p>
+              <div className="flex flex-col items-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {dayStreak > 0 ? (
+                    <span className="rounded-full border border-[var(--label-accent)] bg-[var(--accent-wash)] px-2.5 py-0.5 text-xs font-semibold text-[var(--label-accent)]">
+                      {dayStreak}-day streak
+                    </span>
+                  ) : null}
+                  <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">Private</span>
+                </div>
+                <p role="status" className="text-xs text-muted-foreground">
+                  {saving ? "Saving…" : dirty ? "Unsaved changes" : entryId ? "Saved" : null}
+                </p>
+              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
               <Input
@@ -221,6 +257,43 @@ export default function JournalPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Feeling">
+              <span className="mr-1 text-sm text-muted-foreground">Feeling</span>
+              {JOURNAL_FEELINGS.map((f) => {
+                const selected = feeling === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={selected}
+                    onClick={() => changeField("feeling", selected ? "" : f)}
+                    className={cn(
+                      "rounded-full border px-3 py-1 text-sm capitalize transition-colors disabled:opacity-50",
+                      selected
+                        ? "border-[var(--label-accent)] bg-[var(--accent-wash)] font-semibold text-foreground"
+                        : "border-border text-muted-foreground hover:border-[var(--label-accent)] hover:text-foreground",
+                    )}
+                  >
+                    {f}
+                  </button>
+                );
+              })}
+              <span className="rounded-full bg-[var(--accent-wash)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--label-accent)]">New</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[color-mix(in_oklab,var(--label-accent)_35%,var(--border))] bg-[var(--accent-wash)]/60 px-3 py-2">
+              <p className="text-sm text-foreground">
+                <strong>Prompt</strong> · {JOURNAL_PROMPT}
+              </p>
+              <button
+                type="button"
+                disabled={busy || promptUsed}
+                onClick={() => changeField("body", body.trim() ? `${JOURNAL_PROMPT}\n\n${body}` : `${JOURNAL_PROMPT}\n\n`)}
+                className="text-sm font-semibold text-[var(--label-accent)] underline underline-offset-4 disabled:no-underline disabled:opacity-60"
+              >
+                {promptUsed ? "Added" : "Use prompt"}
+              </button>
+            </div>
             <Textarea
               aria-label="Journal entry"
               value={body}
@@ -230,40 +303,36 @@ export default function JournalPage() {
               maxLength={12000}
               className={cn("min-h-[44vh] resize-y border-0 bg-transparent px-0 text-base leading-[1.75rem] shadow-none focus-visible:ring-0", styles.journalBody)}
             />
-            <div className="grid gap-1.5">
-              <Label htmlFor="journal-tags" className="text-xs">Tags (comma separated)</Label>
-              <Input id="journal-tags" value={tags} readOnly={busy} onChange={(e) => changeField("tags", e.target.value)} placeholder="reflection, work" />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="journal-habit-link" className="text-xs">Habit checked in on save</Label>
-              <Select
-                value={linkedJournalHabitId ?? "none"}
-                disabled={busy || updatePreferences.isPending}
-                onValueChange={(value) =>
-                  updatePreferences.mutate({ journalHabitId: value === "none" ? null : value })
-                }
-              >
-                <SelectTrigger id="journal-habit-link" className="w-full max-w-xs" aria-label="Habit checked in on journal save">
-                  <SelectValue placeholder="No linked habit" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No linked habit</SelectItem>
-                  {linkedJournalHabitId && !journalHabits.some((habit) => habit.id === linkedJournalHabitId) ? (
-                    <SelectItem value={linkedJournalHabitId}>Linked habit (unavailable)</SelectItem>
-                  ) : null}
-                  {[...journalHabits]
-                    .filter((habit) => habit.isActive)
-                    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-                    .map((habit) => (
-                      <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {linkedJournalHabitId
-                  ? "Saving an entry marks this habit done for that entry's date."
-                  : "Link a habit and saving an entry will check it in automatically."}
-              </p>
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+              <div className="grid min-w-56 flex-1 gap-1.5">
+                <Label htmlFor="journal-tags" className="text-xs">Tags (comma separated)</Label>
+                <Input id="journal-tags" value={tags} readOnly={busy} onChange={(e) => changeField("tags", e.target.value)} placeholder="reflection, work" />
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="grid gap-0.5">
+                  <Label htmlFor="journal-habit-link" className="text-sm font-medium">Mark Journal done when I save</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {activeJournalHabits.length === 0
+                      ? "No habits yet — saving won't check anything in."
+                      : "Counts for that entry's date."}
+                  </p>
+                </div>
+                <Switch
+                  id="journal-habit-link"
+                  checked={Boolean(linkedJournalHabitId)}
+                  disabled={busy || updatePreferences.isPending || activeJournalHabits.length === 0}
+                  onCheckedChange={(checked) => {
+                    if (!checked) {
+                      updatePreferences.mutate({ journalHabitId: null });
+                      return;
+                    }
+                    const pick =
+                      activeJournalHabits.find((h) => /journal/i.test(h.name)) ?? activeJournalHabits[0];
+                    if (pick) updatePreferences.mutate({ journalHabitId: pick.id });
+                  }}
+                  aria-label="Mark Journal habit done when I save"
+                />
+              </div>
             </div>
             {saveError ? <p role="alert" className="text-sm text-destructive">{saveError}</p> : null}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
@@ -298,10 +367,10 @@ export default function JournalPage() {
 
           <Card size="sm">
             <CardHeader className="gap-1">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <BookOpen className="size-4 text-muted-foreground" /> Entries
-              </p>
-              <p className="text-xs text-muted-foreground">{entries.length} {entries.length === 1 ? "entry" : "entries"}</p>
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="font-serif text-lg font-medium">Entries</h3>
+                <span className="text-xs text-muted-foreground">{entries.length} {entries.length === 1 ? "entry" : "entries"}</span>
+              </div>
             </CardHeader>
             <CardContent className="space-y-1">
               {isLoading ? (
@@ -332,12 +401,20 @@ export default function JournalPage() {
                         }}
                         className="min-w-0 flex-1 px-2.5 py-2 text-left"
                       >
-                        <p className="truncate text-sm font-medium">{entry.title || "Untitled entry"}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{fmtEntryDate(entry.entryDate)}</p>
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{entry.body}</p>
-                        {entry.tags.length ? (
-                          <p className="mt-1 truncate text-xs text-[var(--label-accent)]">{entry.tags.map((t) => `#${t}`).join(" ")}</p>
-                        ) : null}
+                        <span className="flex items-start gap-3">
+                          <span className="w-9 shrink-0 text-center">
+                            <span className="block text-[0.625rem] font-bold tracking-[0.14em] text-[var(--label-accent)]">{entryDateParts(entry.entryDate).month}</span>
+                            <span className="block font-serif text-2xl leading-none font-medium">{entryDateParts(entry.entryDate).day}</span>
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{entry.title || "Untitled entry"}</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{fmtEntryDate(entry.entryDate)}{entry.feeling ? ` · ${entry.feeling}` : ""}</span>
+                            <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">{entry.body}</span>
+                            {entry.tags.length ? (
+                              <span className="mt-1 block truncate text-xs text-[var(--label-accent)]">{entry.tags.map((t) => `#${t}`).join(" ")}</span>
+                            ) : null}
+                          </span>
+                        </span>
                       </button>
                       <Button
                         variant="ghost"

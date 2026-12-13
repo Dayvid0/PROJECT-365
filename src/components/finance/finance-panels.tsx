@@ -21,6 +21,7 @@ import {
 import { FINANCE_TRANSACTION_LABELS } from "@/domain/finance/constants";
 import type {
   FinanceAccount,
+  FinanceBudgetStatus,
   FinanceCategory,
   FinanceInsight,
   FinanceMetric,
@@ -157,6 +158,81 @@ export function FinanceKpis({ metrics, currency }: { metrics: FinanceMetric[]; c
   );
 }
 
+export function FinanceNetWorthPlan({ page, currency, budgets }: { page: FinanceMonthPage; currency: string; budgets: FinanceBudgetStatus[] }) {
+  const money = (value: number) => formatFinanceMoney(value, currency);
+  const monthName = page.label.split(" ")[0] ?? page.label;
+  const other = page.openingAssets - page.openingLiquidCash - page.openingSavings;
+  const plannedTotal = budgets.reduce((sum, b) => sum + b.planned, 0);
+  const spentTotal = budgets.reduce((sum, b) => sum + b.actual, 0);
+  const pct = plannedTotal > 0 ? Math.round((spentTotal / plannedTotal) * 100) : null;
+
+  return (
+    <div className={styles.netWorthRow}>
+      <section className={styles.netWorthCard} aria-label="Net worth">
+        <p className={styles.netWorthLabel}>Net worth on {monthName} 1</p>
+        <p className={styles.netWorthValue}>{money(page.openingNetWorth)}</p>
+        <dl className={styles.netWorthSubs}>
+          <div>
+            <dt>Recorded cash</dt>
+            <dd>{money(page.openingLiquidCash)}</dd>
+          </div>
+          <div>
+            <dt>Savings balance</dt>
+            <dd>{money(page.openingSavings)}</dd>
+          </div>
+          <div>
+            <dt>Loans still unpaid</dt>
+            <dd className={styles.netWorthDebt}>− {money(page.openingDebt)}</dd>
+          </div>
+        </dl>
+        <p className={styles.netWorthNote}>
+          {other === 0 ? "Cash + savings − loans." : "Assets minus loans, including other holdings."}{" "}
+          Bank &amp; mobile money: {money(page.openingLiquidCash - page.openingCashOnHand)}.
+        </p>
+      </section>
+      <section className={styles.panel} aria-label="Plan this period">
+        <div className={styles.panelHeader}>
+          <div>
+            <p className={styles.kpiLabel}>Plan this period</p>
+          </div>
+        </div>
+        <div className={styles.panelBody}>
+          {pct === null ? (
+            <>
+              <p className={styles.planPct}>No plan yet</p>
+              <p className={styles.panelDescription}>
+                Add a budget and ETHOS will show how much of it this period has used.{" "}
+                <WorkspaceLink href="/app/finance/budgets" className="underline underline-offset-2">Add a budget</WorkspaceLink>
+              </p>
+            </>
+          ) : (
+            <>
+              <p className={styles.planPct}>{pct}<span className={styles.planPctUnit}>% used</span></p>
+              <div className={styles.progressTrack} aria-hidden="true">
+                <div className={styles.progressFill} style={{ width: `${Math.min(100, pct)}%` }} />
+              </div>
+              <p className={styles.panelDescription}>
+                {money(spentTotal)} of {money(plannedTotal)} spent. A warning only; ETHOS never changes your records for you.
+              </p>
+              {budgets.slice(0, 3).map((status) => (
+                <div key={status.budget.id} className={styles.planBudgetRow}>
+                  <div className={styles.meta}>
+                    {status.label} · {money(status.actual)} of {money(status.planned)}
+                    {status.isOver ? <strong className={styles.errorText}> · over plan</strong> : null}
+                  </div>
+                  <div className={styles.progressTrack}>
+                    <div className={`${styles.progressFill} ${status.isOver ? styles.progressOver : ""}`} style={{ width: `${Math.min(100, status.utilisation * 100)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 const axisStyle = { fontSize: 11, fill: "var(--muted-foreground)" };
 
 export function FinanceCharts({
@@ -184,8 +260,8 @@ export function FinanceCharts({
                 <YAxis tick={axisStyle} tickFormatter={(value) => `${Math.round(value / 1000)}k`} />
                 <Tooltip formatter={(value) => formatFinanceMoney(Number(value))} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="income" name="Income" fill="var(--sage)" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="expense" name="Spending" fill="var(--color-partial)" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="income" name="Income" fill="#2e7d4f" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="expense" name="Spending" fill="#d97706" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -206,8 +282,8 @@ export function FinanceCharts({
                 <XAxis dataKey="label" tick={axisStyle} />
                 <YAxis tick={axisStyle} tickFormatter={(value) => `${Math.round(value / 1000)}k`} />
                 <Tooltip formatter={(value) => formatFinanceMoney(Number(value))} />
-                <Area type="monotone" dataKey="expense" name="Spending" stroke="var(--color-partial)" fill="color-mix(in oklab, var(--color-partial) 22%, transparent)" strokeWidth={2} />
-                <Area type="monotone" dataKey="income" name="Income" stroke="var(--sage)" fill="color-mix(in oklab, var(--sage) 16%, transparent)" strokeWidth={2} />
+                <Area type="monotone" dataKey="expense" name="Spending" stroke="#d97706" fill="color-mix(in oklab, #d97706 22%, transparent)" strokeWidth={2} />
+                <Area type="monotone" dataKey="income" name="Income" stroke="#2e7d4f" fill="color-mix(in oklab, #2e7d4f 16%, transparent)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -218,7 +294,6 @@ export function FinanceCharts({
 }
 
 export function FinanceInsights({ insights }: { insights: FinanceInsight[] }) {
-  if (insights.length === 0) return null;
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
@@ -228,6 +303,7 @@ export function FinanceInsights({ insights }: { insights: FinanceInsight[] }) {
         </div>
       </div>
       <div className={styles.panelBody}>
+        {insights.length === 0 ? <p className={styles.meta}>No notable changes in this period.</p> : null}
         <div className={styles.insightList}>
           {insights.map((insight) => (
             <div key={insight.id} className={cn(styles.insight, insight.tone === "attention" && styles.insightAttention)}>

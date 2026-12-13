@@ -750,11 +750,13 @@ const journalTitleSchema = z.string().trim().max(160);
 const journalBodySchema = z.string().trim().min(1, "Journal entry cannot be empty.").max(12000);
 const journalTagSchema = z.string().trim().min(1).max(40);
 const journalTagsSchema = z.array(journalTagSchema).max(12).default([]);
+const journalFeelingSchema = z.enum(["calm", "grateful", "tired", "anxious", "hopeful"]);
 
 export const createJournalEntrySchema = z.object({
   entryDate: dateSchema,
   title: journalTitleSchema.nullable().optional(),
   body: journalBodySchema,
+  feeling: journalFeelingSchema.nullable().optional(),
   tags: z.array(journalTagSchema).max(12).optional(),
 }).strict();
 
@@ -762,6 +764,7 @@ export const updateJournalEntrySchema = z.object({
   entryDate: dateSchema.optional(),
   title: journalTitleSchema.nullable().optional(),
   body: journalBodySchema.optional(),
+  feeling: journalFeelingSchema.nullable().optional(),
   tags: z.array(journalTagSchema).max(12).optional(),
 }).strict().refine((v) => Object.keys(v).length > 0, "No changes supplied.");
 

@@ -65,5 +65,7 @@ export const FINANCE_CATEGORY_LABELS: Record<string, string> = {
 
 export function financeCategoryLabel(key: string | null): string {
   if (!key) return "Uncategorised";
-  return FINANCE_CATEGORY_LABELS[key] ?? key.replaceAll("_", " ");
+  // Seeded categories carry `seed-category-<key>` ids; label from the bare key.
+  const bare = key.startsWith("seed-category-") ? key.slice("seed-category-".length) : key;
+  return FINANCE_CATEGORY_LABELS[bare] ?? bare.replaceAll("_", " ");
 }

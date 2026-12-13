@@ -896,3 +896,129 @@
     white-space: normal;
   }
 }
+
+/* Redesign (owner): net-worth hero row, amber quick entry, collapsed sections. */
+.quickPanel {
+  border: 1.5px solid color-mix(in oklab, #d97706 65%, var(--border));
+}
+
+.netWorthRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.netWorthCard {
+  padding: 1.15rem 1.25rem 1rem;
+  border: 1px solid #171719;
+  border-radius: 0.6rem;
+  background: #171719;
+  color: #f5f1e8;
+  box-shadow: 0 14px 34px color-mix(in oklab, var(--ink) 10%, transparent);
+}
+
+.netWorthLabel {
+  margin: 0;
+  color: #b5b0a7;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.netWorthValue {
+  margin: 0.45rem 0 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.netWorthSubs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1rem 0 0;
+}
+
+.netWorthSubs dt {
+  color: #b5b0a7;
+  font-size: 0.75rem;
+}
+
+.netWorthSubs dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.netWorthDebt { color: #ff9d8a; }
+
+.netWorthNote {
+  margin: 0.9rem 0 0;
+  color: #b5b0a7;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.planPct {
+  margin: 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.9rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.planPctUnit {
+  font-size: 0.95rem;
+  color: var(--muted-foreground);
+}
+
+.planBudgetRow { margin-top: 0.65rem; }
+
+.collapsePanel {
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.collapseSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.collapseSummary::-webkit-details-marker { display: none; }
+
+.collapseSummary::after {
+  content: "▾";
+  color: var(--muted-foreground);
+  transition: rotate 0.15s ease;
+}
+
+.collapsePanel[open] .collapseSummary::after { rotate: 180deg; }
+
+.collapsePanel[open] .collapseSummary { border-bottom: 1px solid var(--border); }
+
+.collapsePanel .panel {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 760px) {
+  .netWorthRow { grid-template-columns: minmax(0, 1fr); }
+  .netWorthSubs { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+}

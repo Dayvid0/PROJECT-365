@@ -35,11 +35,11 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Journal
 
-- **Journal** — Private journal entries (date/title/body/tags), search/filter, edit/delete, explicit import from weekly review reflection, and an optional linked habit: saving an entry auto-checks that habit in (complete) for the entry's date. Unsaved edits prompt before switching entries or leaving via workspace navigation; supported browsers warn before a document unload. Unsaved text is not stored or synced, and same-document recovery is limited to the current signed-in workspace in memory. (Live)
+- **Journal** — Private journal entries (date/title/body/feeling/tags) in a writing-first ruled-paper editor with a streak chip, optional Feeling row and writing prompt, search/filter, edit/delete, explicit import from weekly review reflection, and a "Mark Journal done when I save" switch for the linked habit: saving an entry auto-checks that habit in (complete) for the entry's date. Unsaved edits prompt before switching entries or leaving via workspace navigation; supported browsers warn before a document unload. Unsaved text is not stored or synced, and same-document recovery is limited to the current signed-in workspace in memory. (Live)
 
 ## Goals
 
-- **Goals (personal)** — Personal goals (distinct from finance savings/debt) with dates, progress history, milestones, status, review notes and lightweight record links. The create/edit dialog keeps its header and actions outside the scrolling fields and retains input on failed saves. (Live)
+- **Goals (personal)** — Personal goals (distinct from finance savings/debt) with dates, progress history, milestones, status, review notes and lightweight record links. Suggestions built from existing progress (book to finish, journal streak, weekly focus, monthly spending plan) create goals only on explicit confirmation and never duplicate an active title; an inline "write your own" form sits below the list. The create/edit dialog keeps its header and actions outside the scrolling fields and retains input on failed saves. (Live)
 
 ## Focus & insights
 
@@ -75,7 +75,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Finance
 
-- **Finance workspace** — Accounts, transactions, budgets, debts, goals, reports; finance preferences (currency/balance anchors/budget anchor day), payment methods, subscriptions/recurring obligations, and expense calendar summary. (Live)
+- **Finance workspace** — Accounts, transactions, budgets, debts, goals, reports; finance preferences (currency/balance anchors/budget anchor day), payment methods, subscriptions/recurring obligations, and expense calendar summary. Overview order: net-worth-on-the-1st hero card (recorded cash + savings − loans) beside an aggregate plan-used card, amber-outlined quick entry, income-vs-spending (green/amber) and spending-trend charts, spending-by-category beside "What changed", this month's records table, then collapsed month-opening and preferences sections. (Live)
 - **Manual opening balances** — Account opening balances editable; balances rederived from ledger. (Live)
 - **Finance import/export** — Workbook import/preview/commit flows; finance data included in workspace backup/export. (Live)
 
@@ -87,7 +87,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Navigation (WP1 consolidation)
 
-- **Grouped app shell** — Expandable 220px workspace rail from 1024px. Below it, a floating pill navigation bar (Overview / Plan / Habits / Finance / More) with a pill-shaped selected state; Plan opens a named Tasks / Planner / Focus sheet, and More holds Grow, Review, Community and available utilities. Only the actual destination link is marked current. Existing routes and access rules are preserved. (Live)
+- **Grouped app shell** — Expandable 220px workspace rail from 1024px. Below it, a floating frosted-glass pill navigation bar (Overview / Plan / Habits / Finance / More; ~72% canvas fill, 24px blur, translucent amber selected pill, soft fade above the bar, solid fallbacks without blur support or under reduced transparency); Plan opens a named Tasks / Planner / Focus sheet, and More holds Grow, Review, Community and available utilities. Only the actual destination link is marked current. Existing routes and access rules are preserved. The PWA splash and route loading screen use a light cream background with the ETHOS mark and an "opening your workspace" message. (Live)
 - **Section sub-navigation** — Shared section navs for Habits (Today/Manage/History), Grow (Goals/Journal/Reading & library), and Review (Insights/Habit analytics); Finance keeps its existing subsection nav. (Live)
 
 ## Developer/ops notes
@@ -98,6 +98,8 @@ Living reference for what the product currently includes. Update this file when 
 - **Preview routes** — `/app/preview` is an intentional, reversible concept surface; `/app/preview/reading` permanently redirects to the confirmed Reading hub at `/app/reading`.
 
 ## Recently added (update this section as work lands)
+
+- 2026-12-13: Owner redesigns implemented — Finance overview reordered (net-worth hero + plan card, amber quick entry, green/amber charts, category/what-changed, records, collapsed opening/preferences; seeded category labels fixed); Goals gains progress-based suggestions and an inline create form; Journal gains an optional Feeling field (migration 0028), writing prompt, streak chip, save-switch and date-block history; compact nav becomes frosted glass with amber selected pill; streak card gains a milestone bar; PWA splash/loading screens move to a light cream branded treatment.
 
 - 2026-12-13: Compact (below-1024px) workspace navigation is now a floating pill bar with translucent blurred surface, soft shadow, and a pill-shaped selected item, replacing the full-width bottom bar; destinations, sheets, badges, and focus behavior are unchanged.
 

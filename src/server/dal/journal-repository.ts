@@ -14,6 +14,31 @@ import {
 } from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
 
+let journalFeelingSchemaPromise: Promise<void> | null = null;
+
+async function ensureJournalFeelingSchema(): Promise<void> {
+  if (journalFeelingSchemaPromise) return journalFeelingSchemaPromise;
+  journalFeelingSchemaPromise = (async () => {
+    try {
+      await db.run(sql.raw("ALTER TABLE `journal_entries` ADD COLUMN `feeling` text"));
+    } catch (error) {
+      const parts: string[] = [];
+      let current: unknown = error;
+      while (current) {
+        parts.push(current instanceof Error ? current.message : String(current));
+        current = (current as { cause?: unknown } | null)?.cause;
+      }
+      if (!/duplicate column/i.test(parts.join(" "))) throw error;
+    }
+  })();
+  try {
+    await journalFeelingSchemaPromise;
+  } catch (error) {
+    journalFeelingSchemaPromise = null;
+    throw error;
+  }
+}
+
 function toEntry(row: JournalEntryRow): JournalEntry {
   return {
     id: row.id,
@@ -21,6 +46,7 @@ function toEntry(row: JournalEntryRow): JournalEntry {
     entryDate: row.entryDate,
     title: row.title ?? null,
     body: row.body,
+    feeling: row.feeling ?? null,
     tags: (row.tags ?? []) as string[],
     source: row.source,
     sourceWeekStart: row.sourceWeekStart ?? null,
@@ -78,6 +104,7 @@ export class JournalRepository {
   }
 
   async list(userId: string, opts?: { q?: string; tag?: string; from?: string; to?: string; limit?: number }): Promise<JournalEntry[]> {
+    await ensureJournalFeelingSchema();
     const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 200);
     const conditions = [eq(journalEntries.userId, userId)];
     if (opts?.from) conditions.push(sql`${journalEntries.entryDate} >= ${opts.from}`);
@@ -99,12 +126,14 @@ export class JournalRepository {
   }
 
   async get(userId: string, id: string): Promise<JournalEntry> {
+    await ensureJournalFeelingSchema();
     const [row] = await db.select().from(journalEntries).where(and(eq(journalEntries.userId, userId), eq(journalEntries.id, id))).limit(1);
     if (!row) throw new NotFoundError("Journal entry not found.");
     return toEntry(row);
   }
 
   async create(userId: string, input: CreateJournalEntryInput): Promise<JournalEntry> {
+    await ensureJournalFeelingSchema();
     const now = new Date();
     const [row] = await db.insert(journalEntries).values({
       id: ulid(),
@@ -112,6 +141,7 @@ export class JournalRepository {
       entryDate: input.entryDate,
       title: input.title?.trim() || null,
       body: input.body.trim(),
+      feeling: input.feeling ?? null,
       tags: normalizeJournalTags(input.tags ?? []),
       source: "manual",
       sourceWeekStart: null,
@@ -129,6 +159,7 @@ export class JournalRepository {
     if (patch.entryDate !== undefined) values.entryDate = patch.entryDate;
     if (patch.title !== undefined) values.title = patch.title?.trim() || null;
     if (patch.body !== undefined) values.body = patch.body.trim();
+    if (patch.feeling !== undefined) values.feeling = patch.feeling;
     if (patch.tags !== undefined) values.tags = normalizeJournalTags(patch.tags);
     await db.update(journalEntries).set(values).where(and(eq(journalEntries.userId, userId), eq(journalEntries.id, id)));
     const saved = await this.get(userId, id);

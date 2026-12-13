@@ -71,6 +71,17 @@ async function reconcileFocusTargetMinutes(client) {
   });
 }
 
+async function reconcileJournalFeeling(client) {
+  await reconcileAddColumn(client, {
+    tag: "0028_journal_feeling",
+    table: "journal_entries",
+    columnName: "feeling",
+    expectedSql: "ALTER TABLE `journal_entries` ADD `feeling` text;",
+    matchesColumn: (column) =>
+      String(column.type).toUpperCase() === "TEXT" && Number(column.notnull) === 0,
+  });
+}
+
 async function reconcileJournalHabitLink(client) {
   await reconcileAddColumn(client, {
     tag: "0026_journal_habit_link",
@@ -93,6 +104,7 @@ async function main() {
     await reconcileWeekStart(client);
     await reconcileJournalHabitLink(client);
     await reconcileFocusTargetMinutes(client);
+    await reconcileJournalFeeling(client);
     await migrate(drizzle(client), config);
     console.log("Database migrations are up to date.");
   } finally {

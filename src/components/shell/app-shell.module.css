@@ -153,6 +153,12 @@
   font-weight: 600;
 }
 
+/* Compact bar active tab: translucent amber pill with dark label text. */
+.compactItem[data-active] {
+  background: color-mix(in oklab, #f2c744 55%, transparent);
+  color: #171719;
+}
+
 .destination[data-active] svg { color: inherit; }
 .destination[data-active]::before {
   position: absolute;
@@ -237,7 +243,9 @@
   width: 100%;
   max-width: var(--ws-content-max);
   margin-inline: auto;
-  padding: var(--ws-gutter) max(var(--ws-gutter), env(safe-area-inset-right)) calc(var(--ethos-compact-bar-size, var(--ws-compact-bar-size)) + 1rem) max(var(--ws-gutter), env(safe-area-inset-left));
+  /* Occupied bar space (measured, incl. float gap) + 2rem ≈ 104px total so the
+     last row of any list clears the floating translucent bar. */
+  padding: var(--ws-gutter) max(var(--ws-gutter), env(safe-area-inset-right)) calc(var(--ethos-compact-bar-size, var(--ws-compact-bar-size)) + 2rem) max(var(--ws-gutter), env(safe-area-inset-left));
   scroll-margin-block-start: .25rem;
 }
 
@@ -259,13 +267,42 @@
   margin-inline: auto;
   min-height: var(--ws-control-touch);
   padding: .375rem;
-  border: 1px solid var(--chrome-border);
+  border: 1px solid rgb(255 255 255 / 45%);
   border-radius: 999px;
-  background: color-mix(in oklab, var(--chrome) 84%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
+  /* Frosted glass tuned for legibility: ~72% canvas fill (cream in light mode,
+     near-black in dark mode) under a 24px blur — labels stay readable over both
+     light cards and dark surfaces like the Focus timer. */
+  background: color-mix(in oklab, var(--ws-canvas) 72%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
   box-shadow: 0 12px 32px rgb(11 11 13 / 22%), 0 2px 8px rgb(11 11 13 / 12%);
   color: var(--chrome-foreground);
+}
+
+/* Soft fade above the floating bar so content melts into it instead of
+   hard-cutting underneath. */
+.compactNav::before {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: 2.75rem;
+  border-radius: 999px 999px 0 0;
+  background: linear-gradient(to top, color-mix(in oklab, var(--ws-canvas) 45%, transparent), transparent);
+  content: "";
+  pointer-events: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .compactNav { background: var(--ws-canvas); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .compactNav {
+    background: var(--ws-canvas);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .compactNav::before { display: none; }
 }
 
 .compactItem {
@@ -366,4 +403,6 @@
   .destination[data-active], .compactItem[data-active] { color: CanvasText; }
   .destination[data-active]::before { border-color: Highlight; }
   .compactNav { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .compactNav::before { display: none; }
+  .compactItem[data-active] { background: Highlight; color: HighlightText; }
 }
