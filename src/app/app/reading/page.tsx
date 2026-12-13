@@ -1635,86 +1635,70 @@ export default function ReadingHubPreviewPage() {
             </CardContent>
           </Card>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card className="border-border bg-card">
-              <CardHeader>
-                <CardTitle>Reading log</CardTitle>
-                <CardDescription>Dated sessions for this book.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {sessions.length === 0 ? (
-                  <div className={styles.empty}>No reading sessions yet.</div>
-                ) : (
-                  [...sessions]
-                    .sort((a, b) => b.date.localeCompare(a.date))
-                    .map((session) => (
-                      <div className={styles.statusRow} key={session.id}>
-                        <div>
-                          <p className={styles.statusLabel}>
-                            Pages {session.startPage} → {session.endPage}
-                          </p>
-                          <p className={styles.statusHint}>
-                            {new Date(`${session.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}
-                            {session.minutes ? ` · ${session.minutes} min` : ` · ${session.pagesRead} pages`}
-                            {session.note ? ` · ${session.note}` : ""}
-                          </p>
-                        </div>
-                      </div>
-                    ))
-                )}
-              </CardContent>
-            </Card>
+          <Card className="border-border bg-card">
+            <CardHeader>
+              <CardTitle className="font-[var(--font-newsreader)] text-2xl">Daily reading rule</CardTitle>
+              <CardDescription>What counts as a qualifying reading day.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <CompletionRuleControls
+                key={`${accountBook?.id ?? "none"}:${completionRule}`}
+                rule={completionRule}
+                disabled={!accountBook || updateBook.isPending}
+                onChange={(rule) => void changeCompletionRule(rule)}
+              />
+              <div className="border-t border-border pt-3">
+                <p className="text-xs font-medium text-muted-foreground">Linked habit</p>
+                <Select
+                  value={accountBook?.habitId ?? "none"}
+                  onValueChange={(value) => void linkHabit(value)}
+                  disabled={!accountBook || updateBook.isPending}
+                >
+                  <SelectTrigger className="mt-1.5 w-full" aria-label="Linked habit for this book">
+                    <SelectValue placeholder="No linked habit" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No linked habit</SelectItem>
+                    {accountBook?.habitId && !habitOptions.some((habit) => habit.id === accountBook.habitId) ? (
+                      <SelectItem value={accountBook.habitId}>Linked habit (unavailable)</SelectItem>
+                    ) : null}
+                    {habitOptions.map((habit) => (
+                      <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Sessions that meet the rule log a check-in on this habit.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
 
-            <Card className="border-border bg-card">
-              <CardHeader>
-                <CardTitle>Private notes</CardTitle>
-                <CardDescription>Optionally attached to a page.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {notes.length === 0 ? (
-                  <div className={styles.empty}>No private notes yet.</div>
-                ) : (
-                  notes.map((note) => (
-                    <div className={styles.statusRow} key={note.id}>
-                      <div>
-                        <p className={styles.statusLabel}>{note.body}</p>
-                        <p className={styles.statusHint}>
-                          {note.date}
-                          {note.page ? ` · p. ${note.page}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                  ))
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    className="min-w-0 flex-1"
-                    value={noteBody}
-                    onChange={(event) => setNoteBody(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") addNote();
-                    }}
-                    placeholder="Add a private note"
-                    aria-label="Private reading note"
-                  />
-                  <Input
-                    className="w-24"
-                    inputMode="numeric"
-                    min={1}
-                    max={totalPages}
-                    type="number"
-                    value={notePage}
-                    onChange={(event) => setNotePage(event.target.value)}
-                    placeholder="Page"
-                    aria-label="Page for this note (optional)"
-                  />
-                  <Button size="icon" aria-label="Add note" onClick={addNote}>
-                    <Plus className="size-4" />
-                  </Button>
+          <Card className={cn("border-border bg-card", pageStyles.paceCard)}>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-3">
+                <CardTitle className="font-[var(--font-newsreader)] text-2xl">Finish-by pace</CardTitle>
+                <span className="rounded-full px-2.5 py-1 text-[10px] font-semibold" style={{ backgroundColor: "#f6ecd2", color: "#7a5510" }}>
+                  New
+                </span>
+              </div>
+              <CardDescription>
+                {pagesRemaining} pages left. If you read each day:
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {paceRows.map((row) => (
+                <div key={row.label} className={pageStyles.paceRow}>
+                  <span>
+                    <strong>{row.label.split(" · ")[0]}</strong>
+                    {row.label.includes("·") ? <span className="text-muted-foreground"> · {row.label.split(" · ")[1]}</span> : null}
+                  </span>
+                  <strong className="tabular-nums">{row.finish}</strong>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
+              ))}
+            </CardContent>
+          </Card>
+
         </div>
 
         <aside className="space-y-6" aria-label="Shelf, rule and pace">
@@ -1842,71 +1826,89 @@ export default function ReadingHubPreviewPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-border bg-card">
-            <CardHeader>
-              <CardTitle className="font-[var(--font-newsreader)] text-2xl">Daily reading rule</CardTitle>
-              <CardDescription>What counts as a qualifying reading day.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <CompletionRuleControls
-                key={`${accountBook?.id ?? "none"}:${completionRule}`}
-                rule={completionRule}
-                disabled={!accountBook || updateBook.isPending}
-                onChange={(rule) => void changeCompletionRule(rule)}
-              />
-              <div className="border-t border-border pt-3">
-                <p className="text-xs font-medium text-muted-foreground">Linked habit</p>
-                <Select
-                  value={accountBook?.habitId ?? "none"}
-                  onValueChange={(value) => void linkHabit(value)}
-                  disabled={!accountBook || updateBook.isPending}
-                >
-                  <SelectTrigger className="mt-1.5 w-full" aria-label="Linked habit for this book">
-                    <SelectValue placeholder="No linked habit" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">No linked habit</SelectItem>
-                    {accountBook?.habitId && !habitOptions.some((habit) => habit.id === accountBook.habitId) ? (
-                      <SelectItem value={accountBook.habitId}>Linked habit (unavailable)</SelectItem>
-                    ) : null}
-                    {habitOptions.map((habit) => (
-                      <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  Sessions that meet the rule log a check-in on this habit.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className={cn("border-border bg-card", pageStyles.paceCard)}>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <CardTitle className="font-[var(--font-newsreader)] text-2xl">Finish-by pace</CardTitle>
-                <span className="rounded-full px-2.5 py-1 text-[10px] font-semibold" style={{ backgroundColor: "#f6ecd2", color: "#7a5510" }}>
-                  New
-                </span>
-              </div>
-              <CardDescription>
-                {pagesRemaining} pages left. If you read each day:
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {paceRows.map((row) => (
-                <div key={row.label} className={pageStyles.paceRow}>
-                  <span>
-                    <strong>{row.label.split(" · ")[0]}</strong>
-                    {row.label.includes("·") ? <span className="text-muted-foreground"> · {row.label.split(" · ")[1]}</span> : null}
-                  </span>
-                  <strong className="tabular-nums">{row.finish}</strong>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
         </aside>
       </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle>Reading log</CardTitle>
+                <CardDescription>Dated sessions for this book.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {sessions.length === 0 ? (
+                  <div className={styles.empty}>No reading sessions yet.</div>
+                ) : (
+                  [...sessions]
+                    .sort((a, b) => b.date.localeCompare(a.date))
+                    .map((session) => (
+                      <div className={styles.statusRow} key={session.id}>
+                        <div>
+                          <p className={styles.statusLabel}>
+                            Pages {session.startPage} → {session.endPage}
+                          </p>
+                          <p className={styles.statusHint}>
+                            {new Date(`${session.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}
+                            {session.minutes ? ` · ${session.minutes} min` : ` · ${session.pagesRead} pages`}
+                            {session.note ? ` · ${session.note}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                    ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle>Private notes</CardTitle>
+                <CardDescription>Optionally attached to a page.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {notes.length === 0 ? (
+                  <div className={styles.empty}>No private notes yet.</div>
+                ) : (
+                  notes.map((note) => (
+                    <div className={styles.statusRow} key={note.id}>
+                      <div>
+                        <p className={styles.statusLabel}>{note.body}</p>
+                        <p className={styles.statusHint}>
+                          {note.date}
+                          {note.page ? ` · p. ${note.page}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    className="min-w-0 flex-1"
+                    value={noteBody}
+                    onChange={(event) => setNoteBody(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") addNote();
+                    }}
+                    placeholder="Add a private note"
+                    aria-label="Private reading note"
+                  />
+                  <Input
+                    className="w-24"
+                    inputMode="numeric"
+                    min={1}
+                    max={totalPages}
+                    type="number"
+                    value={notePage}
+                    onChange={(event) => setNotePage(event.target.value)}
+                    placeholder="Page"
+                    aria-label="Page for this note (optional)"
+                  />
+                  <Button size="icon" aria-label="Add note" onClick={addNote}>
+                    <Plus className="size-4" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
       <Dialog open={readerOpen} onOpenChange={setReaderOpen}>
         <DialogContent showCloseButton={false} className="flex h-[95dvh] w-full max-w-[95vw] flex-col p-0 sm:w-[95vw] sm:max-w-[95vw]">
