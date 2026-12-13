@@ -1449,7 +1449,7 @@ export default function ReadingHubPreviewPage() {
                           More <span aria-hidden="true">▾</span>
                         </Button>
                         {moreOpen ? (
-                          <div role="menu" aria-label="More book actions" className="absolute right-0 z-20 mt-1 w-52 rounded-lg border border-border bg-popover p-1 shadow-lg">
+                          <div role="menu" aria-label="More book actions" className="absolute right-0 bottom-full z-20 mb-1 w-52 rounded-lg border border-border bg-popover p-1 shadow-lg">
                             <button type="button" role="menuitem" className={pageStyles.menuItem} onClick={() => { setMoreOpen(false); pdfInputRef.current?.click(); }}>
                               {hasPdf ? "Replace PDF" : "Upload PDF"}
                             </button>
