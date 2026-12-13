@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { emailOTP } from "better-auth/plugins";
 import { ulid } from "ulidx";
 import { APP_NAME } from "@/lib/constants";
 import { db } from "./db";
+import { sendVerificationCodeEmail } from "./email";
 import * as schema from "./db/schema";
 
 const isProduction = process.env.NODE_ENV === "production";
@@ -65,6 +67,9 @@ export const auth = betterAuth({
       "/sign-up/email": { window: 60, max: 10 },
       "/request-password-reset": { window: 300, max: 5 },
       "/send-verification-email": { window: 300, max: 5 },
+      "/email-otp/send-verification-otp": { window: 300, max: 5 },
+      "/email-otp/verify-email": { window: 300, max: 10 },
+      "/sign-in/email-otp": { window: 300, max: 10 },
     },
   },
   ...(googleSocialProviders ? { socialProviders: googleSocialProviders } : {}),
@@ -102,7 +107,29 @@ export const auth = betterAuth({
       generateId: () => ulid(),
     },
   },
-  plugins: [nextCookies()],
+  plugins: [
+    // Email verification codes: sent on sign-up (existing accounts stay
+    // sign-in-able while requireEmailVerification remains false, so nobody is
+    // locked out; verification is prompted at sign-up and via the OTP step),
+    // and available as a passwordless sign-in code for existing accounts only.
+    // Enabled only when email sending is configured, so deploying this code
+    // before RESEND_API_KEY is set in the environment changes nothing.
+    ...(process.env.RESEND_API_KEY
+      ? [
+          emailOTP({
+            sendVerificationOTP: async ({ email, otp, type }) => {
+              await sendVerificationCodeEmail({ email, otp, type });
+            },
+            sendVerificationOnSignUp: true,
+            disableSignUp: true,
+            otpLength: 6,
+            expiresIn: 600,
+            allowedAttempts: 3,
+          }),
+        ]
+      : []),
+    nextCookies(),
+  ],
 });
 
 export type BetterAuthSession = typeof auth.$Infer.Session;

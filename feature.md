@@ -10,7 +10,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Core product
 
-- **Authentication & account** — Email/password auth (8-character minimum for new/reset passwords), per-account sign-in lockout (5 consecutive failures lock the account for 15 minutes, tracked uniformly by email) layered under explicit per-endpoint IP rate limits keyed on trusted platform headers, session handling, account settings, delete-account flow. (Live)
+- **Authentication & account** — Email/password auth (8-character minimum for new/reset passwords), per-account sign-in lockout (5 consecutive failures lock the account for 15 minutes, tracked uniformly by email) layered under explicit per-endpoint IP rate limits keyed on trusted platform headers, session handling, account settings, delete-account flow. Email verification codes (6-digit, 10-minute expiry): sent on sign-up when email sending is configured (`RESEND_API_KEY` + `AUTH_EMAIL_FROM`), with a code-entry step in both forms and an optional passwordless email-code sign-in for existing accounts; until email sending is configured the plugin stays disabled and password auth behaves as before. (Live, code-gated on email configuration)
 - **Onboarding** — Guided setup for starting habits/workspace. (Live)
 - **PWA/offline support** — Installable web app, service worker, offline page/workspace caching behavior, workspace sync bridge. (Live)
 - **Private-by-default workspace** — Habits, logs, reminders, notes, and sharing records are scoped to the signed-in user. (Live)
@@ -98,6 +98,8 @@ Living reference for what the product currently includes. Update this file when 
 - **Preview routes** — `/app/preview` is an intentional, reversible concept surface; `/app/preview/reading` permanently redirects to the confirmed Reading hub at `/app/reading`.
 
 ## Recently added (update this section as work lands)
+
+- 2026-12-13: Email verification codes via Better Auth's emailOTP plugin (Resend sending, env-gated): a code is sent on sign-up with an in-form verification step, and existing accounts can alternatively sign in with an emailed code. No schema change (uses the verification table); existing accounts are not locked out.
 
 - 2026-12-13: Owner redesigns implemented — Finance overview reordered (net-worth hero + plan card, amber quick entry, green/amber charts, category/what-changed, records, collapsed opening/preferences; seeded category labels fixed); Goals gains progress-based suggestions and an inline create form; Journal gains an optional Feeling field (migration 0028), writing prompt, streak chip, save-switch and date-block history; compact nav becomes frosted glass with amber selected pill; streak card gains a milestone bar; PWA splash/loading screens move to a light cream branded treatment.
 
