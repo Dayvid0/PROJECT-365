@@ -1,19 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BookOpen, CheckCircle2, ImagePlus, Plus, Search, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, ImagePlus, Plus, Search, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HeaderSkeleton, RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import styles from "@/components/dashboard/dashboard-new-concept.module.css";
 import bookStyles from "./reading-3d.module.css";
-import { getImageById, pickImageForCategory } from "@/lib/image-library";
+import pageStyles from "./reading-page.module.css";
 import { formatPercent } from "@/domain/calculations";
 import { cn } from "@/lib/utils";
-import { format } from "date-fns";
+import { addDays as addDaysToDate, format } from "date-fns";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useCreateReadingBook, useCreateReadingNote, useDeleteReadingBook, useDeleteReadingSession, useReadingBooks, useUpdateReadingBook, useUpsertReadingSession } from "@/lib/hooks/use-reading";
 import type { ReadingCompletionRule } from "@/domain/types";
@@ -63,10 +62,51 @@ interface PdfPageLike {
   render: (args: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) => { promise: Promise<void> };
 }
 
-/** Render a PDF's first page to a small JPEG cover stored on-device. */
-async function renderPdfCover(doc: { getPage: (pageNumber: number) => Promise<PdfPageLike> }): Promise<Blob | null> {
+/** Fraction of pixels that are visibly not paper-white. */
+function inkCoverage(ctx: CanvasRenderingContext2D, width: number, height: number): number {
+  const data = ctx.getImageData(0, 0, width, height).data;
+  let ink = 0;
+  let counted = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    counted += 1;
+    if (data[i]! < 248 || data[i + 1]! < 248 || data[i + 2]! < 248) ink += 1;
+  }
+  return counted ? ink / counted : 0;
+}
+
+/**
+ * Render a PDF cover to a small JPEG stored on-device. Picks the first
+ * *content* page (owner, 2026-12-12): many PDFs open with a blank or
+ * publisher-splash page, and page 1 alone produced blank "covers".
+ * Falls back to page 1 when the opening pages are all near-blank.
+ */
+async function renderPdfCover(doc: { getPage: (pageNumber: number) => Promise<PdfPageLike>; numPages?: number }): Promise<Blob | null> {
   try {
-    const page = await doc.getPage(1);
+    const total = Math.max(1, doc.numPages ?? 1);
+    // Highest ink coverage wins: a publisher splash (tiny logo) loses to a
+    // real cover or title page even when both are mostly light.
+    let chosen = 1;
+    let bestCoverage = 0;
+    for (let pageNumber = 1; pageNumber <= Math.min(3, total); pageNumber += 1) {
+      const page = await doc.getPage(pageNumber);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 120 / base.width });
+      const probe = document.createElement("canvas");
+      probe.width = Math.max(1, Math.floor(viewport.width));
+      probe.height = Math.max(1, Math.floor(viewport.height));
+      const probeCtx = probe.getContext("2d");
+      if (!probeCtx) break;
+      probeCtx.fillStyle = "#ffffff";
+      probeCtx.fillRect(0, 0, probe.width, probe.height);
+      await page.render({ canvasContext: probeCtx, viewport }).promise;
+      const coverage = inkCoverage(probeCtx, probe.width, probe.height);
+      if (coverage > bestCoverage) {
+        bestCoverage = coverage;
+        chosen = pageNumber;
+      }
+    }
+    if (bestCoverage <= 0.004) chosen = 1;
+    const page = await doc.getPage(chosen);
     const base = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: 300 / base.width });
     const canvas = document.createElement("canvas");
@@ -78,6 +118,27 @@ async function renderPdfCover(doc: { getPage: (pageNumber: number) => Promise<Pd
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
   } catch {
     return null;
+  }
+}
+
+/** True when a stored cover is essentially a blank page (regenerate it). */
+async function isBlankCoverBlob(blob: Blob): Promise<boolean> {
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const width = 120;
+    const height = Math.max(1, Math.round((bitmap.height / bitmap.width) * width));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    return inkCoverage(ctx, width, height) <= 0.004;
+  } catch {
+    return false;
   }
 }
 
@@ -132,7 +193,7 @@ function notifyCoverUpdated(bookId: string) {
  */
 async function ensureBookCover(bookId: string): Promise<Blob | null> {
   const stored = await getBookCover(bookId).catch(() => null);
-  if (stored) return stored;
+  if (stored && !(await isBlankCoverBlob(stored))) return stored;
   const existing = coverInFlight.get(bookId);
   if (existing) return existing;
   const pending = (async (): Promise<Blob | null> => {
@@ -377,13 +438,20 @@ function ShelfRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{author}</span>
-        <span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>{pagesLabel}</span>
-          <span className="tabular-nums">{formatPercent(percent)} complete</span>
-        </span>
-        <span className={cn(styles.barTrack, "mt-1 block")} aria-hidden="true">
-          <span className={styles.barFill} style={{ width: `${Math.round(Math.min(1, percent) * 100)}%` }} />
-        </span>
+        {selected ? (
+          <span className={cn(styles.barTrack, "mt-1.5 block")} aria-hidden="true">
+            <span className={styles.barFill} style={{ width: `${Math.round(Math.min(1, percent) * 100)}%` }} />
+          </span>
+        ) : null}
+        <span className="sr-only">{pagesLabel}</span>
+      </span>
+      <span
+        className={cn(
+          "shrink-0 text-xs",
+          percent > 0 ? "font-bold text-[var(--label-accent)] tabular-nums" : "text-muted-foreground",
+        )}
+      >
+        {percent > 0 ? formatPercent(percent) : "Not started"}
       </span>
     </button>
   );
@@ -514,6 +582,9 @@ export default function ReadingHubPreviewPage() {
   const [hasPdf, setHasPdf] = useState(false);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [readerOpen, setReaderOpen] = useState(false);
+  const [shelfFilter, setShelfFilter] = useState<"all" | "reading" | "not-started">("all");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   // Tapping a shelf book selects it and, when it has a PDF attached, opens
   // the reader right away at the saved current page (owner, 2026-12-12).
@@ -1210,447 +1281,575 @@ export default function ReadingHubPreviewPage() {
 
   if (!book) return null;
 
+  const pageOfBook = (entry: (typeof accountBooks)[number]) => (entry.id === accountBook.id ? currentPage : entry.currentPage);
+  const startedCount = accountBooks.filter((entry) => pageOfBook(entry) > 0).length;
   const visibleBooks = accountBooks.filter((entry) => {
+    const entryPage = pageOfBook(entry);
+    if (shelfFilter === "reading" && entryPage <= 0) return false;
+    if (shelfFilter === "not-started" && entryPage > 0) return false;
     const query = shelfQuery.trim().toLowerCase();
     return !query || entry.title.toLowerCase().includes(query) || entry.author.toLowerCase().includes(query);
   });
+
+  // Hero week totals across the whole shelf (last 7 days incl. today).
+  const heroWeekFrom = format(addDaysToDate(new Date(), -6), "yyyy-MM-dd");
+  let weekPages = 0;
+  let weekMinutes = 0;
+  for (const entry of accountBooks) {
+    for (const session of entry.sessions ?? []) {
+      if (session.date >= heroWeekFrom && session.date <= todayKey) {
+        weekPages += session.pagesRead;
+        weekMinutes += session.minutes;
+      }
+    }
+  }
+
+  // Finish-by pace rows (mock): your rule's pace first, then 10 and 15/day.
+  const paceRates = [...new Set([parsedRule.kind === "pages" ? parsedRule.amount : 5, 10, 15])];
+  const paceRows = paceRates.map((rate, index) => ({
+    label: index === 0 ? `${rate} pages · your habit` : `${rate} pages`,
+    finish: pagesRemaining === 0
+      ? "Finished"
+      : format(addDaysToDate(new Date(), Math.ceil(pagesRemaining / rate)), "MMM d, yyyy"),
+  }));
 
   return (
     <div className={styles.page}>
       <GrowSectionNav />
 
-      <div className="relative mt-6 overflow-hidden rounded-xl border border-border">
-        {/* eslint-disable-next-line @next/next/no-img-element -- self-hosted library hero imagery */}
-        <img
-          src={(getImageById("reading-03") ?? pickImageForCategory("reading", { slot: "reading-hero" })).src}
-          alt=""
-          className="h-36 w-full object-cover sm:h-44"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10" aria-hidden="true" />
-        <div className="absolute inset-0 flex max-w-xl flex-col justify-center p-6 text-white sm:p-8">
-          <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] uppercase">
-            <BookOpen className="size-3.5" aria-hidden="true" /> Your private reading room
-          </p>
-          <h2 className="mt-2 font-[var(--font-newsreader)] text-2xl leading-tight font-medium sm:text-3xl">
-            A little more room to read.
-          </h2>
-          <p className="mt-2 text-sm text-white/85">Keep your place, notice what stays with you, and return when you&apos;re ready.</p>
+      <section className={pageStyles.readingHero} aria-label="Your reading week">
+        <div>
+          <p className={pageStyles.heroEyebrow}>Your private reading room</p>
+          <h2 className={pageStyles.heroTitle}>A little more room to read.</h2>
+          <p className={pageStyles.heroSub}>Keep your place, notice what stays with you, and return when you&apos;re ready.</p>
         </div>
-        <div className="absolute right-4 bottom-4 hidden rounded-lg border border-white/25 bg-black/35 px-3 py-2 text-white backdrop-blur-sm sm:block">
-          <p className="text-[9px] font-semibold tracking-[0.18em] uppercase">The ETHOS Library</p>
-          <p className="text-xs">Collected one page at a time</p>
-        </div>
-      </div>
-
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_1.7fr]">
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-              Your collection · {String(accountBooks.length).padStart(2, "0")} books
+        <div className={pageStyles.heroStats}>
+          <div>
+            <p className={pageStyles.heroStatValue}>{weekPages}</p>
+            <p className={pageStyles.heroStatLabel}>pages this week</p>
+          </div>
+          <div>
+            <p className={pageStyles.heroStatValue}>
+              {weekMinutes}
+              <small> min</small>
             </p>
-            <CardTitle className="mt-1 font-[var(--font-newsreader)] text-2xl">On the shelf</CardTitle>
-            <CardDescription>Pick up where you left off.</CardDescription>
-            <div className="relative mt-3">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <Input
-                className="h-8 w-full pl-8 text-sm"
-                value={shelfQuery}
-                onChange={(event) => setShelfQuery(event.target.value)}
-                placeholder="Find a book"
-                aria-label="Find a book"
-              />
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {visibleBooks.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                {shelfQuery.trim()
-                  ? `No books match “${shelfQuery.trim()}”.`
-                  : "No books on the shelf yet — upload a PDF or add one below."}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {visibleBooks.map((entry) => {
-                  const entryPage = entry.id === accountBook.id ? currentPage : entry.currentPage;
-                  return (
-                    <ShelfRow
-                      key={entry.id}
-                      bookId={entry.id}
-                      coverImageUrl={entry.coverImageUrl}
-                      title={entry.title}
-                      author={entry.author}
-                      selected={entry.id === accountBook.id}
-                      pagesLabel={`${entryPage} / ${entry.totalPages} pages`}
-                      percent={entry.totalPages > 0 ? Math.min(1, entryPage / entry.totalPages) : 0}
-                      onSelect={() => void openBook(entry.id)}
-                    />
-                  );
-                })}
-                <div className={bookStyles.shelfPlank} aria-hidden="true" />
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={pdfCreateInputRef}
-                type="file"
-                accept="application/pdf,.pdf"
-                className="sr-only"
-                aria-label="Upload a new PDF book"
-                onChange={(event) => void onPdfFileCreate(event)}
-              />
-              <Button variant="outline" size="sm" onClick={() => pdfCreateInputRef.current?.click()} disabled={createBook.isPending}>
-                <Upload className="size-4" aria-hidden="true" /> Upload new PDF book
-              </Button>
-              <span className="text-xs text-muted-foreground">Creates a book from the PDF and opens it in the reader.</span>
-            </div>
-            <div className="space-y-2 border-t border-border pt-3">
-              <p className="text-xs font-medium text-muted-foreground">Or add a paper book manually</p>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="col-span-2 text-xs font-medium text-muted-foreground">
-                  Title
-                  <Input className="mt-1 h-8 text-sm" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
-                </label>
-                <label className="col-span-2 text-xs font-medium text-muted-foreground">
-                  Author
-                  <Input className="mt-1 h-8 text-sm" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
-                </label>
-                <label className="text-xs font-medium text-muted-foreground">
-                  Total pages
-                  <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
-                </label>
-                <label className="text-xs font-medium text-muted-foreground">
-                  Current page
-                  <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
-                </label>
-                <label className="col-span-2 text-xs font-medium text-muted-foreground">
-                  Link to habit (optional)
-                  <Select value={newBookHabitId} onValueChange={setNewBookHabitId}>
-                    <SelectTrigger className="mt-1 w-full" aria-label="Link new book to habit">
-                      <SelectValue placeholder="No linked habit" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">No linked habit</SelectItem>
-                      {habitOptions.map((habit) => (
-                        <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-              </div>
-              <Button variant="outline" size="sm" onClick={() => void createManualBook()} disabled={createBook.isPending}>
-                <Plus className="size-4" aria-hidden="true" /> Add book manually
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+            <p className={pageStyles.heroStatLabel}>read this week</p>
+          </div>
+        </div>
+      </section>
 
-        <div className="min-w-0 space-y-6">
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Currently open</p>
-            <CardTitle>{book.title}</CardTitle>
-            <CardDescription>{book.author}</CardDescription>
-            {accountBook ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className={pageStyles.readingLayout}>
+        <div className={pageStyles.mainCol}>
+          {/* Currently reading */}
+          <Card className="border-border bg-card">
+            <CardContent className="space-y-6 pt-6">
+              <div className="grid gap-6 md:grid-cols-[11rem_1fr]">
+                <div className="space-y-2">
+                  <div
+                    className={cn(bookStyles.stage, "pb-3")}
+                    onMouseMove={(event) => {
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const px = (event.clientX - rect.left) / rect.width - 0.5;
+                      const py = (event.clientY - rect.top) / rect.height - 0.5;
+                      setBookTilt({ x: Math.max(-6, Math.min(6, -py * 10)), y: Math.max(-21, Math.min(-5, -13 + px * 14)) });
+                    }}
+                    onMouseLeave={() => setBookTilt({ x: 1, y: -13 })}
+                  >
+                    <div
+                      className={cn(bookStyles.book3d, bookStyles.bookLarge)}
+                      style={{ "--tiltY": `${bookTilt.y}deg`, "--tiltX": `${bookTilt.x}deg` } as React.CSSProperties}
+                    >
+                      <span className={bookStyles.spine} aria-hidden="true" />
+                      <span className={bookStyles.pages} aria-hidden="true" />
+                      <div className={cn(bookStyles.front, "aspect-[9/12] w-full bg-[var(--cream)]")}>
+                        {coverPreview ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- user-uploaded cover stored on this device
+                          <img src={coverPreview} alt={`Cover for ${book.title}`} className="h-full w-full object-cover" />
+                        ) : (
+                          <BookArt key={book.id} bookId={book.id} coverImageUrl={accountBook?.coverImageUrl} title={book.title} author={book.author} />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
+                    <ImagePlus className="size-3" aria-hidden="true" />
+                    <span>Upload cover</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      aria-label="Upload a cover image for this book"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        const url = URL.createObjectURL(file);
+                        setCoverPreview((current) => {
+                          if (current) URL.revokeObjectURL(current);
+                          return url;
+                        });
+                        if (accountBook) {
+                          putBookCover(accountBook.id, file)
+                            .then(() => notifyCoverUpdated(accountBook.id))
+                            .catch(() => {});
+                          setFeedback("Cover updated on this device. Without an uploaded cover, the book's PDF first page is shown.");
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="min-w-0 space-y-3">
+                  <div>
+                    <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Currently reading</p>
+                    <h2 className="mt-1.5 font-[var(--font-newsreader)] text-[1.7rem] leading-tight font-medium">{book.title}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">{book.author}</p>
+                  </div>
+                  <div className="flex flex-wrap items-end justify-between gap-2">
+                    <p className="m-0">
+                      <span className="font-[var(--font-newsreader)] text-4xl leading-none font-medium tabular-nums">{currentPage}</span>{" "}
+                      <span className="text-sm text-muted-foreground">of {totalPages} pages</span>
+                    </p>
+                    <span className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium text-muted-foreground tabular-nums">
+                      {formatPercent(percent)} complete
+                    </span>
+                  </div>
+                  <div className={styles.barTrack} aria-hidden="true">
+                    <div className={styles.barFill} style={{ width: `${Math.round(percent * 100)}%` }} />
+                  </div>
+                  <p className="text-xs text-muted-foreground">{pagesRemaining} pages remaining</p>
+                  {accountBook ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <input
+                        ref={pdfInputRef}
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        className="sr-only"
+                        aria-label="Upload PDF for this book"
+                        onChange={(event) => void onPdfFile(event)}
+                      />
+                      <Button
+                        onClick={() => {
+                          if (hasPdf) setReaderOpen(true);
+                          else void saveProgress();
+                        }}
+                      >
+                        Continue reading
+                      </Button>
+                      <Button variant="outline" disabled={!hasPdf} onClick={() => setReaderOpen(true)}>
+                        Read PDF
+                      </Button>
+                      <div className="relative">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-haspopup="menu"
+                          aria-expanded={moreOpen}
+                          onClick={() => setMoreOpen((open) => !open)}
+                        >
+                          More <span aria-hidden="true">▾</span>
+                        </Button>
+                        {moreOpen ? (
+                          <div role="menu" aria-label="More book actions" className="absolute right-0 z-20 mt-1 w-52 rounded-lg border border-border bg-popover p-1 shadow-lg">
+                            <button type="button" role="menuitem" className={pageStyles.menuItem} onClick={() => { setMoreOpen(false); pdfInputRef.current?.click(); }}>
+                              {hasPdf ? "Replace PDF" : "Upload PDF"}
+                            </button>
+                            <button type="button" role="menuitem" className={pageStyles.menuItem} onClick={() => { setMoreOpen(false); void undoTodaysSession(); }}>
+                              Undo today
+                            </button>
+                            <button type="button" role="menuitem" className={pageStyles.menuItem} disabled={!accountBook || currentPage === 0} onClick={() => { setMoreOpen(false); void resetProgress(); }}>
+                              Reset progress
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={cn(pageStyles.menuItem, pageStyles.menuItemDanger)}
+                              disabled={deleteBook.isPending}
+                              onClick={() => { setMoreOpen(false); void deleteCurrentBook(); }}
+                            >
+                              Delete book
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                      {pdfStatus ? (
+                        <span role="status" className="w-full text-sm text-muted-foreground">{pdfStatus}</span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <p className="text-xs text-muted-foreground">
+                    {hasPdf
+                      ? "Opens your book — progress saves automatically as you read."
+                      : "Logs today's session and moves your bookmark forward."}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Log today’s reading — logging behavior unchanged (owner consent). */}
+          <Card className="border-border bg-card">
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle className="font-[var(--font-newsreader)] text-2xl">Log today&apos;s reading</CardTitle>
+                <CardDescription>Move the page forward or add minutes to log the session.</CardDescription>
+              </div>
+              <span
+                className="rounded-full px-3 py-1 text-xs font-medium"
+                style={
+                  todayCheckIn
+                    ? { backgroundColor: "#dceadf", color: "#1f4f37" }
+                    : { backgroundColor: "#f6ecd2", color: "#7a5510" }
+                }
+              >
+                {todayCheckIn ? "Logged today" : "Not logged yet today"}
+              </span>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {parsedRule.kind === "minutes" ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg bg-[var(--accent-wash)] p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-2xl font-[500] tabular-nums" role="timer">
+                      {formatTimer(timerSeconds)}{" "}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        of {parsedRule.amount} min target
+                      </span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {timerRunning
+                        ? "Counting while this tab is visible — a session logs automatically when the target is reached."
+                        : "Start the timer, then read here or in the PDF reader. Page progress still tracks automatically in the reader."}
+                    </p>
+                    <div className={cn(styles.barTrack, "mt-2 max-w-64")} aria-hidden="true">
+                      <div
+                        className={styles.barFill}
+                        style={{ width: `${Math.min(100, Math.round((timerSeconds / (parsedRule.amount * 60)) * 100))}%` }}
+                      />
+                    </div>
+                    {todaySessionMinutes >= parsedRule.amount ? (
+                      <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-green-700 dark:text-green-400">
+                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                        {parsedRule.amount} min logged today{book.habitId ? " — linked habit checked in" : ""}.
+                      </p>
+                    ) : loggedTimerMinutes > 0 ? (
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        {loggedTimerMinutes} min logged from the timer — {Math.max(0, parsedRule.amount - todaySessionMinutes)} more min to reach today&apos;s target.
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-muted-foreground">Not logged yet today.</p>
+                    )}
+                  </div>
+                  {timerRunning ? (
+                    <Button size="sm" variant="outline" onClick={pauseTimer}>
+                      Pause
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={startTimer}>
+                      Start timer
+                    </Button>
+                  )}
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={Math.floor(timerSeconds / 60) <= loggedTimerMinutes}
+                    onClick={() => void logElapsedMinutes()}
+                  >
+                    Log minutes
+                  </Button>
+                  <Button size="xs" variant="ghost" disabled={timerSeconds === 0 && !timerRunning} onClick={resetTimer}>
+                    Reset
+                  </Button>
+                </div>
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Stopped on page
+                  <Input
+                    className="mt-1 h-8 text-sm"
+                    inputMode="numeric"
+                    min={currentPage}
+                    max={totalPages}
+                    type="number"
+                    value={pageInput}
+                    onChange={(event) => setPageInput(event.target.value)}
+                    aria-label="Page you stopped on"
+                  />
+                  <span className="mt-1 block font-normal">
+                    {parsedRule.kind === "pages"
+                      ? "Updates automatically from the PDF reader — type a higher page only for paper books."
+                      : "Tracks from the reader; the timer above logs minutes automatically."}
+                  </span>
+                </label>
+                <label className="text-xs font-medium text-muted-foreground">
+                  Minutes read (optional)
+                  <Input
+                    className="mt-1 h-8 text-sm"
+                    inputMode="numeric"
+                    min={0}
+                    type="number"
+                    value={minutesInput}
+                    onChange={(event) => setMinutesInput(event.target.value)}
+                    aria-label="Minutes read"
+                  />
+                </label>
+                <label className="text-xs font-medium text-muted-foreground">
+                  Session note (optional)
+                  <Input
+                    className="mt-1 h-8 text-sm"
+                    value={sessionNote}
+                    onChange={(event) => setSessionNote(event.target.value)}
+                    placeholder="What stood out?"
+                    aria-label="Session note"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  {parsedRule.kind === "minutes"
+                    ? "The timer above also logs minutes automatically."
+                    : "Page progress updates automatically from the PDF reader."}
+                </p>
+                <Button onClick={() => void saveProgress()}>
+                  Log session
+                </Button>
+              </div>
+
+              {feedback ? (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {feedback}
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle>Reading log</CardTitle>
+                <CardDescription>Dated sessions for this book.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {sessions.length === 0 ? (
+                  <div className={styles.empty}>No reading sessions yet.</div>
+                ) : (
+                  [...sessions]
+                    .sort((a, b) => b.date.localeCompare(a.date))
+                    .map((session) => (
+                      <div className={styles.statusRow} key={session.id}>
+                        <div>
+                          <p className={styles.statusLabel}>
+                            Pages {session.startPage} → {session.endPage}
+                          </p>
+                          <p className={styles.statusHint}>
+                            {new Date(`${session.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}
+                            {session.minutes ? ` · ${session.minutes} min` : ` · ${session.pagesRead} pages`}
+                            {session.note ? ` · ${session.note}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                    ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border bg-card">
+              <CardHeader>
+                <CardTitle>Private notes</CardTitle>
+                <CardDescription>Optionally attached to a page.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {notes.length === 0 ? (
+                  <div className={styles.empty}>No private notes yet.</div>
+                ) : (
+                  notes.map((note) => (
+                    <div className={styles.statusRow} key={note.id}>
+                      <div>
+                        <p className={styles.statusLabel}>{note.body}</p>
+                        <p className={styles.statusHint}>
+                          {note.date}
+                          {note.page ? ` · p. ${note.page}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    className="min-w-0 flex-1"
+                    value={noteBody}
+                    onChange={(event) => setNoteBody(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") addNote();
+                    }}
+                    placeholder="Add a private note"
+                    aria-label="Private reading note"
+                  />
+                  <Input
+                    className="w-24"
+                    inputMode="numeric"
+                    min={1}
+                    max={totalPages}
+                    type="number"
+                    value={notePage}
+                    onChange={(event) => setNotePage(event.target.value)}
+                    placeholder="Page"
+                    aria-label="Page for this note (optional)"
+                  />
+                  <Button size="icon" aria-label="Add note" onClick={addNote}>
+                    <Plus className="size-4" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        <aside className="space-y-6" aria-label="Shelf, rule and pace">
+          <Card className="border-border bg-card">
+            <CardHeader>
+              <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                Your collection · {String(accountBooks.length).padStart(2, "0")} books
+              </p>
+              <CardTitle className="mt-1 font-[var(--font-newsreader)] text-2xl">On the shelf</CardTitle>
+              <CardDescription>Pick up where you left off.</CardDescription>
+              <div className="relative mt-3">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  className="h-8 w-full pl-8 text-sm"
+                  value={shelfQuery}
+                  onChange={(event) => setShelfQuery(event.target.value)}
+                  placeholder="Find a book"
+                  aria-label="Find a book"
+                />
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter books">
+                {(
+                  [
+                    ["all", `All ${accountBooks.length}`],
+                    ["reading", `Reading ${startedCount}`],
+                    ["not-started", `Not started ${accountBooks.length - startedCount}`],
+                  ] as const
+                ).map(([value, pillLabel]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={shelfFilter === value}
+                    className={cn(pageStyles.filterPill, shelfFilter === value && pageStyles.filterPillActive)}
+                    onClick={() => setShelfFilter(value)}
+                  >
+                    {pillLabel}
+                  </button>
+                ))}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {visibleBooks.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  {shelfQuery.trim() || shelfFilter !== "all"
+                    ? `No books match “${shelfQuery.trim()}”.`
+                    : "No books on the shelf yet — upload a PDF or add one below."}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {visibleBooks.map((entry) => {
+                    const entryPage = entry.id === accountBook.id ? currentPage : entry.currentPage;
+                    return (
+                      <ShelfRow
+                        key={entry.id}
+                        bookId={entry.id}
+                        coverImageUrl={entry.coverImageUrl}
+                        title={entry.title}
+                        author={entry.author}
+                        selected={entry.id === accountBook.id}
+                        pagesLabel={`${entryPage} / ${entry.totalPages} pages`}
+                        percent={entry.totalPages > 0 ? Math.min(1, entryPage / entry.totalPages) : 0}
+                        onSelect={() => void openBook(entry.id)}
+                      />
+                    );
+                  })}
+                  <div className={bookStyles.shelfPlank} aria-hidden="true" />
+                </div>
+              )}
+              <div className="space-y-2">
                 <input
-                  ref={pdfInputRef}
+                  ref={pdfCreateInputRef}
                   type="file"
                   accept="application/pdf,.pdf"
                   className="sr-only"
-                  aria-label="Upload PDF for this book"
-                  onChange={(event) => void onPdfFile(event)}
+                  aria-label="Upload a new PDF book"
+                  onChange={(event) => void onPdfFileCreate(event)}
                 />
-                <Button variant="outline" onClick={() => pdfInputRef.current?.click()}>
-                  <Upload className="size-4" aria-hidden="true" /> {hasPdf ? "Replace PDF" : "Upload PDF"}
+                <Button className="w-full" onClick={() => pdfCreateInputRef.current?.click()} disabled={createBook.isPending}>
+                  <Upload className="size-4" aria-hidden="true" /> Upload PDF book
                 </Button>
-                <Button disabled={!hasPdf} onClick={() => setReaderOpen(true)}>
-                  <BookOpen className="size-4" aria-hidden="true" /> Read PDF
+                <p className="text-center text-xs text-muted-foreground">Creates a book from the PDF and opens it in the reader.</p>
+                <Button variant="outline" className="w-full" aria-expanded={manualOpen} onClick={() => setManualOpen((open) => !open)}>
+                  Add a paper book manually
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:text-destructive"
-                  disabled={deleteBook.isPending}
-                  onClick={() => void deleteCurrentBook()}
-                >
-                  <Trash2 className="size-4" aria-hidden="true" /> Delete book
-                </Button>
-                {pdfStatus ? (
-                  <span role="status" className="text-sm text-muted-foreground">{pdfStatus}</span>
-                ) : null}
               </div>
-            ) : null}
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid gap-6 md:grid-cols-[11rem_1fr]">
-              <div className="space-y-2">
-                <div
-                  className={cn(bookStyles.stage, "pb-3")}
-                  onMouseMove={(event) => {
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const px = (event.clientX - rect.left) / rect.width - 0.5;
-                    const py = (event.clientY - rect.top) / rect.height - 0.5;
-                    setBookTilt({ x: Math.max(-6, Math.min(6, -py * 10)), y: Math.max(-21, Math.min(-5, -13 + px * 14)) });
-                  }}
-                  onMouseLeave={() => setBookTilt({ x: 1, y: -13 })}
-                >
-                  <div
-                    className={cn(bookStyles.book3d, bookStyles.bookLarge)}
-                    style={{ "--tiltY": `${bookTilt.y}deg`, "--tiltX": `${bookTilt.x}deg` } as React.CSSProperties}
-                  >
-                    <span className={bookStyles.spine} aria-hidden="true" />
-                    <span className={bookStyles.pages} aria-hidden="true" />
-                    <div className={cn(bookStyles.front, "aspect-[9/12] w-full bg-[var(--cream)]")}>
-                      {coverPreview ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- user-uploaded cover stored on this device
-                        <img src={coverPreview} alt={`Cover for ${book.title}`} className="h-full w-full object-cover" />
-                      ) : (
-                        <BookArt key={book.id} bookId={book.id} coverImageUrl={accountBook?.coverImageUrl} title={book.title} author={book.author} />
-                      )}
-                    </div>
+              {manualOpen ? (
+                <div className="space-y-2 border-t border-border pt-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="col-span-2 text-xs font-medium text-muted-foreground">
+                      Title
+                      <Input className="mt-1 h-8 text-sm" value={newBookTitle} onChange={(event) => setNewBookTitle(event.target.value)} placeholder="Book title" aria-label="New book title" />
+                    </label>
+                    <label className="col-span-2 text-xs font-medium text-muted-foreground">
+                      Author
+                      <Input className="mt-1 h-8 text-sm" value={newBookAuthor} onChange={(event) => setNewBookAuthor(event.target.value)} placeholder="Author (optional)" aria-label="New book author" />
+                    </label>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Total pages
+                      <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={1} value={newBookPages} onChange={(event) => setNewBookPages(event.target.value)} aria-label="New book total pages" />
+                    </label>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Current page
+                      <Input className="mt-1 h-8 text-sm" inputMode="numeric" type="number" min={0} value={newBookCurrent} onChange={(event) => setNewBookCurrent(event.target.value)} aria-label="New book current page" />
+                    </label>
+                    <label className="col-span-2 text-xs font-medium text-muted-foreground">
+                      Link to habit (optional)
+                      <Select value={newBookHabitId} onValueChange={setNewBookHabitId}>
+                        <SelectTrigger className="mt-1 w-full" aria-label="Link new book to habit">
+                          <SelectValue placeholder="No linked habit" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No linked habit</SelectItem>
+                          {habitOptions.map((habit) => (
+                            <SelectItem key={habit.id} value={habit.id}>{habit.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </label>
                   </div>
-                </div>
-                <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
-                  <ImagePlus className="size-3" aria-hidden="true" />
-                  <span>Upload cover</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    aria-label="Upload a cover image for this book"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (!file) return;
-                      const url = URL.createObjectURL(file);
-                      setCoverPreview((current) => {
-                        if (current) URL.revokeObjectURL(current);
-                        return url;
-                      });
-                      if (accountBook) {
-                        putBookCover(accountBook.id, file)
-                          .then(() => notifyCoverUpdated(accountBook.id))
-                          .catch(() => {});
-                        setFeedback("Cover updated on this device. Without an uploaded cover, the book's PDF first page is shown.");
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <p className="text-3xl font-[500] font-[var(--font-newsreader)] tracking-[-0.04em]">
-                    {currentPage}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    of {totalPages} pages · {formatPercent(percent)} complete
-                  </p>
-                </div>
-                <div className={styles.barTrack} aria-hidden="true">
-                  <div
-                    className={styles.barFill}
-                    style={{ width: `${Math.round(percent * 100)}%` }}
-                  />
-                </div>
-                <p className="text-sm text-muted-foreground">{pagesRemaining} pages remaining</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      if (hasPdf) setReaderOpen(true);
-                      else void saveProgress();
-                    }}
-                  >
-                    Continue reading
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={undoTodaysSession}>
-                    Undo today
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void resetProgress()} disabled={!accountBook || currentPage === 0}>
-                    Reset progress
+                  <Button variant="outline" size="sm" onClick={() => void createManualBook()} disabled={createBook.isPending}>
+                    <Plus className="size-4" aria-hidden="true" /> Add book manually
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {hasPdf
-                    ? "Opens your book — progress saves automatically as you read."
-                    : "Logs today's session and moves your bookmark forward."}
-                </p>
-              </div>
-            </div>
+              ) : null}
+            </CardContent>
+          </Card>
 
-            <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-3">
-              <label className="text-xs font-medium text-muted-foreground">
-                Stopped on page
-                <Input
-                  className="mt-1 h-8 text-sm"
-                  inputMode="numeric"
-                  min={currentPage}
-                  max={totalPages}
-                  type="number"
-                  value={pageInput}
-                  onChange={(event) => setPageInput(event.target.value)}
-                  aria-label="Page you stopped on"
-                />
-                <span className="mt-1 block font-normal">
-                  {parsedRule.kind === "pages"
-                    ? "Updates automatically from the PDF reader — type a higher page only for paper books."
-                    : "Tracks from the reader; the timer above logs minutes automatically."}
-                </span>
-              </label>
-              <label className="text-xs font-medium text-muted-foreground">
-                Minutes read (optional)
-                <Input
-                  className="mt-1 h-8 text-sm"
-                  inputMode="numeric"
-                  min={0}
-                  type="number"
-                  value={minutesInput}
-                  onChange={(event) => setMinutesInput(event.target.value)}
-                  aria-label="Minutes read"
-                />
-              </label>
-              <label className="text-xs font-medium text-muted-foreground">
-                Session note (optional)
-                <Input
-                  className="mt-1 h-8 text-sm"
-                  value={sessionNote}
-                  onChange={(event) => setSessionNote(event.target.value)}
-                  placeholder="What stood out?"
-                  aria-label="Session note"
-                />
-              </label>
-            </div>
-
-            {feedback ? (
-              <p role="status" className="text-xs text-muted-foreground">
-                {feedback}
-              </p>
-            ) : null}
-
-            <Dialog open={readerOpen} onOpenChange={setReaderOpen}>
-              <DialogContent showCloseButton={false} className="flex h-[95dvh] w-full max-w-[95vw] flex-col p-0 sm:w-[95vw] sm:max-w-[95vw]">
-                <DialogHeader className="sr-only">
-                  <DialogTitle>Read {book?.title ?? "book"}</DialogTitle>
-                </DialogHeader>
-                {accountBook ? (
-                  <PdfReader
-                    // Remount per book and resume from this book's server page:
-                    // local reading state can still hold the previous book's
-                    // page in the first tick after switching/creating.
-                    key={accountBook.id}
-                    bookId={accountBook.id}
-                    title={accountBook.title}
-                    storedCurrentPage={accountBook.currentPage}
-                    onProgress={handleReaderProgress}
-                    onClose={() => setReaderOpen(false)}
-                    ruleKind={parsedRule.kind}
-                    ruleAmount={parsedRule.amount}
-                    todayBase={parsedRule.kind === "minutes" ? todaySessionMinutes : todaySessionPages}
-                  />
-                ) : null}
-              </DialogContent>
-            </Dialog>
-          </CardContent>
-        </Card>
-        <aside className="space-y-6" aria-label="Reading controls">
-{parsedRule.kind === "minutes" ? (
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-muted-foreground">Reading timer</p>
-                  <p className="text-2xl font-[500] tabular-nums" role="timer">
-                    {formatTimer(timerSeconds)}{" "}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      of {parsedRule.amount} min target
-                    </span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {timerRunning
-                      ? "Counting while this tab is visible — a session logs automatically when the target is reached."
-                      : "Start the timer, then read here or in the PDF reader. Page progress still tracks automatically in the reader."}
-                  </p>
-                  <div className={cn(styles.barTrack, "mt-2 max-w-64")} aria-hidden="true">
-                    <div
-                      className={styles.barFill}
-                      style={{ width: `${Math.min(100, Math.round((timerSeconds / (parsedRule.amount * 60)) * 100))}%` }}
-                    />
-                  </div>
-                  {todaySessionMinutes >= parsedRule.amount ? (
-                    <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-green-700 dark:text-green-400">
-                      <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                      {parsedRule.amount} min logged today{book.habitId ? " — linked habit checked in" : ""}.
-                    </p>
-                  ) : loggedTimerMinutes > 0 ? (
-                    <p className="mt-1.5 text-xs text-muted-foreground">
-                      {loggedTimerMinutes} min logged from the timer — {Math.max(0, parsedRule.amount - todaySessionMinutes)} more min to reach today&apos;s target.
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 text-xs text-muted-foreground">Not logged yet today.</p>
-                  )}
-                </div>
-                {timerRunning ? (
-                  <Button size="sm" variant="outline" onClick={pauseTimer}>
-                    Pause
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={startTimer}>
-                    Start timer
-                  </Button>
-                )}
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={Math.floor(timerSeconds / 60) <= loggedTimerMinutes}
-                  onClick={() => void logElapsedMinutes()}
-                >
-                  Log minutes
-                </Button>
-                <Button size="xs" variant="ghost" disabled={timerSeconds === 0 && !timerRunning} onClick={resetTimer}>
-                  Reset
-                </Button>
-              </div>
-            ) : null}
-
-                      <Card className="border-border bg-card">
-            <CardContent className="pt-6">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div
-                className={styles.statusRow}
-                style={{ flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
-              >
-                <div>
-                  <p className={styles.statusLabel}>Completion rule</p>
-                  <p className={styles.statusHint}>
-                    What counts as a qualifying reading day. Pick a preset or set your own amount.
-                  </p>
-                </div>
-                <CompletionRuleControls
-                  key={`${accountBook?.id ?? "none"}:${completionRule}`}
-                  rule={completionRule}
-                  disabled={!accountBook || updateBook.isPending}
-                  onChange={(rule) => void changeCompletionRule(rule)}
-                />
-              </div>
-              <div
-                className={styles.statusRow}
-                style={{ flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
-              >
-                <div>
-                  <p className={styles.statusLabel}>Linked habit</p>
-                  <p className={styles.statusHint}>
-                    Sessions that meet the rule log a check-in on this habit.
-                  </p>
-                  {todayCheckIn ? (
-                    <Badge variant="outline" className="mt-1 text-[10px]">
-                      {`Today · ${ruleLabel(todayCheckIn.rule)} met`}
-                    </Badge>
-                  ) : null}
-                </div>
+          <Card className="border-border bg-card">
+            <CardHeader>
+              <CardTitle className="font-[var(--font-newsreader)] text-2xl">Daily reading rule</CardTitle>
+              <CardDescription>What counts as a qualifying reading day.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <CompletionRuleControls
+                key={`${accountBook?.id ?? "none"}:${completionRule}`}
+                rule={completionRule}
+                disabled={!accountBook || updateBook.isPending}
+                onChange={(rule) => void changeCompletionRule(rule)}
+              />
+              <div className="border-t border-border pt-3">
+                <p className="text-xs font-medium text-muted-foreground">Linked habit</p>
                 <Select
                   value={accountBook?.habitId ?? "none"}
                   onValueChange={(value) => void linkHabit(value)}
                   disabled={!accountBook || updateBook.isPending}
                 >
-                  <SelectTrigger className="w-full" aria-label="Linked habit for this book">
+                  <SelectTrigger className="mt-1.5 w-full" aria-label="Linked habit for this book">
                     <SelectValue placeholder="No linked habit" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1663,95 +1862,63 @@ export default function ReadingHubPreviewPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Sessions that meet the rule log a check-in on this habit.
+                </p>
               </div>
-            </div>
+            </CardContent>
+          </Card>
 
-                        </CardContent>
+          <Card className={cn("border-border bg-card", pageStyles.paceCard)}>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-3">
+                <CardTitle className="font-[var(--font-newsreader)] text-2xl">Finish-by pace</CardTitle>
+                <span className="rounded-full px-2.5 py-1 text-[10px] font-semibold" style={{ backgroundColor: "#f6ecd2", color: "#7a5510" }}>
+                  New
+                </span>
+              </div>
+              <CardDescription>
+                {pagesRemaining} pages left. If you read each day:
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {paceRows.map((row) => (
+                <div key={row.label} className={pageStyles.paceRow}>
+                  <span>
+                    <strong>{row.label.split(" · ")[0]}</strong>
+                    {row.label.includes("·") ? <span className="text-muted-foreground"> · {row.label.split(" · ")[1]}</span> : null}
+                  </span>
+                  <strong className="tabular-nums">{row.finish}</strong>
+                </div>
+              ))}
+            </CardContent>
           </Card>
         </aside>
-        </div>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle>Reading log</CardTitle>
-            <CardDescription>Dated sessions for this book.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {sessions.length === 0 ? (
-              <div className={styles.empty}>No reading sessions yet.</div>
-            ) : (
-              [...sessions]
-                .sort((a, b) => b.date.localeCompare(a.date))
-                .map((session) => (
-                  <div className={styles.statusRow} key={session.id}>
-                    <div>
-                      <p className={styles.statusLabel}>
-                        {session.startPage} → {session.endPage} pages · {session.date}
-                      </p>
-                      <p className={styles.statusHint}>
-                        {session.pagesRead} pages
-                        {session.minutes ? ` · ${session.minutes} min` : ""}
-                        {session.note ? ` · ${session.note}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                ))
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle>Private notes</CardTitle>
-            <CardDescription>Optionally attached to a page.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {notes.length === 0 ? (
-              <div className={styles.empty}>No private notes yet.</div>
-            ) : (
-              notes.map((note) => (
-                <div className={styles.statusRow} key={note.id}>
-                  <div>
-                    <p className={styles.statusLabel}>{note.body}</p>
-                    <p className={styles.statusHint}>
-                      {note.date}
-                      {note.page ? ` · p. ${note.page}` : ""}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                className="min-w-0 flex-1"
-                value={noteBody}
-                onChange={(event) => setNoteBody(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") addNote();
-                }}
-                placeholder="Add a private note"
-                aria-label="Private reading note"
-              />
-              <Input
-                className="w-24"
-                inputMode="numeric"
-                min={1}
-                max={totalPages}
-                type="number"
-                value={notePage}
-                onChange={(event) => setNotePage(event.target.value)}
-                placeholder="Page"
-                aria-label="Page for this note (optional)"
-              />
-              <Button variant="outline" size="icon" aria-label="Add note" onClick={addNote}>
-                <Plus className="size-4" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <Dialog open={readerOpen} onOpenChange={setReaderOpen}>
+        <DialogContent showCloseButton={false} className="flex h-[95dvh] w-full max-w-[95vw] flex-col p-0 sm:w-[95vw] sm:max-w-[95vw]">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Read {book?.title ?? "book"}</DialogTitle>
+          </DialogHeader>
+          {accountBook ? (
+            <PdfReader
+              // Remount per book and resume from this book's server page:
+              // local reading state can still hold the previous book's
+              // page in the first tick after switching/creating.
+              key={accountBook.id}
+              bookId={accountBook.id}
+              title={accountBook.title}
+              storedCurrentPage={accountBook.currentPage}
+              onProgress={handleReaderProgress}
+              onClose={() => setReaderOpen(false)}
+              ruleKind={parsedRule.kind}
+              ruleAmount={parsedRule.amount}
+              todayBase={parsedRule.kind === "minutes" ? todaySessionMinutes : todaySessionPages}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
