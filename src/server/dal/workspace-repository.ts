@@ -1984,6 +1984,7 @@ export const workspaceRepository = {
   },
 
   async listReadingBooks(userId: string): Promise<ReadingBookDetail[]> {
+    await ensureReadingPdfSchema();
     const books = await db
       .select()
       .from(readingBooks)
@@ -2020,6 +2021,7 @@ export const workspaceRepository = {
   },
 
   async createReadingBook(userId: string, input: ReadingBookInput): Promise<ReadingBookDetail> {
+    await ensureReadingPdfSchema();
     if (input.habitId) {
       const [habit] = await db.select({ id: habits.id }).from(habits).where(and(eq(habits.id, input.habitId), eq(habits.userId, userId))).limit(1);
       if (!habit) throw new ValidationError("Linked habit not found.");
@@ -2042,6 +2044,7 @@ export const workspaceRepository = {
   },
 
   async updateReadingBook(userId: string, bookId: string, patch: ReadingBookPatchInput): Promise<ReadingBookDetail> {
+    await ensureReadingPdfSchema();
     const [existing] = await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).limit(1);
     if (!existing) throw new NotFoundError("Reading book not found.");
     if (patch.habitId) {
@@ -2092,6 +2095,7 @@ export const workspaceRepository = {
   },
 
   async upsertReadingSession(userId: string, input: ReadingSessionUpsertInput): Promise<ReadingBookDetail> {
+    await ensureReadingPdfSchema();
     const [book] = await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, input.bookId))).limit(1);
     if (!book) throw new NotFoundError("Reading book not found.");
     if (input.endPage < input.startPage) throw new ValidationError("End page cannot be before start page.");
@@ -2180,6 +2184,7 @@ export const workspaceRepository = {
   },
 
   async deleteReadingSession(userId: string, bookId: string, date: string): Promise<ReadingBookDetail> {
+    await ensureReadingPdfSchema();
     const [book] = await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).limit(1);
     if (!book) throw new NotFoundError("Reading book not found.");
     await db.transaction(async (tx) => {
