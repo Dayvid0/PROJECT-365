@@ -22,8 +22,27 @@ export interface ScheduleCarryoverSeed {
   anchorDate: string;
 }
 
+/** A habit counts as in-use when it was logged (or created) within this window. */
+const RECENT_ACTIVITY_DAYS = 60;
+
 /**
- * Give active habits a schedule (owner, 2026-12-14: anything not
+ * Whether a habit shows recent activity: a log within RECENT_ACTIVITY_DAYS
+ * of `today`, or created within that window. Without a log map the caller
+ * has no activity data and the habit is treated as in-use (legacy callers).
+ */
+function hasRecentActivity(
+  habit: Habit,
+  lastLogByHabitId: ReadonlyMap<string, string> | undefined,
+  today: string
+): boolean {
+  if (!lastLogByHabitId) return true;
+  const lastLog = lastLogByHabitId.get(habit.id);
+  if (lastLog && lastLog >= addDays(today, -RECENT_ACTIVITY_DAYS)) return true;
+  return habit.createdAt.slice(0, 10) >= addDays(today, -RECENT_ACTIVITY_DAYS);
+}
+
+/**
+ * Give in-use active habits a schedule (owner, 2026-12-14: anything not
  * scheduled defaults to daily):
  * - An active habit with no schedule version at all gets a daily schedule
  *   starting today on its own target fields, in the owner's timezone.
@@ -33,6 +52,8 @@ export interface ScheduleCarryoverSeed {
  *   rhythms do not shift. Schedules that ended earlier are NOT revived:
  *   those habits were left behind, and resuming them resurfaced abandoned
  *   habits on the grid (owner, 2026-12-14).
+ * Both only apply to habits with recent activity (see hasRecentActivity):
+ * abandoned habits stay unscheduled and off the grid.
  * Continuations begin today without backfilling missed days. Archived
  * habits, habits with an open-ended or still-current version, and habits
  * with a later version already scheduled are left untouched.
@@ -42,11 +63,13 @@ export function planScheduleCarryover({
   schedules,
   today,
   timezone,
+  lastLogByHabitId,
 }: {
   habits: Habit[];
   schedules: HabitSchedule[];
   today: string;
   timezone?: string;
+  lastLogByHabitId?: ReadonlyMap<string, string>;
 }): ScheduleCarryoverSeed[] {
   const seeds: ScheduleCarryoverSeed[] = [];
   const monthStart = `${today.slice(0, 7)}-01`;
@@ -54,6 +77,8 @@ export function planScheduleCarryover({
 
   for (const habit of habits) {
     if (!habit.isActive) continue;
+
+    if (!hasRecentActivity(habit, lastLogByHabitId, today)) continue;
 
     const versions = schedules.filter((schedule) => schedule.habitId === habit.id);
     if (versions.length === 0) {
@@ -109,4 +134,70 @@ export function planScheduleCarryover({
   }
 
   return seeds;
+}
+
+export interface ScheduleRetraction {
+  scheduleId: string;
+  habitId: string;
+  /** End the version the day before it started, as if it never began. */
+  effectiveTo: string;
+}
+
+/**
+ * Undo heal-written schedules on abandoned habits (owner, 2026-12-14).
+ * A version looks heal-written when it is the open-ended latest version
+ * and either it starts more than a month after the previous version ended
+ * (a resumed long-ended schedule) or it is the first version of an old
+ * habit (a never-scheduled habit given its first schedule late). When
+ * such a habit has no log near that start (within RECENT_ACTIVITY_DAYS
+ * before it), it was left behind — end the version before it can keep
+ * the habit on the grid. In-use habits, young habits' first schedules,
+ * and ordinary superseding versions are never retracted. Without a log
+ * map no activity judgement is possible and nothing is retracted.
+ */
+export function planScheduleRetractions({
+  habits,
+  schedules,
+  lastLogByHabitId,
+  today,
+}: {
+  habits: Habit[];
+  schedules: HabitSchedule[];
+  lastLogByHabitId: ReadonlyMap<string, string>;
+  today: string;
+}): ScheduleRetraction[] {
+  const retractions: ScheduleRetraction[] = [];
+
+  for (const habit of habits) {
+    if (!habit.isActive) continue;
+
+    const versions = schedules.filter((schedule) => schedule.habitId === habit.id);
+    if (!versions.length) continue;
+    const latest = versions.reduce((current, candidate) =>
+      candidate.version > current.version ||
+      (candidate.version === current.version && candidate.effectiveFrom > current.effectiveFrom)
+        ? candidate
+        : current
+    );
+    if (latest.effectiveTo !== null || latest.effectiveFrom > today) continue;
+
+    const start = latest.effectiveFrom;
+    const previous = versions
+      .filter((schedule) => schedule.id !== latest.id && schedule.effectiveTo !== null && schedule.effectiveTo < start)
+      .sort((a, b) => b.effectiveTo!.localeCompare(a.effectiveTo!))[0];
+    const healWritten = previous
+      ? previous.effectiveTo! < addDays(start, -32)
+      : habit.createdAt.slice(0, 10) < addDays(start, -30);
+    if (!healWritten) continue;
+
+    const lastLog = lastLogByHabitId.get(habit.id);
+    if (lastLog && lastLog >= addDays(start, -RECENT_ACTIVITY_DAYS)) continue;
+
+    retractions.push({
+      scheduleId: latest.id,
+      habitId: habit.id,
+      effectiveTo: addDays(start, -1),
+    });
+  }
+  return retractions;
 }

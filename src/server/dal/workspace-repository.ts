@@ -6,7 +6,7 @@ import {
   localDateForInstant,
   scheduledOpportunitiesForRange,
 } from "@/domain/schedule";
-import { planScheduleCarryover } from "@/domain/schedule-carryover";
+import { planScheduleCarryover, planScheduleRetractions } from "@/domain/schedule-carryover";
 import { buildDefaultHabits } from "@/domain/defaults";
 import { buildWorkspaceBackup, validateBackupIntegrity } from "@/domain/backup";
 import type { WorkspaceBackupInput } from "@/domain/backup";
@@ -599,6 +599,19 @@ async function insertScheduleVersion(
 
 const pendingCarryovers = new Map<string, Promise<HabitSchedule[]>>();
 
+/** Latest log date per habit — the activity signal for schedule healing. */
+async function lastLogDateByHabit(
+  userId: string,
+  executor: DbExecutor = db
+): Promise<Map<string, string>> {
+  const rows = await executor
+    .select({ habitId: habitLogs.habitId, last: max(habitLogs.date) })
+    .from(habitLogs)
+    .where(eq(habitLogs.userId, userId))
+    .groupBy(habitLogs.habitId);
+  return new Map(rows.flatMap((row) => (row.last ? [[row.habitId, row.last] as const] : [])));
+}
+
 /** Used by every read that scores or displays schedules, even when opened directly. */
 async function schedulesWithCarryover(
   userId: string,
@@ -606,8 +619,13 @@ async function schedulesWithCarryover(
   habitList: Habit[],
   timezone: string
 ): Promise<HabitSchedule[]> {
-  const current = await listSchedules(userId);
-  if (!planScheduleCarryover({ habits: habitList, schedules: current, today, timezone }).length) return current;
+  const [current, lastLogByHabitId] = await Promise.all([
+    listSchedules(userId),
+    lastLogDateByHabit(userId),
+  ]);
+  const planned = planScheduleCarryover({ habits: habitList, schedules: current, today, timezone, lastLogByHabitId });
+  const retractions = planScheduleRetractions({ habits: habitList, schedules: current, lastLogByHabitId, today });
+  if (!planned.length && !retractions.length) return current;
 
   // Concurrent bootstrap, dashboard and analytics requests in one process can
   // share a write. The database transaction still coordinates separate instances.
@@ -626,13 +644,32 @@ async function appendScheduleCarryovers(userId: string, today: string, timezone:
     // that won the race is respected, and snapshots cannot keep the old schedule.
     const latestHabits = await listHabits(userId, tx);
     const latestSchedules = await listSchedules(userId, tx);
+    const lastLogByHabitId = await lastLogDateByHabit(userId, tx);
     const planned = planScheduleCarryover({
       habits: latestHabits,
       schedules: latestSchedules,
       today,
       timezone,
+      lastLogByHabitId,
     });
-    if (!planned.length) return latestSchedules;
+    const retractions = planScheduleRetractions({
+      habits: latestHabits,
+      schedules: latestSchedules,
+      lastLogByHabitId,
+      today,
+    });
+    if (!planned.length && !retractions.length) return latestSchedules;
+
+    // End heal-written versions on abandoned habits (see domain planner).
+    for (const retraction of retractions) {
+      await tx
+        .update(habitScheduleVersions)
+        .set({ effectiveTo: retraction.effectiveTo })
+        .where(and(
+          eq(habitScheduleVersions.id, retraction.scheduleId),
+          isNull(habitScheduleVersions.effectiveTo)
+        ));
+    }
 
     const versions = new Map<string, number>();
     for (const schedule of latestSchedules) {

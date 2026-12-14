@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planScheduleCarryover } from "../schedule-carryover";
+import { planScheduleCarryover, planScheduleRetractions } from "../schedule-carryover";
 import { scheduledOpportunitiesForRange } from "../schedule";
 import type { Habit, HabitSchedule } from "../types";
 
@@ -312,5 +312,86 @@ describe("planScheduleCarryover", () => {
     expect(seeds[0]?.anchorDate).toBe("2026-06-01");
     expect(habits).toEqual(habitsBefore);
     expect(schedules).toEqual(schedulesBefore);
+  });
+
+  it("does not schedule a never-scheduled habit with no recent activity", () => {
+    const seeds = planScheduleCarryover({
+      habits: [habit()],
+      schedules: [],
+      today: TODAY,
+      lastLogByHabitId: new Map(),
+    });
+
+    expect(seeds).toEqual([]);
+  });
+
+  it("schedules a never-scheduled habit with a recent log", () => {
+    const seeds = planScheduleCarryover({
+      habits: [habit()],
+      schedules: [],
+      today: TODAY,
+      lastLogByHabitId: new Map([["habit-a", "2026-11-20"]]),
+    });
+
+    expect(seeds).toHaveLength(1);
+    expect(seeds[0]).toMatchObject({ habitId: "habit-a", cadence: "daily", effectiveFrom: TODAY });
+  });
+
+  it("does not resume last month's schedule for a habit with no recent activity", () => {
+    const seeds = planScheduleCarryover({
+      habits: [habit()],
+      schedules: [schedule()],
+      today: TODAY,
+      lastLogByHabitId: new Map(),
+    });
+
+    expect(seeds).toEqual([]);
+  });
+
+  it("retracts a heal-resumed version on a habit abandoned before it started", () => {
+    const healed = schedule({ id: "version-2", version: 2, effectiveFrom: "2026-12-14", effectiveTo: null });
+    const retractions = planScheduleRetractions({
+      habits: [habit()],
+      schedules: [schedule({ effectiveTo: "2026-10-31" }), healed],
+      lastLogByHabitId: new Map([["habit-a", "2026-10-01"]]),
+      today: "2026-12-14",
+    });
+
+    expect(retractions).toEqual([
+      { scheduleId: "version-2", habitId: "habit-a", effectiveTo: "2026-12-13" },
+    ]);
+  });
+
+  it("keeps a resumed version when the habit was logged near its start", () => {
+    const healed = schedule({ id: "version-2", version: 2, effectiveFrom: "2026-12-14", effectiveTo: null });
+    const retractions = planScheduleRetractions({
+      habits: [habit()],
+      schedules: [schedule({ effectiveTo: "2026-10-31" }), healed],
+      lastLogByHabitId: new Map([["habit-a", "2026-12-10"]]),
+      today: "2026-12-14",
+    });
+
+    expect(retractions).toEqual([]);
+  });
+
+  it("never retracts a young habit's first schedule or an ordinary superseding version", () => {
+    const young = planScheduleRetractions({
+      habits: [habit({ createdAt: "2026-12-13T00:00:00.000Z" })],
+      schedules: [schedule({ effectiveFrom: "2026-12-14", effectiveTo: null })],
+      lastLogByHabitId: new Map(),
+      today: "2026-12-14",
+    });
+    const superseding = planScheduleRetractions({
+      habits: [habit()],
+      schedules: [
+        schedule({ effectiveTo: "2026-12-13" }),
+        schedule({ id: "version-2", version: 2, effectiveFrom: "2026-12-14", effectiveTo: null }),
+      ],
+      lastLogByHabitId: new Map(),
+      today: "2026-12-14",
+    });
+
+    expect(young).toEqual([]);
+    expect(superseding).toEqual([]);
   });
 });

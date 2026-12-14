@@ -27,6 +27,7 @@ function openGrid(options: {
   habit?: Partial<Habit>;
   schedule?: Partial<HabitSchedule>;
   logs?: HabitLog[];
+  prevLogs?: HabitLog[];
   readWhileOffline?: () => HabitLog[];
   waitForSave?: Promise<void>;
 } = {}) {
@@ -39,6 +40,10 @@ function openGrid(options: {
     });
     if (path === `/api/workspace/logs?month=${date.slice(0, 7)}`) {
       return Response.json({ logs: navigator.onLine ? logs : options.readWhileOffline?.() ?? logs });
+    }
+    if (/^\/api\/workspace\/logs\?month=\d{4}-\d{2}$/.test(path)) {
+      // Previous-month read used only to tell in-use habits from abandoned ones.
+      return Response.json({ logs: options.prevLogs ?? [] });
     }
     if (path === "/api/workspace/logs" && init?.method === "PUT") {
       if (options.waitForSave) await options.waitForSave;
@@ -239,4 +244,24 @@ it("replays an offline note after remount without overwriting a newer count", as
   await waitFor(() => expect(reopened.getByRole("spinbutton", { name: "Amount" })).toHaveValue(5), { timeout: 6000 });
   expect(reopened.getByRole("textbox", { name: "Note" })).toHaveValue("Saved offline");
   expect(writes).toEqual([{ habitId: habit.id, date, updatedAt: expect.any(String), occurrence: 1, note: "Saved offline" }]);
+});
+
+it("hides a long-abandoned scheduled habit with no logs this or last month", async () => {
+  openGrid({
+    habit: { createdAt: "2026-01-01T00:00:00.000Z" },
+    schedule: { effectiveFrom: "2026-01-01", anchorDate: "2026-01-01" },
+  });
+
+  expect(await screen.findByText("No habits tracked in this month", undefined, { timeout: 15000 })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Walk" })).toBeNull();
+});
+
+it("shows a scheduled habit whose last log was last month", async () => {
+  openGrid({
+    habit: { createdAt: "2026-01-01T00:00:00.000Z" },
+    schedule: { effectiveFrom: "2026-01-01", anchorDate: "2026-01-01" },
+    prevLogs: [{ habitId: habit.id, date: "2026-11-20", status: 1, updatedAt: "2026-11-20T12:00:00.000Z" }],
+  });
+
+  await screen.findByRole("button", { name: cellName("No log") }, { timeout: 15000 });
 });

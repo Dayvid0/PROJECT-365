@@ -54,16 +54,35 @@ export default function GridPage() {
   const today = now === null || !user ? undefined : localDateForInstant(new Date(now), user.timezone, 0);
   const month = manualMonth ?? (selectedDate ?? today)?.slice(0, 7) ?? "";
   const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month, Boolean(month));
+  // Previous month's logs distinguish in-use habits from long-abandoned
+  // ones (owner, 2026-12-14): no logs this or last month, not created this
+  // month, and no schedule starting this month means left behind.
+  const previousMonth = !month ? "" : (() => {
+    const [year, mon] = month.split("-").map(Number);
+    return mon === 1 ? `${year! - 1}-12` : `${year}-${String(mon! - 1).padStart(2, "0")}`;
+  })();
+  const { logs: previousLogs, isLoading: previousLogsLoading } = useLogs(userId, previousMonth, Boolean(previousMonth));
 
   const activeHabits = habits.filter((habit) => habit.isActive);
-  const monthHabits = activeHabits.filter((habit) =>
-    schedules.some(
+  const monthHabits = activeHabits.filter((habit) => {
+    const hasScheduleOverlap = schedules.some(
       (schedule) =>
         schedule.habitId === habit.id &&
         schedule.effectiveFrom <= `${month}-31` &&
         (!schedule.effectiveTo || schedule.effectiveTo >= `${month}-01`)
-    ) || logs.some((log) => log.habitId === habit.id && log.date.startsWith(`${month}-`))
-  );
+    );
+    const hasLogThisMonth = logs.some((log) => log.habitId === habit.id && log.date.startsWith(`${month}-`));
+    if (!hasScheduleOverlap && !hasLogThisMonth) return false;
+    if (hasLogThisMonth) return true;
+    if (previousLogs.some((log) => log.habitId === habit.id)) return true;
+    if (habit.createdAt.slice(0, 7) === month) return true;
+    return schedules.some(
+      (schedule) =>
+        schedule.habitId === habit.id &&
+        schedule.effectiveTo === null &&
+        schedule.effectiveFrom.slice(0, 7) === month
+    );
+  });
 
   const selectedHabit = cell?.date.startsWith(month) ? monthHabits.find(({ id }) => id === cell.habitId) : undefined;
 
@@ -95,7 +114,7 @@ export default function GridPage() {
             {month && <Button variant="outline" onClick={() => void refetchLogs()}>Retry logs</Button>}
           </CardContent>
         </Card>
-      ) : isLoading || logsLoading || !month ? (
+      ) : isLoading || logsLoading || previousLogsLoading || !month ? (
         <Card role="status" aria-label="Loading grid">
           <CardContent className="pt-6"><GridTableSkeleton rows={8} /></CardContent>
         </Card>
