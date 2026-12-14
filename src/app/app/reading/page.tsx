@@ -592,7 +592,23 @@ export default function ReadingHubPreviewPage() {
   // definitive and never block a usable local copy.
   const ensureLocalPdf = async (target: { id: string; pdfUploadedAt: string | null; pdfSizeBytes: number | null }): Promise<boolean> => {
     const local = await getBookFile(target.id).catch(() => null);
-    if (local && (!target.pdfUploadedAt || local.syncedAt === target.pdfUploadedAt)) return true;
+    if (local && target.pdfUploadedAt && local.syncedAt === target.pdfUploadedAt) return true;
+    if (local && !target.pdfUploadedAt) {
+      // Backfill: a PDF uploaded before sync existed migrates itself the first
+      // time its book is opened on the device that holds it. Fire-and-forget —
+      // failures (incl. unconfigured sync) never disturb reading.
+      if (!syncBackfillInFlightRef.current.has(target.id)) {
+        syncBackfillInFlightRef.current.add(target.id);
+        void uploadBookPdfToSync(target.id, local.blob)
+          .then(async (sync) => {
+            if (sync.ok && sync.uploadedAt) {
+              await putBookFile(target.id, local.blob, sync.uploadedAt).catch(() => {});
+            }
+          })
+          .finally(() => syncBackfillInFlightRef.current.delete(target.id));
+      }
+      return true;
+    }
     if (local && target.pdfUploadedAt && target.pdfSizeBytes != null && local.blob.size === target.pdfSizeBytes) {
       await putBookFile(target.id, local.blob, target.pdfUploadedAt).catch(() => {});
       return true;
@@ -643,6 +659,7 @@ export default function ReadingHubPreviewPage() {
     void saveProgress();
   };
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const syncBackfillInFlightRef = useRef<Set<string>>(new Set());
   const pdfCreateInputRef = useRef<HTMLInputElement>(null);
   const readerRemainderRef = useRef(0);
   // Reading timer (minutes-mode rule): banks elapsed seconds across pause/resume.

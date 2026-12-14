@@ -99,7 +99,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Recently added (update this section as work lands)
 
-- 2026-12-14: Cross-device Reading PDF sync (env-gated on R2/S3 storage): uploads also go to a private bucket behind presigned URLs, other devices fetch-and-cache on open, and stale local copies refresh — local-device reading is unchanged when sync is unconfigured. Migrations 0029–0031 add the sync columns to reading_books.
+- 2026-12-14: Cross-device Reading PDF sync (env-gated on R2/S3 storage): uploads also go to a private bucket behind presigned URLs, other devices fetch-and-cache on open, stale local copies refresh, and pre-sync on-device PDFs backfill to storage the first time their book is opened on the device holding them — local-device reading is unchanged when sync is unconfigured. Migrations 0029–0031 add the sync columns to reading_books.
 
 - 2026-12-13: Email verification codes via Better Auth's emailOTP plugin (Resend sending, env-gated): a code is sent on sign-up with an in-form verification step, and existing accounts can alternatively sign in with an emailed code. No schema change (uses the verification table); existing accounts are not locked out.
 
