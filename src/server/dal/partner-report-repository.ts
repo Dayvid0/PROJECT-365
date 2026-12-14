@@ -7,7 +7,7 @@ import {
   type PartnerReportView,
   type PartnerReportWeek,
 } from "@/domain/partner-reports";
-import { addDays, habitDayStatus, localDateForInstant, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
+import { habitDayStatus, localDateForInstant, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
 import { shareableFields } from "@/domain/sharing";
 import { weekEndFor, weekStartFor } from "@/domain/weekly-review";
 import { db } from "@/server/db";
@@ -117,14 +117,13 @@ async function computeWeekGrid(
   if (!labeled.length) {
     return { weekStart, weekEnd, days, rows: [] as WeekGridRow[], performancePercent: null as number | null };
   }
-  // Performance window (owner, 2026-12-12): weekly cards report the trailing
-  // 7 days ending at the range end (or today for the current week), exactly
-  // matching the Overview "Habits this week" pulse window — previously the
-  // Mon–Sun-to-date window disagreed with the app's own week percentage.
-  // Past weeks are unaffected (their trailing 7 days are the full Mon–Sun
-  // span). Month ranges keep month-to-date performance.
-  const perfEnd = to < today ? to : today;
-  const perfStart = days.length <= 7 ? addDays(perfEnd, -6) : from;
+  // Performance matches the displayed range exactly, like the app grid's
+  // weekly footer (owner, 2026-12-14): week cards score the full Mon–Sun
+  // span (future scheduled days count as missed, as in the grid), month
+  // cards score month-to-date. The previous trailing-7-days window made the
+  // card percentage disagree with both the visible cells and the grid.
+  const perfEnd = days.length <= 7 ? to : to < today ? to : today;
+  const perfStart = from;
   const months = [...new Set([weekStart.slice(0, 7), weekEnd.slice(0, 7), perfStart.slice(0, 7), perfEnd.slice(0, 7)])];
   const [habits, schedules, exceptions] = await Promise.all([
     workspaceRepository.listHabits(ownerId),
@@ -159,10 +158,11 @@ async function computeWeekGrid(
       const dayOpps = opportunities.filter((opportunity) => opportunity.date === day);
       const dayLogs = logs.filter((log) => log.habitId === habit.id && log.date === day);
       if (!dayOpps.length) {
+        // Excused wins over logs, exactly as in the app grid (a scheduled day
+        // removed by an exception renders △ even if a log exists that day).
+        if (potential.some((opportunity) => opportunity.date === day)) return "excused" as const;
         // No schedule that day, but imported/backdated logs may still exist.
-        const logged = habitDayStatus([], dayLogs);
-        if (logged !== undefined) return logged;
-        return potential.some((opportunity) => opportunity.date === day) ? ("excused" as const) : null;
+        return habitDayStatus([], dayLogs) ?? null;
       }
       return habitDayStatus(dayOpps.map((opportunity) => opportunity.occurrence), dayLogs) ?? null;
     });
