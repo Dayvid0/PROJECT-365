@@ -146,14 +146,6 @@ async function computeWeekGrid(
     }
     const opportunities = scheduledOpportunitiesForRange(schedules, exceptions, weekStart, weekEnd, habit.id);
     const potential = scheduledOpportunitiesForRange(schedules, [], weekStart, weekEnd, habit.id);
-    const weekLogs = logs.filter((log) => log.habitId === habit.id && log.date >= weekStart && log.date <= weekEnd);
-    if (!includeUnscheduled && opportunities.length === 0 && potential.length === 0 && weekLogs.length === 0) continue;
-    // Performance window computed above: future days are excluded (not yet
-    // earnable); cells for them still render blank.
-    const perfOpportunities = scheduledOpportunitiesForRange(schedules, exceptions, perfStart, perfEnd, habit.id);
-    const summary = summarizeOpportunities(logs, perfOpportunities);
-    earned += summary.completed + summary.partial * 0.5;
-    scheduledTotal += summary.scheduled;
     const cells = days.map((day) => {
       const dayOpps = opportunities.filter((opportunity) => opportunity.date === day);
       const dayLogs = logs.filter((log) => log.habitId === habit.id && log.date === day);
@@ -166,6 +158,18 @@ async function computeWeekGrid(
       }
       return habitDayStatus(dayOpps.map((opportunity) => opportunity.occurrence), dayLogs) ?? null;
     });
+    // Solo cards (owner, 2026-12-14): hide zero-activity rows. A habit with
+    // no done/partial/missed/excused mark in range renders as a full row of
+    // dashes — typically a superseded duplicate the owner no longer logs —
+    // and its scheduled-but-unlogged days drag the percentage down. Its
+    // opportunities leave the denominator too, so solo performance is
+    // scored over the habits actually shown, like the partner card.
+    // Partner cards (includeUnscheduled) always keep every granted row.
+    if (!includeUnscheduled && cells.every((cell) => cell === null)) continue;
+    const perfOpportunities = scheduledOpportunitiesForRange(schedules, exceptions, perfStart, perfEnd, habit.id);
+    const summary = summarizeOpportunities(logs, perfOpportunities);
+    earned += summary.completed + summary.partial * 0.5;
+    scheduledTotal += summary.scheduled;
     rows.push({ habitId: habit.id, label: label ?? "Shared habit", color: habit.color || "#5b6659", cells });
   }
   return {
@@ -222,7 +226,8 @@ export const partnerReportRepository = {
 
   /**
    * The owner's own week grid for solo downloads (no partner tagged):
-   * every active habit scheduled that week, real names, same statuses.
+   * every active habit with activity that week (zero-activity rows are
+   * hidden), real names, same statuses.
    */
   async getOwnWeekGrid(ownerId: string, timezone: string, week?: string) {
     const now = new Date();
