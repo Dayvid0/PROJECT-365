@@ -74,17 +74,19 @@ function cacheSet(key: string, png: Buffer, etag: string) {
 }
 
 function cellStyle(cell: GridCell): Record<string, string | number> {
+  // Mirrors the app grid tones (tracking.module.css): done green wash + deep
+  // green glyph, partial amber wash, missed rose wash, excused subdued beige.
   switch (cell) {
     case 1:
-      return { backgroundColor: "#dfe9d2", color: "#2e5b34" };
+      return { backgroundColor: "#dbefe3", color: "#166534", borderWidth: 1, borderColor: "#83a384" };
     case 0:
-      return { backgroundColor: "#f4dcd4", color: "#a03a2c" };
+      return { backgroundColor: "#f6e4e3", color: "#b42318", borderWidth: 1, borderColor: "#cb8678" };
     case 0.5:
-      return { backgroundColor: "#f1e7cc", color: "#7a5c14" };
+      return { backgroundColor: "#f7ebe4", color: "#b85c1e", borderWidth: 1, borderColor: "#cc9f7a" };
     case "excused":
-      return { backgroundColor: "#ffffff", color: "#8b8880", borderWidth: 2, borderStyle: "dashed", borderColor: "#ddd6c6" };
+      return { backgroundColor: "#efe9dc", color: "#625e55", borderWidth: 1.5, borderStyle: "dashed", borderColor: "#a89f8d" };
     default:
-      return { backgroundColor: "#f4f2ea", color: "#9aa08f", borderWidth: 1, borderColor: "#e7e2d4" };
+      return { backgroundColor: "#ffffff", color: "#625e55", borderWidth: 1, borderColor: "#ddd6c6" };
   }
 }
 
@@ -105,48 +107,47 @@ function fitLabel(label: string): string {
 }
 
 /**
- * Shape-coded cell marks as plain divs (QA D1): per-cell inline SVGs made
- * Satori/resvg rasterize ~450 tiny paths per week card (~57s locally);
- * divs render the same card in ~1s. Each state keeps a distinct shape —
- * filled circle (done), ring (partial), filled square (missed), hollow
- * square (excused), dash (no log) — so status is never color-only.
+ * Cell marks identical to the app grid (habit-grid-table statusIcon):
+ * ✔ done, ◐ partial (half-filled disc), × missed, △ excused (CSS triangle),
+ * – no log. Text glyphs keep Satori fast (QA D1: per-cell SVGs made
+ * rasterization ~57s locally); the half-disc and triangle are CSS shapes
+ * because ◐/△/✗ fall outside the card font's coverage (verified by rendering).
  */
 function CellMark({ cell }: { cell: GridCell }) {
   switch (cell) {
     case 1:
-      return <div style={{ width: 15, height: 15, borderRadius: 999, backgroundColor: "#2e5b34" }} />;
+      return <div style={{ display: "flex", fontSize: 21, fontWeight: 800, color: "#166534" }}>✔</div>;
     case 0.5:
       return (
         <div
           style={{
-            width: 16,
-            height: 16,
+            width: 17,
+            height: 17,
             borderRadius: 999,
-            borderWidth: 3,
+            borderWidth: 2.5,
             borderStyle: "solid",
-            borderColor: "#7a5c14",
+            borderColor: "#b85c1e",
+            background: "linear-gradient(90deg, #b85c1e 50%, transparent 50%)",
           }}
         />
       );
     case 0:
-      return <div style={{ width: 13, height: 13, borderRadius: 3, backgroundColor: "#a03a2c" }} />;
+      // "×" (not "✗"): the ✗ glyph is missing from the card font and tofu-boxes.
+      return <div style={{ display: "flex", fontSize: 23, fontWeight: 800, color: "#b42318" }}>×</div>;
     case "excused":
+      // Outline warning triangle drawn with clip-path triangles (the △ glyph
+      // is missing from the card font, and Satori mishandles transparent
+      // borders): fg triangle, cell-bg inner triangle, "!" centred — reads
+      // as the app's TriangleAlert icon at card scale.
       return (
-        <div
-          style={{
-            width: 15,
-            height: 15,
-            borderRadius: 3,
-            borderWidth: 2.5,
-            borderStyle: "solid",
-            borderColor: "#8b8880",
-          }}
-        />
+        <div style={{ display: "flex", position: "relative", width: 20, height: 18 }}>
+          <div style={{ width: 20, height: 18, backgroundColor: "#625e55", clipPath: "polygon(50% 0%, 100% 100%, 0% 100%)" }} />
+          <div style={{ position: "absolute", top: 5, left: 4, width: 12, height: 11, backgroundColor: "#efe9dc", clipPath: "polygon(50% 0%, 100% 100%, 0% 100%)" }} />
+          <div style={{ position: "absolute", top: 8, left: 0, width: "100%", display: "flex", justifyContent: "center", fontSize: 9, fontWeight: 800, color: "#625e55" }}>!</div>
+        </div>
       );
     default:
-      // No-log / not-scheduled: muted dash, matching the app grid's "–" mark
-      // for undefined status instead of a blank cell.
-      return <div style={{ width: 15, height: 3.5, borderRadius: 999, backgroundColor: "#9aa08f" }} />;
+      return <div style={{ display: "flex", fontSize: 18, fontWeight: 700, color: "#625e55" }}>–</div>;
   }
 }
 
@@ -265,7 +266,7 @@ export async function GET(request: Request) {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: 26 }}>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 6, paddingBottom: 8 }}>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 4, paddingBottom: 8 }}>
             <div style={{ width: LABEL_WIDTH, display: "flex", fontSize: 17, fontWeight: 700, letterSpacing: 1, color: "#6b7563" }}>HABIT</div>
             {data.days.map((day, index) => (
               <div
@@ -286,7 +287,7 @@ export async function GET(request: Request) {
             shown.map((row, rowIndex) => (
               <div
                 key={`${row.label}-${rowIndex}`}
-                style={{ display: "flex", alignItems: "center", gap: 6, height: 44 }}
+                style={{ display: "flex", alignItems: "center", gap: 4, height: 44 }}
               >
                 <div style={{ width: LABEL_WIDTH, display: "flex", alignItems: "center", gap: 10 }}>
                   <div
@@ -305,8 +306,8 @@ export async function GET(request: Request) {
                     key={`${row.label}-${cellIndex}`}
                     style={{
                       flex: 1,
-                      height: 36,
-                      borderRadius: 8,
+                      height: 40,
+                      borderRadius: 4,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -329,7 +330,7 @@ export async function GET(request: Request) {
       </div>
     ),
     {
-      width: data.days.length > 7 ? 96 + LABEL_WIDTH + data.days.length * 36 + (data.days.length - 1) * 6 : 1200,
+      width: data.days.length > 7 ? 96 + LABEL_WIDTH + data.days.length * 40 + (data.days.length - 1) * 4 : 1200,
       height: cardHeight,
     },
   );
