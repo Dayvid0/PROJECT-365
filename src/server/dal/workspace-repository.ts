@@ -206,6 +206,9 @@ function toReadingBook(row: ReadingBookRow): ReadingBook {
     currentPage: row.currentPage,
     completionRule: row.completionRule as ReadingBook["completionRule"],
     coverImageUrl: row.coverImageUrl,
+    pdfKey: row.pdfKey ?? null,
+    pdfSizeBytes: row.pdfSizeBytes ?? null,
+    pdfUploadedAt: row.pdfUploadedAt ? row.pdfUploadedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -288,6 +291,33 @@ async function ensurePreferencesSchema(): Promise<void> {
     await preferencesSchemaPromise;
   } catch (error) {
     preferencesSchemaPromise = null;
+    throw error;
+  }
+}
+
+let readingPdfSchemaPromise: Promise<void> | null = null;
+
+/** Migrations 0029–0031 add the cross-device PDF sync columns; self-heal on first use. */
+async function ensureReadingPdfSchema(): Promise<void> {
+  if (readingPdfSchemaPromise) return readingPdfSchemaPromise;
+  readingPdfSchemaPromise = (async () => {
+    const alters = [
+      "ALTER TABLE `reading_books` ADD COLUMN `pdf_key` text",
+      "ALTER TABLE `reading_books` ADD COLUMN `pdf_size_bytes` integer",
+      "ALTER TABLE `reading_books` ADD COLUMN `pdf_uploaded_at` integer",
+    ];
+    for (const alter of alters) {
+      try {
+        await db.run(sql.raw(alter));
+      } catch (error) {
+        if (!/duplicate column/i.test(errorText(error))) throw error;
+      }
+    }
+  })();
+  try {
+    await readingPdfSchemaPromise;
+  } catch (error) {
+    readingPdfSchemaPromise = null;
     throw error;
   }
 }
@@ -1967,6 +1997,7 @@ export const workspaceRepository = {
   },
 
   async getReadingBookDetail(userId: string, bookId: string, knownBook?: ReadingBookRow): Promise<ReadingBookDetail> {
+    await ensureReadingPdfSchema();
     const book = knownBook ?? (
       await db.select().from(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).limit(1)
     )[0];
@@ -2032,9 +2063,32 @@ export const workspaceRepository = {
     return this.getReadingBookDetail(userId, bookId, row);
   },
 
+  async attachReadingPdf(userId: string, bookId: string, pdfKey: string, sizeBytes: number): Promise<ReadingBookDetail> {
+    await ensureReadingPdfSchema();
+    const [row] = await db.update(readingBooks).set({
+      pdfKey,
+      pdfSizeBytes: sizeBytes,
+      pdfUploadedAt: new Date(),
+      updatedAt: new Date(),
+    }).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).returning();
+    if (!row) throw new NotFoundError("Reading book not found.");
+    return this.getReadingBookDetail(userId, bookId, row);
+  },
+
   async deleteReadingBook(userId: string, bookId: string): Promise<void> {
+    await ensureReadingPdfSchema();
+    const [existing] = await db.select({ pdfKey: readingBooks.pdfKey }).from(readingBooks)
+      .where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).limit(1);
     const result = await db.delete(readingBooks).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, bookId))).returning({ id: readingBooks.id });
     if (!result[0]) throw new NotFoundError("Reading book not found.");
+    if (existing?.pdfKey) {
+      try {
+        const { deleteBookPdfObject } = await import("@/server/reading/pdf-storage");
+        await deleteBookPdfObject(existing.pdfKey);
+      } catch (error) {
+        console.warn("[reading] Failed to delete synced PDF object:", error instanceof Error ? error.message : "unknown error");
+      }
+    }
   },
 
   async upsertReadingSession(userId: string, input: ReadingSessionUpsertInput): Promise<ReadingBookDetail> {

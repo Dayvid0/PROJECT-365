@@ -204,6 +204,27 @@
       "when": 1797150000000,
       "tag": "0028_journal_feeling",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1797160000000,
+      "tag": "0029_reading_book_pdf_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1797160001000,
+      "tag": "0030_reading_book_pdf_size",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1797160002000,
+      "tag": "0031_reading_book_pdf_uploaded_at",
+      "breakpoints": true
     }
   ]
 }

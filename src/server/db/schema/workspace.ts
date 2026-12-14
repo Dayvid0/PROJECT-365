@@ -639,6 +639,10 @@ export const readingBooks = sqliteTable(
     // Rule encoded as "page-<n>" or "minutes-<n>" (validated at the API layer).
     completionRule: text("completion_rule").notNull().default("page-10"),
     coverImageUrl: text("cover_image_url"),
+    // Cross-device PDF sync (object storage key in a private R2 bucket).
+    pdfKey: text("pdf_key"),
+    pdfSizeBytes: integer("pdf_size_bytes"),
+    pdfUploadedAt: integer("pdf_uploaded_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   },

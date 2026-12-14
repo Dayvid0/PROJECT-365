@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PdfReader, type ReaderProgressDelta } from "@/components/reading/pdf-reader";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 import { deleteBookFile, getBookCover, getBookFile, hasBookFile, putBookCover, putBookFile } from "@/lib/reading/pdf-store";
+import { downloadBookPdf, uploadBookPdfToSync } from "@/lib/reading/pdf-sync";
 import { errorMessage } from "@/lib/api";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -586,11 +587,41 @@ export default function ReadingHubPreviewPage() {
   const [manualOpen, setManualOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
+  // Ensure a usable local copy: fresh local file wins; a missing/stale copy is
+  // fetched from synced storage when the server has a newer PDF. Failures are
+  // definitive and never block a usable local copy.
+  const ensureLocalPdf = async (target: { id: string; pdfUploadedAt: string | null; pdfSizeBytes: number | null }): Promise<boolean> => {
+    const local = await getBookFile(target.id).catch(() => null);
+    if (local && (!target.pdfUploadedAt || local.syncedAt === target.pdfUploadedAt)) return true;
+    if (local && target.pdfUploadedAt && target.pdfSizeBytes != null && local.blob.size === target.pdfSizeBytes) {
+      await putBookFile(target.id, local.blob, target.pdfUploadedAt).catch(() => {});
+      return true;
+    }
+    if (!target.pdfUploadedAt) return Boolean(local);
+    setPdfStatus("Downloading your PDF from synced storage…");
+    const downloaded = await downloadBookPdf(target.id);
+    if ("ok" in downloaded && !downloaded.ok) {
+      setPdfStatus(
+        downloaded.unconfigured
+          ? "Cross-device sync isn't configured yet, and no PDF is stored on this device for this book."
+          : `Couldn't download the synced PDF: ${downloaded.reason}`,
+      );
+      return Boolean(local);
+    }
+    if ("blob" in downloaded) {
+      await putBookFile(target.id, downloaded.blob, downloaded.uploadedAt).catch(() => {});
+      setHasPdf(true);
+      return true;
+    }
+    return Boolean(local);
+  };
+
   // Tapping a shelf book selects it and, when it has a PDF attached, opens
   // the reader right away at the saved current page (owner, 2026-12-12).
   const openBook = async (id: string) => {
     setSelectedBookId(id);
-    const found = await hasBookFile(id).catch(() => false);
+    const target = accountBooks.find((b) => b.id === id);
+    const found = target ? await ensureLocalPdf(target).catch(() => false) : await hasBookFile(id).catch(() => false);
     if (found) setReaderOpen(true);
   };
 
@@ -600,13 +631,15 @@ export default function ReadingHubPreviewPage() {
   // typed session, unchanged.
   const continueReading = async () => {
     if (!accountBook) return;
-    const found = await hasBookFile(accountBook.id).catch(() => false);
+    const found = await ensureLocalPdf(accountBook).catch(() => false);
     if (found) {
       setHasPdf(true);
       setReaderOpen(true);
       return;
     }
-    setPdfStatus("No PDF is stored on this device for this book yet. Upload it with More → Upload PDF to read it here — you can still log a paper session below.");
+    if (!accountBook.pdfUploadedAt) {
+      setPdfStatus("No PDF is stored on this device for this book yet. Upload it with More → Upload PDF to read it here — you can still log a paper session below.");
+    }
     void saveProgress();
   };
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -933,7 +966,15 @@ export default function ReadingHubPreviewPage() {
         patch: { totalPages: pages },
       });
       setHasPdf(true);
-      setPdfStatus(`PDF attached — ${pages} pages. Open Read to start; progress tracks automatically.`);
+      const sync = await uploadBookPdfToSync(accountBook.id, file);
+      if (sync.ok) {
+        if (sync.uploadedAt) await putBookFile(accountBook.id, file, sync.uploadedAt).catch(() => {});
+        setPdfStatus(`PDF attached — ${pages} pages. Synced to all your devices; progress tracks automatically.`);
+      } else if (sync.unconfigured) {
+        setPdfStatus(`PDF attached — ${pages} pages on this device. Cross-device sync isn't configured yet.`);
+      } else {
+        setPdfStatus(`PDF attached — ${pages} pages on this device. Sync failed: ${sync.reason} It will retry next time you open the book.`);
+      }
     } catch (error) {
       setPdfStatus(pdfFailureReason(error, stage));
     }
@@ -1087,8 +1128,16 @@ export default function ReadingHubPreviewPage() {
       }
       setSelectedBookId(newBookId);
       setHasPdf(true);
-      setPdfStatus(`"${title}" attached — ${pages} pages.`);
       setReaderOpen(true);
+      const sync = await uploadBookPdfToSync(newBookId, file);
+      if (sync.ok) {
+        if (sync.uploadedAt) await putBookFile(newBookId, file, sync.uploadedAt).catch(() => {});
+        setPdfStatus(`"${title}" attached — ${pages} pages. Synced to all your devices.`);
+      } else if (sync.unconfigured) {
+        setPdfStatus(`"${title}" attached — ${pages} pages on this device. Cross-device sync isn't configured yet.`);
+      } else {
+        setPdfStatus(`"${title}" attached — ${pages} pages on this device. Sync failed: ${sync.reason}`);
+      }
     } catch (error) {
       setPdfStatus(pdfFailureReason(error, stage));
     }

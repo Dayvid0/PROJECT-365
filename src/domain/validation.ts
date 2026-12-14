@@ -775,6 +775,18 @@ export const importWeeklyJournalSchema = z.object({
 export type CreateJournalEntryInput = z.infer<typeof createJournalEntrySchema>;
 export type UpdateJournalEntryInput = z.infer<typeof updateJournalEntrySchema>;
 
+// --- Reading PDF sync ---------------------------------------------------------
+
+export const MAX_READING_PDF_BYTES = 100 * 1024 * 1024;
+
+export const signReadingPdfUploadSchema = z.object({
+  sizeBytes: z.number().int().min(1).max(MAX_READING_PDF_BYTES, `PDF is larger than ${MAX_READING_PDF_BYTES / (1024 * 1024)}MB.`),
+}).strict();
+
+export const completeReadingPdfUploadSchema = z.object({
+  sizeBytes: z.number().int().min(1).max(MAX_READING_PDF_BYTES, `PDF is larger than ${MAX_READING_PDF_BYTES / (1024 * 1024)}MB.`),
+}).strict();
+
 // --- Goals ------------------------------------------------------------------
 
 export const createGoalSchema = z.object({

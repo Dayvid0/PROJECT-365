@@ -37,12 +37,15 @@ export interface StoredBookFile {
   fileName: string;
   blob: Blob;
   updatedAt: string;
+  /** Server pdfUploadedAt this local copy was synced from, when known. */
+  syncedAt?: string | null;
 }
 
 /** Store (or replace) the PDF file for a book on this device. */
-export async function putBookFile(bookId: string, file: File): Promise<void> {
+export async function putBookFile(bookId: string, file: Blob, syncedAt: string | null = null): Promise<void> {
   const db = await openDb();
-  const record: StoredBookFile = { bookId, fileName: file.name, blob: file, updatedAt: new Date().toISOString() };
+  const fileName = file instanceof File ? file.name : `${bookId}.pdf`;
+  const record: StoredBookFile = { bookId, fileName, blob: file, updatedAt: new Date().toISOString(), syncedAt };
   const tx = db.transaction(STORE, "readwrite");
   tx.objectStore(STORE).put(record);
   await new Promise<void>((resolve, reject) => {

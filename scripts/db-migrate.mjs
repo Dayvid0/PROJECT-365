@@ -82,6 +82,34 @@ async function reconcileJournalFeeling(client) {
   });
 }
 
+async function reconcileReadingBookPdf(client) {
+  const textCol = (column) =>
+    String(column.type).toUpperCase() === "TEXT" && Number(column.notnull) === 0;
+  const intCol = (column) =>
+    String(column.type).toUpperCase() === "INTEGER" && Number(column.notnull) === 0;
+  await reconcileAddColumn(client, {
+    tag: "0029_reading_book_pdf_key",
+    table: "reading_books",
+    columnName: "pdf_key",
+    expectedSql: "ALTER TABLE `reading_books` ADD `pdf_key` text;",
+    matchesColumn: textCol,
+  });
+  await reconcileAddColumn(client, {
+    tag: "0030_reading_book_pdf_size",
+    table: "reading_books",
+    columnName: "pdf_size_bytes",
+    expectedSql: "ALTER TABLE `reading_books` ADD `pdf_size_bytes` integer;",
+    matchesColumn: intCol,
+  });
+  await reconcileAddColumn(client, {
+    tag: "0031_reading_book_pdf_uploaded_at",
+    table: "reading_books",
+    columnName: "pdf_uploaded_at",
+    expectedSql: "ALTER TABLE `reading_books` ADD `pdf_uploaded_at` integer;",
+    matchesColumn: intCol,
+  });
+}
+
 async function reconcileJournalHabitLink(client) {
   await reconcileAddColumn(client, {
     tag: "0026_journal_habit_link",
@@ -105,6 +133,7 @@ async function main() {
     await reconcileJournalHabitLink(client);
     await reconcileFocusTargetMinutes(client);
     await reconcileJournalFeeling(client);
+    await reconcileReadingBookPdf(client);
     await migrate(drizzle(client), config);
     console.log("Database migrations are up to date.");
   } finally {

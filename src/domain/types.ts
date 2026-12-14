@@ -537,6 +537,10 @@ export interface ReadingBook {
   currentPage: number;
   completionRule: ReadingCompletionRule;
   coverImageUrl: string | null;
+  /** Private object-storage key for the source PDF, once synced across devices. */
+  pdfKey: string | null;
+  pdfSizeBytes: number | null;
+  pdfUploadedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
