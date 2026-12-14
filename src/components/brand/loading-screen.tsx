@@ -8,13 +8,13 @@ import { pickFallbackQuote } from "@/lib/quotes/fallback";
 /**
  * Branded loading screen (owner mock, 2026-12-14): the light tiger on a
  * cream background matching the app, with the logo's three chevrons as the
- * loader. Sequence: logo + name only, then status line and chevrons, then
- * the daily quote fades in from bundled fallback data (never waits on the
- * network, and fast loads unmount before it ever shows), and after ~8s the
+ * loader. The daily quote (bundled fallback data — never waits on the
+ * network) is visible on every loading screen, fading in as the screen
+ * mounts; the status line and chevrons join at ~0.8s, and after ~8s the
  * slow-connection state reassures that habits are saved on this device.
+ * When the page is ready it simply replaces this screen.
  */
 const STATUS_AT_MS = 800;
-const QUOTE_AT_MS = 1000;
 const SLOW_AT_MS = 8000;
 
 function localToday(): string {
@@ -55,23 +55,27 @@ function Chevrons() {
 }
 
 export function LoadingScreen() {
-  // stage 0: logo only · 1: status + chevrons · 2: quote faded in · 3: slow connection
-  const [stage, setStage] = useState(0);
+  const [quoteVisible, setQuoteVisible] = useState(false);
+  const [showStatus, setShowStatus] = useState(false);
+  const [slow, setSlow] = useState(false);
   const quote = useMemo(
     () => pickFallbackQuote({ date: localToday(), surface: "today" }),
     []
   );
 
   useEffect(() => {
+    // Quote fades in on mount (owner, 2026-12-14: visible every time);
+    // status/chevrons follow at 0.8s, slow-connection state at 8s.
+    const fadeIn = window.requestAnimationFrame(() => setQuoteVisible(true));
     const timers = [
-      window.setTimeout(() => setStage((s) => Math.max(s, 1)), STATUS_AT_MS),
-      window.setTimeout(() => setStage((s) => Math.max(s, 2)), QUOTE_AT_MS),
-      window.setTimeout(() => setStage((s) => Math.max(s, 3)), SLOW_AT_MS),
+      window.setTimeout(() => setShowStatus(true), STATUS_AT_MS),
+      window.setTimeout(() => setSlow(true), SLOW_AT_MS),
     ];
-    return () => timers.forEach((t) => window.clearTimeout(t));
+    return () => {
+      window.cancelAnimationFrame(fadeIn);
+      timers.forEach((t) => window.clearTimeout(t));
+    };
   }, []);
-
-  const slow = stage >= 3;
 
   return (
     <section
@@ -123,10 +127,10 @@ export function LoadingScreen() {
           </div>
         ) : (
           <blockquote
-            className={`transition-opacity duration-700 ${
-              stage >= 2 ? "opacity-100" : "opacity-0"
+            className={`transition-opacity duration-500 ${
+              quoteVisible ? "opacity-100" : "opacity-0"
             }`}
-            aria-hidden={stage < 2}
+            aria-hidden={!quoteVisible}
           >
             <p className="font-serif text-[1.45rem] leading-snug text-neutral-800">
               &ldquo;{quote.text}&rdquo;
@@ -137,7 +141,7 @@ export function LoadingScreen() {
       </div>
 
       <div className="mt-auto flex flex-col items-center gap-4 pt-10">
-        {stage >= 1 ? (
+        {showStatus ? (
           <>
             <Chevrons />
             <p className="text-sm text-neutral-600" aria-live="polite">
