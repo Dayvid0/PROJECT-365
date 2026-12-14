@@ -82,7 +82,9 @@ describe("planScheduleCarryover", () => {
       schedules: [december, schedule({ habitId: "ended-in-november" })],
       today: "2027-01-04",
     });
-    expect(seeds.map(({ habitId }) => habitId)).toEqual(["habit-a"]);
+    // Owner, 2026-12-14: any already-ended schedule resumes today, however
+    // long ago it ended — but never backfilled over the gap.
+    expect(seeds.map(({ habitId }) => habitId)).toEqual(["habit-a", "ended-in-november"]);
     const continuation = { ...december, ...seeds[0], id: "version-2", version: 2, effectiveTo: null };
 
     expect(scheduledOpportunitiesForRange([december, continuation], [], "2026-12-15", "2027-01-05")
@@ -192,14 +194,54 @@ describe("planScheduleCarryover", () => {
       .map(({ date }) => date)).toEqual(["2026-11-30", "2026-12-03", "2026-12-06"]);
   });
 
-  it("does not carry archived habits or habits without a schedule", () => {
+  it("does not carry archived habits, but defaults a never-scheduled active habit to daily", () => {
     const seeds = planScheduleCarryover({
       habits: [habit({ id: "archived", isActive: false }), habit({ id: "no-schedule" })],
       schedules: [schedule({ habitId: "archived" })],
       today: TODAY,
+      timezone: "Africa/Kampala",
     });
 
-    expect(seeds).toEqual([]);
+    expect(seeds).toEqual([
+      {
+        habitId: "no-schedule",
+        effectiveFrom: TODAY,
+        cadence: "daily",
+        weekdays: [],
+        timesPerWeek: null,
+        intervalDays: null,
+        monthDay: null,
+        timesPerDay: 1,
+        targetValue: null,
+        unit: null,
+        targetDurationSeconds: null,
+        dayStartMinute: 0,
+        timezone: "Africa/Kampala",
+        anchorDate: TODAY,
+      },
+    ]);
+  });
+
+  it("copies a never-scheduled habit's own target fields into its daily seed", () => {
+    const seeds = planScheduleCarryover({
+      habits: [habit({ kind: "count", targetValue: 12, unit: "pages", targetDurationSeconds: 90 })],
+      schedules: [],
+      today: TODAY,
+      timezone: "Africa/Kampala",
+    });
+
+    expect(seeds).toHaveLength(1);
+    expect(seeds[0]).toMatchObject({
+      habitId: "habit-a",
+      effectiveFrom: TODAY,
+      cadence: "daily",
+      timesPerDay: 1,
+      targetValue: 12,
+      unit: "pages",
+      targetDurationSeconds: 90,
+      timezone: "Africa/Kampala",
+      anchorDate: TODAY,
+    });
   });
 
   it("does not duplicate an open-ended version", () => {

@@ -44,7 +44,7 @@ async function weeklyGrants(ownerId: string, recipientId: string) {
   )).orderBy(shareGrants.createdAt, shareGrants.id)).map(toShareGrant);
 }
 
-async function captureWeek(ownerId: string, recipientId: string, start: string, today: string, now: Date) {
+async function captureWeek(ownerId: string, recipientId: string, start: string, today: string, timezone: string, now: Date) {
   const end = weekEndFor(start) > today ? today : weekEndFor(start);
   const grants = (await weeklyGrants(ownerId, recipientId)).filter((grant) => shareableFields(grant, now).length);
   const sources = await Promise.all(grants.map(async (grant) => {
@@ -59,7 +59,7 @@ async function captureWeek(ownerId: string, recipientId: string, start: string, 
   const byHabit = new Map<string, (typeof grants)[number]>();
   for (const grant of grants) byHabit.set(grant.habitId, grant);
   const labeled = [...byHabit.values()].map((grant) => ({ habitId: grant.habitId, grant, label: undefined as string | undefined }));
-  const grid = await computeWeekGrid(ownerId, labeled, start, weekEndFor(start), today, now, true);
+  const grid = await computeWeekGrid(ownerId, labeled, start, weekEndFor(start), today, timezone, now, true);
   const cellsByHabit = new Map(grid.rows.map((row) => [row.habitId, row.cells]));
   const colorsByHabit = new Map(grid.rows.map((row) => [row.habitId, row.color]));
   const daysByGrantId = new Map(grants.map((grant) => [grant.id, cellsByHabit.get(grant.habitId) ?? []]));
@@ -102,6 +102,7 @@ async function computeWeekGrid(
   from: string,
   to: string,
   today: string,
+  timezone: string,
   now: Date,
   includeUnscheduled: boolean,
 ) {
@@ -125,11 +126,14 @@ async function computeWeekGrid(
   const perfEnd = days.length <= 7 ? to : to < today ? to : today;
   const perfStart = from;
   const months = [...new Set([weekStart.slice(0, 7), weekEnd.slice(0, 7), perfStart.slice(0, 7), perfEnd.slice(0, 7)])];
-  const [habits, schedules, exceptions] = await Promise.all([
+  const [habits, exceptions] = await Promise.all([
     workspaceRepository.listHabits(ownerId),
-    workspaceRepository.listSchedules(ownerId),
     workspaceRepository.listExceptions(ownerId),
   ]);
+  // Carryover-aware schedules (never-scheduled/ended habits healed to a
+  // schedule from today), matching every other schedule read — the card
+  // must not disagree with the grid about unscheduled habits.
+  const schedules = await workspaceRepository.getSchedulesWithCarryover(ownerId, today, timezone, habits);
   const logLists = await Promise.all(months.map((month) => workspaceRepository.listLogs(ownerId, month)));
   const logs = [...new Map(logLists.flat().map((log) => [`${log.habitId}|${log.date}|${log.occurrence ?? 1}`, log])).values()];
   const habitById = new Map(habits.map((habit) => [habit.id, habit]));
@@ -202,7 +206,7 @@ export const partnerReportRepository = {
         and(eq(partnerReports.ownerUserId, viewerId), eq(partnerReports.recipientUserId, partnerId)),
         and(eq(partnerReports.ownerUserId, partnerId), eq(partnerReports.recipientUserId, viewerId))
       ))),
-      captureWeek(viewerId, partnerId, weekStart, today, now),
+      captureWeek(viewerId, partnerId, weekStart, today, timezone, now),
     ]);
     const sent = rows.find((row) => row.ownerUserId === viewerId);
     const received = rows.find((row) => row.recipientUserId === viewerId);
@@ -221,7 +225,7 @@ export const partnerReportRepository = {
     const byHabit = new Map<string, (typeof grants)[number]>();
     for (const grant of grants) byHabit.set(grant.habitId, grant);
     const labeled = [...byHabit.values()].map((grant) => ({ habitId: grant.habitId, grant, label: undefined as string | undefined }));
-    return computeWeekGrid(ownerId, labeled, weekStart, weekEndFor(weekStart), today, now, true);
+    return computeWeekGrid(ownerId, labeled, weekStart, weekEndFor(weekStart), today, timezone, now, true);
   },
 
   /**
@@ -236,7 +240,7 @@ export const partnerReportRepository = {
     const labeled = habits
       .filter((habit) => habit.isActive)
       .map((habit) => ({ habitId: habit.id, grant: null, label: habit.name as string | undefined }));
-    return computeWeekGrid(ownerId, labeled, weekStart, weekEndFor(weekStart), today, now, false);
+    return computeWeekGrid(ownerId, labeled, weekStart, weekEndFor(weekStart), today, timezone, now, false);
   },
 
   async getMonthGrid(ownerId: string, recipientId: string, timezone: string, month: string) {
@@ -247,7 +251,7 @@ export const partnerReportRepository = {
     const byHabit = new Map<string, (typeof grants)[number]>();
     for (const grant of grants) byHabit.set(grant.habitId, grant);
     const labeled = [...byHabit.values()].map((grant) => ({ habitId: grant.habitId, grant, label: undefined as string | undefined }));
-    return computeWeekGrid(ownerId, labeled, from, to, today, now, true);
+    return computeWeekGrid(ownerId, labeled, from, to, today, timezone, now, true);
   },
 
   /** Owner's own full-month grid for solo downloads (no partner tagged). */
@@ -258,14 +262,14 @@ export const partnerReportRepository = {
     const labeled = habits
       .filter((habit) => habit.isActive)
       .map((habit) => ({ habitId: habit.id, grant: null, label: habit.name as string | undefined }));
-    return computeWeekGrid(ownerId, labeled, from, to, today, now, false);
+    return computeWeekGrid(ownerId, labeled, from, to, today, timezone, now, false);
   },
 
   async publish(ownerId: string, recipientId: string, timezone: string, week: string): Promise<PartnerReportView> {
     const now = new Date();
     await requireReportPartner(ownerId, recipientId, now);
     const { today, weekStart } = dates(timezone, week, now);
-    const payload = await captureWeek(ownerId, recipientId, weekStart, today, now);
+    const payload = await captureWeek(ownerId, recipientId, weekStart, today, timezone, now);
     if (!payload.entries.length) throw new ValidationError("Grant at least one weekly-summary field to this partner before publishing.");
     const [row] = await db.insert(partnerReports).values({
       ownerUserId: ownerId, recipientUserId: recipientId, weekStart, payload, createdAt: now, updatedAt: now,
