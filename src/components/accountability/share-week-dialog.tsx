@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, Share2 } from "lucide-react";
+import { Download, Loader2, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,6 +68,7 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
   const partnersQuery = usePartners(userId);
   const partners = [...new Map((partnersQuery.data?.partners ?? []).map((partner) => [partner.userId, partner])).values()];
   const [open, setOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [selected, setSelected] = useState("");
   const [week, setWeek] = useState<string>();
   const [period, setPeriod] = useState<"week" | "month">("week");
@@ -84,7 +85,7 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
   const currentWeekStart = weekStartFor(
     `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`,
   );
-  const downloadWeek = data?.weekStart ?? currentWeekStart;
+  const downloadWeek = week ?? data?.weekStart ?? currentWeekStart;
   const partnerMode = Boolean(partnerId) && (period === "month" || Boolean(data?.draft.length));
   const downloadHref = period === "month"
     ? `/api/share/week-card?${partnerMode ? `partnerId=${encodeURIComponent(partnerId)}&` : ""}month=${encodeURIComponent(month)}`
@@ -100,6 +101,16 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
     const next = new Date(Date.UTC(y!, m! - 1 + delta, 1));
     setMonth(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`);
   };
+  const runDownload = async (href: string, filename: string) => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadWeekCard(href, filename);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const publishMonth = async () => {
     if (!partnerId) return;
     const [y, m] = month.split("-").map(Number);
@@ -120,9 +131,11 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
       {/* Direct download (owner, 2026-12-12): the common case needs no popup. */}
       <Button
         variant="outline"
-        onClick={() => void downloadWeekCard(`/api/share/week-card?week=${encodeURIComponent(currentWeekStart)}`, `ethos-week-${currentWeekStart}.png`)}
+        disabled={downloading}
+        onClick={() => void runDownload(`/api/share/week-card?week=${encodeURIComponent(week ?? currentWeekStart)}`, `ethos-week-${week ?? currentWeekStart}.png`)}
       >
-        <Download className="size-4" aria-hidden="true" /> Download week
+        {downloading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+        {downloading ? "Preparing image…" : "Download week"}
       </Button>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <Share2 className="size-4" aria-hidden="true" /> Share week
@@ -144,6 +157,22 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
               Month
             </Button>
           </div>
+          {online && !partnersQuery.isPending ? (
+            period === "month" ? (
+              <div className="flex flex-wrap items-center gap-2" aria-label="Download month">
+                <Button variant="outline" size="sm" onClick={() => shiftMonth(-1)}>Previous month</Button>
+                <span className="text-sm tabular-nums">{monthLabel}</span>
+                <Button variant="outline" size="sm" disabled={month >= currentMonth} onClick={() => shiftMonth(1)}>Next month</Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2" aria-label="Download week period">
+                <Button variant="outline" size="sm" onClick={() => setWeek(shiftWeekStart(downloadWeek, -1))}>Previous week</Button>
+                <span className="text-sm tabular-nums">{downloadWeek} to {weekEndFor(downloadWeek)}</span>
+                <Button variant="outline" size="sm" disabled={downloadWeek >= currentWeekStart} onClick={() => setWeek(shiftWeekStart(downloadWeek, 1))}>Next week</Button>
+                {week ? <Button variant="outline" size="sm" onClick={() => setWeek(undefined)}>Current week</Button> : null}
+              </div>
+            )
+          ) : null}
           {!online ? (
             <p className="text-sm text-muted-foreground" role="status">Reconnect to share a week.</p>
           ) : partnersQuery.isPending ? (
@@ -167,28 +196,16 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
                 </Select>
               </div>
               {period === "month" ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-2" aria-label="Report month">
-                    <Button variant="outline" size="sm" onClick={() => shiftMonth(-1)}>Previous month</Button>
-                    <span className="text-sm tabular-nums">{monthLabel}</span>
-                    <Button variant="outline" size="sm" disabled={month >= currentMonth} onClick={() => shiftMonth(1)}>Next month</Button>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    The download shows the full month grid. Publishing sends your partner one weekly
-                    report for each week of {monthLabel}.
-                  </p>
-                </>
+                <p className="text-sm text-muted-foreground">
+                  The download shows the full month grid. Publishing sends your partner one weekly
+                  report for each week of {monthLabel}.
+                </p>
               ) : report.isError ? (
                 <p className="text-sm text-destructive" role="alert">Partner reports are unavailable right now: {errorMessage(report.error)}</p>
               ) : report.isPending || !data ? (
                 <p className="text-sm text-muted-foreground" role="status">Loading this week…</p>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center gap-2" aria-label="Report week">
-                    <Button variant="outline" size="sm" onClick={() => setWeek(shiftWeekStart(data.weekStart, -1))}>Previous week</Button>
-                    <span className="text-sm tabular-nums">{data.weekStart} to {weekEndFor(data.weekStart)}</span>
-                    {week ? <Button variant="outline" size="sm" onClick={() => setWeek(undefined)}>Current week</Button> : null}
-                  </div>
                   {data.draft.length ? (
                     <div aria-label="Week preview">
                       <ReportEntries entries={data.draft} weekStart={data.weekStart} />
@@ -214,8 +231,9 @@ export function ShareWeekDialog({ userId }: { userId: string }) {
             </p>
           ) : null}
           <DialogFooter className="sm:justify-between">
-            <Button variant="outline" onClick={() => void downloadWeekCard(downloadHref, downloadName)}>
-              <Download className="size-4" aria-hidden="true" /> Download image
+            <Button variant="outline" disabled={downloading} onClick={() => void runDownload(downloadHref, downloadName)}>
+              {downloading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+              {downloading ? "Preparing image…" : "Download image"}
             </Button>
             {period === "month" ? (
               <Button disabled={!partnerId || publish.isPending} onClick={() => void publishMonth()}>
