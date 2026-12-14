@@ -1,21 +1,11 @@
-import { EthosMark } from "@/components/brand/ethos-mark";
-import { PageSkeleton } from "@/components/ui/page-skeletons";
+import { LoadingScreen } from "@/components/brand/loading-screen";
 
+/**
+ * Branded workspace loading screen (owner mock, 2026-12-14): light tiger,
+ * sequenced status/chevron loader and cached daily quote, with a
+ * slow-connection state after ~8s. Per-route loading files keep the
+ * content-shaped skeletons once the workspace itself has loaded.
+ */
 export default function AppLoading() {
-  return (
-    <div role="status" aria-label="Loading ETHOS" className="space-y-6">
-      <div className="flex flex-col items-center gap-3 py-10 text-center">
-        <EthosMark className="size-16" />
-        <p className="font-serif text-2xl font-medium tracking-tight">ETHOS</p>
-        <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-          Opening your workspace — today&apos;s habits, tasks, streaks and focus,
-          all in one place.
-        </p>
-        <p className="text-xs font-semibold tracking-[0.14em] text-[var(--label-accent)] uppercase">
-          Build a life with intention
-        </p>
-      </div>
-      <PageSkeleton />
-    </div>
-  );
+  return <LoadingScreen />;
 }

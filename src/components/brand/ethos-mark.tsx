@@ -14,6 +14,25 @@ export function EthosMark({ className }: { className?: string }) {
   );
 }
 
+/**
+ * Light-background tiger (owner, 2026-12-14): derived from the supplied
+ * artwork with the black keyed to transparency and the gold deepened for
+ * contrast on cream — for light surfaces where the black tile is not wanted.
+ * The default mark above remains the app-icon treatment.
+ */
+export function EthosMarkLight({ className }: { className?: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- supplied brand artwork, light variant
+    <img
+      src="/brand/ethos-tiger-light.png"
+      alt=""
+      aria-hidden="true"
+      className={cn("size-8 object-contain", className)}
+      draggable={false}
+    />
+  );
+}
+
 /** Horizontal ETHOS wordmark (supplied artwork in public/brand). */
 export function EthosWordmark({ className }: { className?: string }) {
   return (

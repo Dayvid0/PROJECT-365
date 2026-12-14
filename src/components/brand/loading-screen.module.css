@@ -1,0 +1,34 @@
+/* Chevron loader: the three forehead chevrons from the tiger mark
+   (green / amber / red) pulsing upward in sequence. The global
+   prefers-reduced-motion rule already collapses durations; the explicit
+   guard below keeps them still for reduced-motion users regardless. */
+@keyframes chevronPulse {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(2px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chevron {
+  animation: chevronPulse 1.2s ease-in-out infinite;
+}
+
+.chevronMid {
+  animation-delay: 0.15s;
+}
+
+.chevronLow {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    animation: none;
+    opacity: 0.85;
+  }
+}
