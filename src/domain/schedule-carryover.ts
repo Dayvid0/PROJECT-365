@@ -191,7 +191,15 @@ export function planScheduleRetractions({
     if (!healWritten) continue;
 
     const lastLog = lastLogByHabitId.get(habit.id);
-    if (lastLog && lastLog >= addDays(start, -RECENT_ACTIVITY_DAYS)) continue;
+    if (previous) {
+      // A resumed schedule after a >1-month gap is heal-written when the habit
+      // had no log after the previous version ended (i.e. stayed silent across
+      // the gap). Using a 60-day window missed habits whose previous version
+      // ended 47 days ago (e.g. Oct 28 -> Dec 14) with logs in late October.
+      if (lastLog && lastLog > previous.effectiveTo!) continue;
+    } else if (lastLog && lastLog >= addDays(start, -RECENT_ACTIVITY_DAYS)) {
+      continue;
+    }
 
     retractions.push({
       scheduleId: latest.id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EthosMarkLight } from "./ethos-mark";
 import styles from "./loading-screen.module.css";
 import { pickFallbackQuote } from "@/lib/quotes/fallback";
@@ -9,13 +9,16 @@ import { pickFallbackQuote } from "@/lib/quotes/fallback";
  * Branded loading screen (owner mock, 2026-12-14): the light tiger on a
  * cream background matching the app, with the logo's three chevrons as the
  * loader. The daily quote (bundled fallback data — never waits on the
- * network) is visible on every loading screen, fading in as the screen
- * mounts; the status line and chevrons join at ~0.8s, and after ~8s the
- * slow-connection state reassures that habits are saved on this device.
- * When the page is ready it simply replaces this screen.
+ * network) is visible on every loading screen from first paint; the status
+ * line and chevrons join at ~0.8s, and after ~8s the slow-connection state
+ * reassures that habits are saved on this device. When the page is ready
+ * it simply replaces this screen.
  */
 const STATUS_AT_MS = 800;
 const SLOW_AT_MS = 8000;
+
+const SUBSCRIBE_NOOP = () => () => {};
+const SERVER_DATE = "2026-01-01";
 
 function localToday(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -55,24 +58,20 @@ function Chevrons() {
 }
 
 export function LoadingScreen() {
-  const [quoteVisible, setQuoteVisible] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
   const [slow, setSlow] = useState(false);
+  const today = useSyncExternalStore(SUBSCRIBE_NOOP, localToday, () => SERVER_DATE);
   const quote = useMemo(
-    () => pickFallbackQuote({ date: localToday(), surface: "today" }),
-    []
+    () => pickFallbackQuote({ date: today, surface: "today" }),
+    [today]
   );
 
   useEffect(() => {
-    // Quote fades in on mount (owner, 2026-12-14: visible every time);
-    // status/chevrons follow at 0.8s, slow-connection state at 8s.
-    const fadeIn = window.requestAnimationFrame(() => setQuoteVisible(true));
     const timers = [
       window.setTimeout(() => setShowStatus(true), STATUS_AT_MS),
       window.setTimeout(() => setSlow(true), SLOW_AT_MS),
     ];
     return () => {
-      window.cancelAnimationFrame(fadeIn);
       timers.forEach((t) => window.clearTimeout(t));
     };
   }, []);
@@ -126,12 +125,7 @@ export function LoadingScreen() {
             </div>
           </div>
         ) : (
-          <blockquote
-            className={`transition-opacity duration-500 ${
-              quoteVisible ? "opacity-100" : "opacity-0"
-            }`}
-            aria-hidden={!quoteVisible}
-          >
+          <blockquote>
             <p className="font-serif text-[1.45rem] leading-snug text-neutral-800">
               &ldquo;{quote.text}&rdquo;
             </p>

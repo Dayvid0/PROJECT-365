@@ -362,6 +362,20 @@ describe("planScheduleCarryover", () => {
     ]);
   });
 
+  it("retracts a heal-resumed version when the habit had late-October logs but stayed silent after Oct 28", () => {
+    const healed = schedule({ id: "version-2", version: 2, effectiveFrom: "2026-12-14", effectiveTo: null });
+    const retractions = planScheduleRetractions({
+      habits: [habit()],
+      schedules: [schedule({ effectiveTo: "2026-10-28" }), healed],
+      lastLogByHabitId: new Map([["habit-a", "2026-10-27"]]),
+      today: "2026-12-14",
+    });
+
+    expect(retractions).toEqual([
+      { scheduleId: "version-2", habitId: "habit-a", effectiveTo: "2026-12-13" },
+    ]);
+  });
+
   it("keeps a resumed version when the habit was logged near its start", () => {
     const healed = schedule({ id: "version-2", version: 2, effectiveFrom: "2026-12-14", effectiveTo: null });
     const retractions = planScheduleRetractions({
