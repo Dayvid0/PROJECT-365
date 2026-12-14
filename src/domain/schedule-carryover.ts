@@ -1,3 +1,4 @@
+import { addDays } from "./schedule";
 import type { CadenceKind, Habit, HabitSchedule } from "./types";
 
 /**
@@ -22,13 +23,16 @@ export interface ScheduleCarryoverSeed {
 }
 
 /**
- * Leave no active habit unscheduled (owner, 2026-12-14: anything not
+ * Give active habits a schedule (owner, 2026-12-14: anything not
  * scheduled defaults to daily):
  * - An active habit with no schedule version at all gets a daily schedule
  *   starting today on its own target fields, in the owner's timezone.
- * - An active habit whose newest version already ended gets a continuation
- *   of that version starting today, keeping its cadence and anchor so
- *   weekly and interval rhythms do not shift.
+ * - An active habit whose newest version ended last month gets a
+ *   continuation of that version starting today (the month-boundary
+ *   rollover), keeping its cadence and anchor so weekly and interval
+ *   rhythms do not shift. Schedules that ended earlier are NOT revived:
+ *   those habits were left behind, and resuming them resurfaced abandoned
+ *   habits on the grid (owner, 2026-12-14).
  * Continuations begin today without backfilling missed days. Archived
  * habits, habits with an open-ended or still-current version, and habits
  * with a later version already scheduled are left untouched.
@@ -45,6 +49,8 @@ export function planScheduleCarryover({
   timezone?: string;
 }): ScheduleCarryoverSeed[] {
   const seeds: ScheduleCarryoverSeed[] = [];
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const previousMonth = addDays(monthStart, -1).slice(0, 7);
 
   for (const habit of habits) {
     if (!habit.isActive) continue;
@@ -80,7 +86,7 @@ export function planScheduleCarryover({
         : current
     );
     const latestEnd = latest.effectiveTo;
-    if (!latestEnd || latestEnd >= today) continue;
+    if (!latestEnd || latestEnd.slice(0, 7) !== previousMonth) continue;
     // A version already starts beyond this one; do not bridge over it.
     if (versions.some((schedule) => schedule.effectiveFrom > latestEnd)) continue;
 

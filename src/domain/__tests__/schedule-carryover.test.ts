@@ -82,9 +82,9 @@ describe("planScheduleCarryover", () => {
       schedules: [december, schedule({ habitId: "ended-in-november" })],
       today: "2027-01-04",
     });
-    // Owner, 2026-12-14: any already-ended schedule resumes today, however
-    // long ago it ended — but never backfilled over the gap.
-    expect(seeds.map(({ habitId }) => habitId)).toEqual(["habit-a", "ended-in-november"]);
+    // Only the December-ended habit resumes in January: the November-ended
+    // one was left behind and must not be revived (owner, 2026-12-14).
+    expect(seeds.map(({ habitId }) => habitId)).toEqual(["habit-a"]);
     const continuation = { ...december, ...seeds[0], id: "version-2", version: 2, effectiveTo: null };
 
     expect(scheduledOpportunitiesForRange([december, continuation], [], "2026-12-15", "2027-01-05")
