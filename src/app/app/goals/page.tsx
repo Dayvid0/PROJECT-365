@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, CheckCircle2, Plus, Target, Trash2, Link2, TrendingUp, X } from "lucide-react";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,8 @@ import { useAddGoalLink, useAddGoalProgress, useAddMilestone, useCreateGoal, use
 import { useReadingBooks } from "@/lib/hooks/use-reading";
 import { useJournal } from "@/lib/hooks/use-journal";
 import { useFocus } from "@/lib/hooks/use-focus";
-import { useFinance } from "@/lib/hooks/use-finance";
+import { useFinance, useFinancePaymentMethods, useFinanceSubscriptions } from "@/lib/hooks/use-finance";
+import { useTasks } from "@/lib/hooks/use-tasks";
 import { useHabits } from "@/lib/hooks/use-workspace";
 import { focusSecondsByDay } from "@/domain/focus";
 import { FINANCE_DEFAULT_CURRENCY } from "@/domain/finance/constants";
@@ -78,10 +79,67 @@ export default function GoalsPage() {
   const [progressDraft, setProgressDraft] = useState<Record<string, { value: string; note: string }>>({});
 
   const readingBooks = useReadingBooks(userId).data?.books ?? [];
-  const journalEntries = useJournal(userId).data?.entries ?? [];
+  const journalQuery = useJournal(userId).data;
+  const journalEntries = useMemo(() => journalQuery?.entries ?? [], [journalQuery]);
   const focusData = useFocus(userId).data;
   const financeData = useFinance(userId).data;
   const { habits: workspaceHabits } = useHabits(userId);
+  const tasksQuery = useTasks(userId, { status: "all" }).data;
+  const goalTasks = useMemo(() => tasksQuery?.tasks ?? [], [tasksQuery]);
+  const subscriptionsQuery = useFinanceSubscriptions(userId).data;
+  const financeSubscriptions = useMemo(() => subscriptionsQuery?.subscriptions ?? [], [subscriptionsQuery]);
+  const paymentMethodsQuery = useFinancePaymentMethods(userId).data;
+  const financePaymentMethods = useMemo(() => paymentMethodsQuery?.paymentMethods ?? [], [paymentMethodsQuery]);
+
+  // Goal-link picker options: real records by name (no raw entity IDs), limited
+  // to the record kinds the server accepts for each link type.
+  const linkOptionsByType = useMemo<Record<string, { id: string; label: string }[]>>(() => {
+    const financeCurrency = financeData?.accounts?.[0]?.currency ?? FINANCE_DEFAULT_CURRENCY;
+    const recentTransactions = [...(financeData?.transactions ?? [])]
+      .sort((a, b) => (b.occurredOn ?? "").localeCompare(a.occurredOn ?? ""))
+      .slice(0, 100);
+    return {
+      habit: [...workspaceHabits]
+        .filter((habit) => habit.isActive)
+        .sort((a, b) => a.order - b.order)
+        .map((habit) => ({ id: habit.id, label: habit.name })),
+      task: [...goalTasks]
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .map((task) => ({ id: task.id, label: task.title })),
+      journal: [...journalEntries]
+        .sort((a, b) => b.entryDate.localeCompare(a.entryDate))
+        .map((entry) => ({
+          id: entry.id,
+          label: entry.title?.trim() ? `${entry.title} · ${entry.entryDate}` : `Journal entry · ${entry.entryDate}`,
+        })),
+      finance: [
+        ...(financeData?.accounts ?? []).map((account) => ({ id: account.id, label: `Account · ${account.name}` })),
+        ...financeSubscriptions
+          .filter((subscription) => subscription.isActive)
+          .map((subscription) => ({ id: subscription.id, label: `Subscription · ${subscription.name}` })),
+        ...financePaymentMethods
+          .filter((method) => !method.archivedAt)
+          .map((method) => ({ id: method.id, label: `Payment method · ${method.name}` })),
+        ...(financeData?.recurring ?? [])
+          .filter((rule) => rule.isActive)
+          .map((rule) => ({ id: rule.id, label: `Recurring · ${rule.name}` })),
+        ...recentTransactions.map((transaction) => ({
+          id: transaction.id,
+          label: `Transaction · ${transaction.description || "Transaction"} · ${formatFinanceMoney(transaction.amount, financeCurrency)}${transaction.occurredOn ? ` · ${transaction.occurredOn}` : ""}`,
+        })),
+      ],
+    };
+  }, [workspaceHabits, goalTasks, journalEntries, financeData, financeSubscriptions, financePaymentMethods]);
+
+  const linkNameById = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const options of Object.values(linkOptionsByType)) {
+      for (const option of options) {
+        if (!names.has(option.id)) names.set(option.id, option.label);
+      }
+    }
+    return names;
+  }, [linkOptionsByType]);
   const [busySuggestion, setBusySuggestion] = useState<string | null>(null);
   const [suggestionError, setSuggestionError] = useState<string | null>(null);
   const [ownTitle, setOwnTitle] = useState("");
@@ -504,11 +562,11 @@ export default function GoalsPage() {
                           ) : null}
                           <div className="mt-3 space-y-2">
                             {goal.links.length === 0 ? (
-                              <p className="text-xs text-muted-foreground">No linked entities.</p>
+                              <p className="text-xs text-muted-foreground">No linked records yet.</p>
                             ) : (
                               goal.links.map((l) => (
                                 <div key={l.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                                  <span className="min-w-0 truncate"><span className="text-muted-foreground">{l.entityType}:</span> {l.label || l.entityId}</span>
+                                  <span className="min-w-0 truncate"><span className="text-muted-foreground">{l.entityType}:</span> {l.label || linkNameById.get(l.entityId) || "Linked record"}</span>
                                   <Button variant="ghost" size="icon-xs" aria-label="Remove link" onClick={() => deleteLink.mutate({ goalId: goal.id, linkId: l.id })}>
                                     <Trash2 className="size-3.5" />
                                   </Button>
@@ -517,7 +575,7 @@ export default function GoalsPage() {
                             )}
                           </div>
                           <div className="mt-2 grid gap-2 sm:grid-cols-[140px_1fr_1fr_auto]">
-                            <Select value={linkDraft[goal.id]?.entityType ?? "habit"} onValueChange={(v) => setLinkDraft((s) => ({ ...s, [goal.id]: { entityType: v, entityId: s[goal.id]?.entityId ?? "", label: s[goal.id]?.label ?? "" } }))}>
+                            <Select value={linkDraft[goal.id]?.entityType ?? "habit"} onValueChange={(v) => setLinkDraft((s) => ({ ...s, [goal.id]: { entityType: v, entityId: "", label: s[goal.id]?.label ?? "" } }))}>
                               <SelectTrigger aria-label="Link type"><SelectValue /></SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="habit">Habit</SelectItem>
@@ -526,11 +584,29 @@ export default function GoalsPage() {
                                 <SelectItem value="journal">Journal</SelectItem>
                               </SelectContent>
                             </Select>
-                            <Input aria-label="Linked entity ID" placeholder="Entity ID" value={linkDraft[goal.id]?.entityId ?? ""} onChange={(e) => setLinkDraft((s) => ({ ...s, [goal.id]: { entityType: s[goal.id]?.entityType ?? "habit", entityId: e.target.value, label: s[goal.id]?.label ?? "" } }))} />
+                            <Select
+                              value={linkDraft[goal.id]?.entityId ?? ""}
+                              onValueChange={(v) => setLinkDraft((s) => ({ ...s, [goal.id]: { entityType: s[goal.id]?.entityType ?? "habit", entityId: v, label: s[goal.id]?.label ?? "" } }))}
+                            >
+                              <SelectTrigger aria-label="Record to link">
+                                <SelectValue placeholder={`Choose a ${(linkDraft[goal.id]?.entityType ?? "habit").toLowerCase()}…`} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {(linkOptionsByType[linkDraft[goal.id]?.entityType ?? "habit"] ?? []).length === 0 ? (
+                                  <SelectItem value="__none" disabled>
+                                    No {(linkDraft[goal.id]?.entityType ?? "habit")} records yet
+                                  </SelectItem>
+                                ) : (
+                                  (linkOptionsByType[linkDraft[goal.id]?.entityType ?? "habit"] ?? []).map((option) => (
+                                    <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>
+                                  ))
+                                )}
+                              </SelectContent>
+                            </Select>
                             <Input aria-label="Link label" placeholder="Label (optional)" value={linkDraft[goal.id]?.label ?? ""} onChange={(e) => setLinkDraft((s) => ({ ...s, [goal.id]: { entityType: s[goal.id]?.entityType ?? "habit", entityId: s[goal.id]?.entityId ?? "", label: e.target.value } }))} />
-                            <Button variant="outline" onClick={() => { const d = linkDraft[goal.id]; if (!d?.entityId.trim()) return; addLink.mutate({ goalId: goal.id, entityType: d.entityType, entityId: d.entityId.trim(), label: d.label.trim() || null }); setLinkDraft((s) => ({ ...s, [goal.id]: { entityType: d.entityType, entityId: "", label: "" } })); }}>Link</Button>
+                            <Button variant="outline" disabled={!linkDraft[goal.id]?.entityId} onClick={() => { const d = linkDraft[goal.id]; if (!d?.entityId.trim()) return; addLink.mutate({ goalId: goal.id, entityType: d.entityType, entityId: d.entityId.trim(), label: d.label.trim() || null }); setLinkDraft((s) => ({ ...s, [goal.id]: { entityType: d.entityType, entityId: "", label: "" } })); }}>Link</Button>
                           </div>
-                          <p className="mt-1 text-xs text-muted-foreground">Links reference existing records by ID; no duplicate records are created.</p>
+                          <p className="mt-1 text-xs text-muted-foreground">Pick an existing record by name; no duplicates are created.</p>
                         </details>
                       </CardContent>
                     </Card>

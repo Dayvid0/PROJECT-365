@@ -39,7 +39,7 @@ Living reference for what the product currently includes. Update this file when 
 
 ## Goals
 
-- **Goals (personal)** — Personal goals (distinct from finance savings/debt) with dates, progress history, milestones, status, review notes and lightweight record links. Suggestions built from existing progress (book to finish, journal streak, weekly focus, monthly spending plan) create goals only on explicit confirmation and never duplicate an active title; an inline "write your own" form sits below the list. The create/edit dialog keeps its header and actions outside the scrolling fields and retains input on failed saves. (Live)
+- **Goals (personal)** — Personal goals (distinct from finance savings/debt) with dates, progress history, milestones, status, review notes and lightweight record links picked by name from your existing habits, tasks, journal entries, and finance records (accounts, subscriptions, payment methods, recurring rules, recent transactions) — no raw entity IDs to type. Suggestions built from existing progress (book to finish, journal streak, weekly focus, monthly spending plan) create goals only on explicit confirmation and never duplicate an active title; an inline "write your own" form sits below the list. The create/edit dialog keeps its header and actions outside the scrolling fields and retains input on failed saves. (Live)
 
 ## Focus & insights
 
