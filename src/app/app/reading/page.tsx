@@ -595,14 +595,19 @@ export default function ReadingHubPreviewPage() {
     if (local && target.pdfUploadedAt && local.syncedAt === target.pdfUploadedAt) return true;
     if (local && !target.pdfUploadedAt) {
       // Backfill: a PDF uploaded before sync existed migrates itself the first
-      // time its book is opened on the device that holds it. Fire-and-forget —
-      // failures (incl. unconfigured sync) never disturb reading.
+      // time its book is opened on the device that holds it. Runs in the
+      // background so opening stays instant, but surfaces sync errors instead
+      // of failing silently.
       if (!syncBackfillInFlightRef.current.has(target.id)) {
         syncBackfillInFlightRef.current.add(target.id);
         void uploadBookPdfToSync(target.id, local.blob)
           .then(async (sync) => {
             if (sync.ok && sync.uploadedAt) {
               await putBookFile(target.id, local.blob, sync.uploadedAt).catch(() => {});
+              setPdfStatus("Synced this PDF to your other devices.");
+              void booksQuery.refetch();
+            } else if (!sync.ok && !sync.unconfigured) {
+              setPdfStatus(`This PDF works on this device, but cross-device sync failed: ${sync.reason}`);
             }
           })
           .finally(() => syncBackfillInFlightRef.current.delete(target.id));
@@ -986,6 +991,7 @@ export default function ReadingHubPreviewPage() {
       const sync = await uploadBookPdfToSync(accountBook.id, file);
       if (sync.ok) {
         if (sync.uploadedAt) await putBookFile(accountBook.id, file, sync.uploadedAt).catch(() => {});
+        void booksQuery.refetch();
         setPdfStatus(`PDF attached — ${pages} pages. Synced to all your devices; progress tracks automatically.`);
       } else if (sync.unconfigured) {
         setPdfStatus(`PDF attached — ${pages} pages on this device. Cross-device sync isn't configured yet.`);
@@ -1149,6 +1155,7 @@ export default function ReadingHubPreviewPage() {
       const sync = await uploadBookPdfToSync(newBookId, file);
       if (sync.ok) {
         if (sync.uploadedAt) await putBookFile(newBookId, file, sync.uploadedAt).catch(() => {});
+        void booksQuery.refetch();
         setPdfStatus(`"${title}" attached — ${pages} pages. Synced to all your devices.`);
       } else if (sync.unconfigured) {
         setPdfStatus(`"${title}" attached — ${pages} pages on this device. Cross-device sync isn't configured yet.`);

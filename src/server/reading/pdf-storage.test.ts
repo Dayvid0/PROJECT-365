@@ -47,4 +47,15 @@ describe("unconfigured sync", () => {
     vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret123");
     expect(isPdfSyncConfigured()).toBe(true);
   });
+
+  it("signs R2 upload URLs using path-style without CRC32 checksum query params", async () => {
+    vi.stubEnv("R2_ACCOUNT_ID", "acct123");
+    vi.stubEnv("R2_ACCESS_KEY_ID", "key123");
+    vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret123");
+    vi.stubEnv("R2_BUCKET_NAME", "ethos-reading-pdfs");
+    const url = await signPdfUploadUrl("users/u/books/b/source.pdf", 2048);
+    expect(url.startsWith("https://acct123.r2.cloudflarestorage.com/ethos-reading-pdfs/users/u/books/b/source.pdf?")).toBe(true);
+    expect(url).not.toContain("x-amz-checksum-crc32");
+    expect(url).not.toContain("x-amz-sdk-checksum-algorithm");
+  });
 });

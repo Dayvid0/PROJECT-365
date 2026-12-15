@@ -52,6 +52,12 @@ function s3() {
   client = new S3Client({
     region: "auto",
     endpoint: cfg.endpoint,
+    // R2 requires path-style URLs on the account endpoint, and AWS SDK v3.729+
+    // otherwise injects x-amz-checksum-crc32=AAAAAA== into presigned PUTs,
+    // which causes R2 to reject every non-empty browser upload with 400.
+    forcePathStyle: true,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
   });
   return client;
