@@ -137,8 +137,9 @@ export function useCreateHabit(userId: string) {
   });
 }
 
-export function useUpdateHabit(userId: string) {
+export function useUpdateHabit(userId: string, options?: { notify?: boolean }) {
   const queryClient = useQueryClient();
+  const notify = options?.notify ?? true;
   return useMutation({
     mutationFn: (input: UpdateHabitInput & { habitId: string }) => {
       const { habitId, ...patch } = input;
@@ -166,11 +167,15 @@ export function useUpdateHabit(userId: string) {
       if (context?.previous) {
         queryClient.setQueryData(workspaceKeys.bootstrap(userId), context.previous);
       }
-      toast.error("Could not update habit", { description: errorMessage(error) });
+      if (notify) {
+        toast.error("Could not update habit", { description: errorMessage(error) });
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.bootstrap(userId) });
-      toast.success("Habit updated");
+      if (notify) {
+        toast.success("Habit updated");
+      }
     },
   });
 }

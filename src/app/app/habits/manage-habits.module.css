@@ -1,0 +1,135 @@
+/* Manage habits card grid + hover-reveal actions (design reference 2026-12-15). */
+
+.sectionGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1099px) {
+  .sectionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 699px) {
+  .sectionGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 78px;
+  padding: 14px 8px 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  list-style: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card {
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+
+  .quickActions,
+  .moreButton {
+    transition: opacity 0.12s ease;
+  }
+}
+
+.card:hover,
+.card:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 8px 24px rgb(11 11 13 / 0.08);
+}
+
+.listRow {
+  min-height: 52px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  align-items: center;
+}
+
+/* Fixed-width actions slot so the name never shifts between states. */
+.actionsSlot {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  width: 92px;
+  min-height: 44px;
+  margin-left: auto;
+}
+
+.quickActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.moreButton {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+/* Touch devices: always show the ⋯ menu, never the inline quick actions. */
+@media (hover: none) {
+  .quickActions {
+    display: none;
+  }
+}
+
+/* Pointer devices: swap ⋯ for Edit/Archive on hover or keyboard focus in the card. */
+@media (hover: hover) {
+  .quickActions {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  .card:hover .quickActions,
+  .card:focus-within .quickActions {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .card:hover .moreButton,
+  .card:focus-within .moreButton {
+    visibility: hidden;
+  }
+}
+
+.menuItem {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.menuItem:hover {
+  background: var(--muted);
+}
+
+.menuItem:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.skeletonCard {
+  min-height: 78px;
+  border-radius: 14px;
+}
