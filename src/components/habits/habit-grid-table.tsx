@@ -81,13 +81,74 @@ export function HabitGridTable({
     if (weekOpportunities.length === 0) return null;
     return summarizeOpportunities(logs, weekOpportunities).completionRate;
   });
-  const overallRate = opportunities.length ? summarizeOpportunities(logs, opportunities).completionRate : null;
+  const dailyRates = new Map<string, number | null>();
+  for (const day of monthDays) {
+    const date = format(day, "yyyy-MM-dd");
+    const dayOpportunities = opportunities.filter((opportunity) => opportunity.date === date);
+    dailyRates.set(
+      date,
+      dayOpportunities.length ? summarizeOpportunities(logs, dayOpportunities).completionRate : null
+    );
+  }
+  const overallSummary = opportunities.length ? summarizeOpportunities(logs, opportunities) : null;
+  const overallRate = overallSummary ? overallSummary.completionRate : null;
+  const overallPercent = overallRate === null ? null : Math.round(overallRate * 100);
+  const completedCount = overallSummary ? overallSummary.completed : 0;
+  const scheduledCount = overallSummary ? overallSummary.scheduled : 0;
+  const activeDayCount = [...dailyRates.values()].filter((rate) => rate !== null && rate > 0).length;
+  const ringCircumference = 2 * Math.PI * 22;
 
   return (
-    <div className={cn("overflow-x-auto scroll-pl-40 rounded-lg border border-border bg-card", styles.gridFrame)}>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex items-center gap-3.5">
+          <div
+            className="relative flex size-14 shrink-0 items-center justify-center"
+            role="img"
+            aria-label={overallPercent !== null ? `Month completion ${overallPercent}%` : "No scheduled opportunities this month"}
+          >
+            <svg viewBox="0 0 56 56" className="size-14 -rotate-90" aria-hidden="true">
+              <circle cx="28" cy="28" r="22" fill="none" stroke="var(--border)" strokeWidth="5" />
+              {overallPercent !== null && overallPercent > 0 ? (
+                <circle
+                  cx="28"
+                  cy="28"
+                  r="22"
+                  fill="none"
+                  stroke={overallPercent >= 70 ? "#1f9d55" : overallPercent >= 40 ? "var(--color-partial)" : "var(--status-missed-foreground)"}
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={`${Math.round((overallPercent / 100) * ringCircumference)} ${Math.round(ringCircumference)}`}
+                />
+              ) : null}
+            </svg>
+            <span className="absolute text-xs font-bold tabular">
+              {overallPercent !== null ? `${overallPercent}%` : "–"}
+            </span>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Month progress</p>
+            <p className="text-sm font-medium text-foreground">
+              {scheduledCount > 0
+                ? `${completedCount} of ${scheduledCount} scheduled check-ins complete · ${activeDayCount} active ${activeDayCount === 1 ? "day" : "days"}`
+                : "No scheduled opportunities this month yet."}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Missed a day? It stays an open box and your month still counts — open any past cell to update it.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="rounded-full border border-border bg-background px-2.5 py-1 font-medium tabular">
+            {habits.length} {habits.length === 1 ? "habit" : "habits"}
+          </span>
+        </div>
+      </div>
+
+      <div className={cn("overflow-x-auto scroll-pl-40 rounded-lg border border-border bg-card", styles.gridFrame)}>
       <div className="min-w-max">
         <div className={cn("flex border-b border-border", styles.gridHead)}>
-          <div className={cn("sticky left-0 z-10 w-40 shrink-0 border-r border-border bg-card px-3 py-2 text-xs font-semibold", styles.gridLabel)}>
+          <div className={cn("sticky left-0 z-10 flex w-40 shrink-0 items-end border-r border-border bg-card px-3 py-2 text-xs font-semibold", styles.gridLabel)}>
             Habit
           </div>
           {weeks.map((week, index) => (
@@ -101,14 +162,32 @@ export function HabitGridTable({
               <div className="flex">
                 {week.map((day) => {
                   const date = format(day, "yyyy-MM-dd");
+                  const inMonth = format(day, "yyyy-MM") === month;
                   const selected = date === selectedDate;
+                  const dayRate = inMonth ? (dailyRates.get(date) ?? null) : null;
+                  const barPct = dayRate === null ? 0 : Math.round(dayRate * 100);
                   return (
                     <div
                       key={date}
                       ref={selected ? selectedDay : undefined}
                       id={gridDayAnchor(date)}
-                      className={cn("w-11 text-center", selected && "rounded bg-accent text-foreground")}
+                      className={cn("flex w-11 flex-col items-center pb-1 text-center", selected && "rounded bg-accent text-foreground")}
                     >
+                      <div
+                        className="mb-1 flex h-6 w-3 items-end overflow-hidden rounded-sm bg-muted/60"
+                        title={dayRate !== null ? `${format(day, "MMM d")}: ${barPct}% complete` : undefined}
+                        aria-hidden="true"
+                      >
+                        {dayRate !== null && barPct > 0 ? (
+                          <span
+                            className="block w-full rounded-sm transition-all"
+                            style={{
+                              height: `${Math.max(12, barPct)}%`,
+                              backgroundColor: barPct >= 70 ? "#1f9d55" : barPct >= 40 ? "var(--color-partial)" : "var(--status-missed-foreground)",
+                            }}
+                          />
+                        ) : null}
+                      </div>
                       <div className="text-[11px] font-semibold tabular">{format(day, "d")}</div>
                       <div className="text-[9px] text-muted-foreground">{format(day, "EEE").charAt(0)}</div>
                     </div>
@@ -117,7 +196,7 @@ export function HabitGridTable({
               </div>
             </div>
           ))}
-          <div className="w-14 shrink-0 px-2 py-2 text-center text-xs font-semibold">%</div>
+          <div className="flex w-16 shrink-0 items-end justify-center px-2 py-2 text-center text-xs font-semibold">%</div>
         </div>
 
         {habits.map((habit) => {
@@ -198,8 +277,13 @@ export function HabitGridTable({
                   })}
                 </div>
               ))}
-              <div className={cn("flex w-14 shrink-0 items-center justify-center text-xs font-bold tabular", styles.gridCell, rateTone(rate))}>
-                {rate === null ? "–" : `${Math.round(rate * 100)}%`}
+              <div className={cn("flex w-16 shrink-0 flex-col items-center justify-center gap-1 px-1.5 text-xs font-bold tabular", styles.gridCell, rateTone(rate))}>
+                <span>{rate === null ? "–" : `${Math.round(rate * 100)}%`}</span>
+                {rate !== null ? (
+                  <span className="h-1 w-10 overflow-hidden rounded-full bg-current/15" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-current" style={{ width: `${Math.round(rate * 100)}%` }} />
+                  </span>
+                ) : null}
               </div>
             </div>
           );
@@ -223,12 +307,13 @@ export function HabitGridTable({
               </span>
             </div>
           ))}
-          <div className={cn("flex w-14 shrink-0 items-center justify-center px-2 py-2 text-xs font-bold tabular", rateTone(overallRate))}>
+          <div className={cn("flex w-16 shrink-0 items-center justify-center px-2 py-2 text-xs font-bold tabular", rateTone(overallRate))}>
             {overallRate === null ? "–" : `${Math.round(overallRate * 100)}%`}
           </div>
         </div>
 
       </div>
+    </div>
     </div>
   );
 }

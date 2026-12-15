@@ -144,11 +144,13 @@ export function FinanceQuickEntry({
   userId,
   accounts,
   categories,
+  existingTransactions = [],
   showMoreLink = true,
 }: {
   userId: string;
   accounts: FinanceAccount[];
   categories: FinanceCategory[];
+  existingTransactions?: FinanceTransaction[];
   showMoreLink?: boolean;
 }) {
   const [type, setType] = useState<FinanceTransactionType>("expense");
@@ -167,6 +169,19 @@ export function FinanceQuickEntry({
     (category) => category.isActive && category.kind === categoryKind
   );
   const categoryId = visibleCategories.some((category) => category.id === categoryChoice) ? categoryChoice : "";
+  const parsedAmountPreview = Math.round(Number(amount));
+  const possibleDuplicate =
+    Number.isFinite(parsedAmountPreview) &&
+    parsedAmountPreview > 0 &&
+    occurredOn.length === 10
+      ? existingTransactions.find(
+          (tx) =>
+            tx.type === type &&
+            tx.amount === parsedAmountPreview &&
+            tx.occurredOn === occurredOn &&
+            (!categoryId || tx.categoryId === categoryId)
+        )
+      : undefined;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -265,6 +280,11 @@ export function FinanceQuickEntry({
           </button>
         </FinanceWriteForm>
         <p className={styles.meta}>Leave the date blank for “Needs date”. Loans, transfers, goals, and notes are in More options.</p>
+        {possibleDuplicate ? (
+          <p className={styles.errorText} role="alert" style={{ marginTop: 6 }}>
+            Heads up: an {possibleDuplicate.type} of {possibleDuplicate.amount.toLocaleString()} (“{possibleDuplicate.description}”) is already recorded on {possibleDuplicate.occurredOn}. You can still save if this is a separate transaction.
+          </p>
+        ) : null}
       </div>
     </section>
   );

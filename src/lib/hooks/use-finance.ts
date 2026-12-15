@@ -178,6 +178,25 @@ export function useCreateSubscription(userId: string) {
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
+export function useUpdateSubscription(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      apiFetch<{ subscription: unknown }>(`/api/workspace/finance/subscriptions/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: workspaceKeys.financeSubscriptions(userId) }),
+        qc.invalidateQueries({ queryKey: workspaceKeys.financeRoot(userId) }),
+        qc.invalidateQueries({ queryKey: ["workspace", userId, "overview"] }),
+      ]);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
 export function useDeleteSubscription(userId: string) {
   const qc = useQueryClient();
   return useMutation({

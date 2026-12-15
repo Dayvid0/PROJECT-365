@@ -47,6 +47,7 @@ const review = {
   id: "review", label: "Review", icon: BarChart3, items: [
     { href: "/app/insights", label: "Insights", icon: BarChart3 },
     { href: "/app/analytics", label: "Habit analytics", icon: BarChart3 },
+    { href: "/app/review/year", label: "Year in Review", icon: CalendarDays },
   ],
 } satisfies NavSection;
 

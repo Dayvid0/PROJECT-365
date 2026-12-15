@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useWorkspaceDisplayName, useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FinanceAccountsLink, FinanceSummaryContent } from "@/components/finance/finance-summary";
+import { QuickAddMenu } from "@/components/overview/quick-add-menu";
 import { Button } from "@/components/ui/button";
 import { StreakFlame } from "@/components/brand/streak-flame";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -243,6 +244,7 @@ export default function OverviewPage() {
             <Button asChild variant="outline" className="rounded-full">
               <Link href="/app/tasks">Open Tasks</Link>
             </Button>
+            <QuickAddMenu userId={userId} today={today} />
           </div>
           {today && dailyQuote ? (
             <p className={styles.heroQuote}>

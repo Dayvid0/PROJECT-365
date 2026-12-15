@@ -39,6 +39,7 @@ export default function FinanceOverviewPage() {
               userId={userId}
               accounts={data.accounts}
               categories={data.categories}
+              existingTransactions={data.transactions}
             /> : (
               <section className={styles.panel}>
                 <div className={styles.panelBody}>

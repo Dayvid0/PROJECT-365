@@ -58,6 +58,7 @@ export default function FinanceTransactionsPage() {
               userId={userId}
               accounts={data.accounts}
               categories={data.categories}
+              existingTransactions={data.transactions}
               showMoreLink={false}
             />
             <FinanceMonthOpening
