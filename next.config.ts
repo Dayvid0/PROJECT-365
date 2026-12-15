@@ -2,13 +2,19 @@ import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
 
+const r2ConnectOrigin = process.env.R2_ENDPOINT?.trim()
+  ? new URL(process.env.R2_ENDPOINT.trim()).origin
+  : process.env.R2_ACCOUNT_ID?.trim()
+    ? `https://${process.env.R2_ACCOUNT_ID.trim()}.r2.cloudflarestorage.com`
+    : "https://*.r2.cloudflarestorage.com";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  `connect-src 'self' ${r2ConnectOrigin} https://*.r2.cloudflarestorage.com`,
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "frame-src 'none'",
