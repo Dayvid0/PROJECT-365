@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { eachDayOfInterval, endOfMonth, format, startOfMonth, subDays } from "date-fns";
 import {
   Bar,
@@ -16,6 +17,7 @@ import {
 import { BarChart3, ShieldCheck } from "lucide-react";
 import { MonthlyRhythmWheel } from "@/components/analytics/monthly-rhythm-wheel";
 import { WeeklyReviewPanel } from "@/components/analytics/weekly-review-panel";
+import { YearInReviewPanel } from "@/components/analytics/year-in-review-panel";
 import { ConquestHistory } from "@/components/conquest/conquest-history";
 import styles from "@/components/tracking/tracking.module.css";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,7 +55,13 @@ function ChartPanel({
 
 export default function AnalyticsPage() {
   const userId = useWorkspaceUserId();
-  const [viewMode, setViewMode] = useState<ViewMode>("monthly");
+  const searchParams = useSearchParams();
+  const initialMode = searchParams.get("view");
+  const [viewMode, setViewMode] = useState<ViewMode>(
+    initialMode === "weekly" || initialMode === "monthly" || initialMode === "yearly"
+      ? initialMode
+      : "monthly"
+  );
   const { data, isLoading, isError } = useAnalytics(userId, 12);
   const { habits } = useHabits(userId);
 
@@ -137,6 +145,8 @@ export default function AnalyticsPage() {
           </div>
         }
       />
+
+      {viewMode === "yearly" ? <YearInReviewPanel userId={userId} /> : null}
 
       <WeeklyReviewPanel userId={userId} />
 
@@ -236,6 +246,8 @@ export default function AnalyticsPage() {
               })}
             </div>
           </ChartPanel>
+
+          {viewMode !== "yearly" ? <YearInReviewPanel userId={userId} /> : null}
 
           <p className={styles.privacyNote}>
             <ShieldCheck className="size-4" aria-hidden="true" />
