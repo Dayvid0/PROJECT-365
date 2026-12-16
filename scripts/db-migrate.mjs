@@ -110,6 +110,86 @@ async function reconcileReadingBookPdf(client) {
   });
 }
 
+async function reconcileReadingBookCover(client) {
+  const { rows } = await client.execute("PRAGMA table_info('reading_books')");
+  const coverKey = rows.find((row) => row.name === "cover_key");
+  const coverUploadedAt = rows.find((row) => row.name === "cover_uploaded_at");
+  if (!coverKey || !coverUploadedAt) return;
+
+  const { entries } = JSON.parse(readFileSync(`${migrationsFolder}/meta/_journal.json`, "utf8"));
+  const index = entries.findIndex((entry) => entry.tag === "0034_reading_book_cover_key");
+  const migrations = readMigrationFiles(config);
+  const previous = migrations[index - 1];
+  const current = migrations[index];
+  if (
+    !previous ||
+    !current ||
+    current.sql.length !== 2 ||
+    current.sql[0].trim() !== "ALTER TABLE `reading_books` ADD `cover_key` text;" ||
+    current.sql[1].trim() !== "ALTER TABLE `reading_books` ADD `cover_uploaded_at` integer;"
+  ) {
+    throw new Error("Cannot reconcile cover_key: migration 0034_reading_book_cover_key does not match the known schema change.");
+  }
+
+  const textCol = (column) =>
+    String(column.type).toUpperCase() === "TEXT" && Number(column.notnull) === 0;
+  const intCol = (column) =>
+    String(column.type).toUpperCase() === "INTEGER" && Number(column.notnull) === 0;
+  if (!textCol(coverKey) || !intCol(coverUploadedAt)) {
+    throw new Error("Cannot reconcile cover_key: existing cover columns do not match the expected shape.");
+  }
+
+  // Ensure __drizzle_migrations exists and check where the journal currently stands.
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (
+      id SERIAL PRIMARY KEY,
+      hash text NOT NULL,
+      created_at numeric
+    )
+  `);
+  const { rows: history } = await client.execute('SELECT MAX(created_at) AS latest FROM "__drizzle_migrations"');
+  let latest = Number(history[0]?.latest || 0);
+  if (latest >= current.folderMillis) return;
+
+  // Apply any pending migrations strictly before 0034 (e.g. 0032, 0033) first,
+  // because runtime self-heal on reading_books can add 0034's columns before 0032–0033 run.
+  for (let i = 0; i < index; i += 1) {
+    const pending = migrations[i];
+    if (latest >= pending.folderMillis) continue;
+    const tx = await client.transaction("write");
+    try {
+      for (const stmt of pending.sql) {
+        if (stmt.trim()) await tx.execute(stmt);
+      }
+      await tx.execute({
+        sql: 'INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES (?, ?)',
+        args: [pending.hash, pending.folderMillis],
+      });
+      await tx.commit();
+      latest = pending.folderMillis;
+      console.log(`Applied migration ${entries[i].tag}.`);
+    } finally {
+      tx.close();
+    }
+  }
+
+  if (latest !== previous.folderMillis) {
+    throw new Error(`Cannot reconcile cover_key: migration ${entries[index - 1].tag} must be the latest recorded migration.`);
+  }
+
+  const tx = await client.transaction("write");
+  try {
+    await tx.execute({
+      sql: 'INSERT INTO "__drizzle_migrations" (hash, created_at) VALUES (?, ?)',
+      args: [current.hash, current.folderMillis],
+    });
+    await tx.commit();
+    console.log("Recorded migration 0034_reading_book_cover_key for the existing cover columns.");
+  } finally {
+    tx.close();
+  }
+}
+
 async function reconcileJournalHabitLink(client) {
   await reconcileAddColumn(client, {
     tag: "0026_journal_habit_link",
@@ -134,6 +214,7 @@ async function main() {
     await reconcileFocusTargetMinutes(client);
     await reconcileJournalFeeling(client);
     await reconcileReadingBookPdf(client);
+    await reconcileReadingBookCover(client);
     await migrate(drizzle(client), config);
     console.log("Database migrations are up to date.");
   } finally {
