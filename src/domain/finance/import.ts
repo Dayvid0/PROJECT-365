@@ -2,6 +2,7 @@
  * Local-first workbook parsing. Files are read in memory, never uploaded to a
  * third party, and every row keeps its sheet and row number for review.
  */
+import { createHash } from "node:crypto";
 import * as XLSX from "xlsx";
 import type {
   FinanceImportIssue,
@@ -208,5 +209,9 @@ export function parseFinanceWorkbook(
     }
   }
 
-  return { fileName, rows, issues, detectedColumns };
+  return {
+    fileName,
+    fileHash: createHash("sha256").update(Buffer.from(data as Uint8Array)).digest("hex"),
+    rows, issues, detectedColumns,
+  };
 }

@@ -32,6 +32,7 @@ import {
   type UsageWindow,
 } from "@/domain/platform-analytics";
 import type { OwnerErrorStats } from "@/server/platform-usage/errors";
+import type { OwnerIdempotencyStats } from "@/server/platform-usage/idempotency-stats";
 import type { OwnerReport, UsageReport } from "@/server/platform-usage/report";
 import type { OwnerAccountStats, RegisteredUsers } from "@/server/dal/registered-users";
 import { AccountDirectory } from "./account-directory";
@@ -236,12 +237,14 @@ export function PlatformUsage({
   directory,
   accountStats,
   errorStats,
+  idempotencyStats,
 }: {
   report: OwnerReport;
   window: UsageWindow;
   directory: RegisteredUsers;
   accountStats: OwnerAccountStats;
   errorStats: OwnerErrorStats;
+  idempotencyStats?: OwnerIdempotencyStats;
 }) {
   const d = report.state === "ready" && report.data.oldest !== null ? report.data : undefined;
   const landingVisits = d?.funnel[0] ?? 0;
@@ -423,6 +426,14 @@ export function PlatformUsage({
             <CalendarDays size={14} /> {utcDay(w.start)} — {through} UTC
             {w.end < w.lastDay + DAY && " · Today is still in progress"}
           </p>
+          {idempotencyStats ? (
+            <p className={s.dateLine} role="note">
+              <ShieldCheck size={14} /> Idempotency rollout: {number(idempotencyStats.keylessCreates)} transaction
+              create(s) without a key on this instance · required from {idempotencyStats.cutoffDate} (currently{" "}
+              {idempotencyStats.todayLocal} local
+              {idempotencyStats.requiredNow ? " — keys are now required" : " — still in grace period"}).
+            </p>
+          ) : null}
           {d ? (
             <p className={s.dateLine}>
               <Activity size={14} /> {count(d.visitors, "browser")} · {count(d.visits, "visit")}

@@ -39,32 +39,58 @@ import { financeImportCommitSchema } from "@/domain/finance/validation";
 import { users } from "@/server/db/schema";
 import { financeRepository } from "../finance-repository";
 
-const userId = "finance-import-dup-test-user";
+const userId = "finance-import-dedupe-test-user";
 
-describe("workbook import re-commit behaviour (characterization)", () => {
+function workbook(rows: string[]) {
+  const preview = parseFinanceWorkbook(Buffer.from([
+    "Date,Income,Food",
+    ...rows,
+  ].join("\n")), "review.csv");
+  return financeImportCommitSchema.parse({ fileName: preview.fileName, fileHash: preview.fileHash, rows: preview.rows });
+}
+
+describe("workbook import deduplication (Option C)", () => {
   beforeAll(async () => {
     await testState.connection!.db.insert(users).values({
-      id: userId, name: "Import dup test", email: "finance-import-dup@example.test",
+      id: userId, name: "Import dedupe test", email: "finance-import-dedupe@example.test",
       emailVerified: false, timezone: "UTC", createdAt: new Date(), updatedAt: new Date(),
     });
   });
 
-  it("re-committing the same file under a new batch currently duplicates rows", async () => {
-    // Characterization of current behaviour (audit item 6): import dedupe is
-    // scoped to (userId, importBatchId, importRowKey) and every commit mints
-    // a fresh batch id, so the same file imported twice lands twice. If the
-    // owner approves natural-key deduplication, this test flips.
+  it("blocks an exact re-import (same file hash) without confirmation, and adds nothing", async () => {
+    const commit = workbook(["2026-12-01,100,", ",,50"]);
+    await expect(financeRepository.importRows(userId, commit)).resolves.toMatchObject({ imported: 2 });
+    const before = (await financeRepository.exportData(userId)).transactions.length;
+
+    await expect(financeRepository.importRows(userId, commit))
+      .rejects.toMatchObject({ statusCode: 409, code: "EXACT_DUPLICATE_IMPORT" });
+    expect((await financeRepository.exportData(userId)).transactions.length).toBe(before);
+  });
+
+  it("allows the exact re-import with explicit confirmation", async () => {
+    const commit = workbook(["2026-12-01,100,", ",,50"]);
+    const res = await financeRepository.importRows(userId, { ...commit, confirmExactDuplicate: true });
+    expect(res.imported).toBe(2);
+    expect((await financeRepository.exportData(userId)).transactions).toHaveLength(4);
+  });
+
+  it("flags suspected duplicates by natural key across different files without rejecting them", async () => {
+    const other = workbook(["2026-12-01,100,", ",,75"]);
+    const res = await financeRepository.importRows(userId, other);
+    expect(res.imported).toBe(2);
+    expect(res.suspectedDuplicates).toHaveLength(1);
+    expect(res.suspectedDuplicates[0]).toMatchObject({ type: "income", amount: 100, occurredOn: "2026-12-01" });
+    expect((await financeRepository.exportData(userId)).transactions).toHaveLength(6);
+  });
+
+  it("imports without a file hash still work (legacy clients)", async () => {
     const preview = parseFinanceWorkbook(Buffer.from([
       "Date,Income,Food",
-      "2026-12-01,100,",
-      ",,50",
-    ].join("\n")), "review.csv");
+      "2026-12-03,42,",
+    ].join("\n")), "legacy.csv");
     const commit = financeImportCommitSchema.parse({ fileName: preview.fileName, rows: preview.rows });
-
-    await expect(financeRepository.importRows(userId, commit)).resolves.toMatchObject({ imported: 2 });
-    await expect(financeRepository.importRows(userId, commit)).resolves.toMatchObject({ imported: 2 });
-
-    const { transactions } = await financeRepository.exportData(userId);
-    expect(transactions).toHaveLength(4);
+    const res = await financeRepository.importRows(userId, commit);
+    expect(res.imported).toBe(1);
+    expect(res.suspectedDuplicates).toHaveLength(0);
   });
 });

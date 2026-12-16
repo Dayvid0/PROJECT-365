@@ -39,6 +39,7 @@ import {
   type CreateFinanceRecurringInput,
   type CreateFinanceTransactionInput,
   type FinanceImportCommitInput,
+  type SuspectedDuplicate,
 } from "@/domain/finance/validation";
 import { db, type DbExecutor } from "@/server/db";
 import { insertInBatches } from "./batch";
@@ -178,7 +179,7 @@ function toRecurring(row: FinanceRecurringRow): FinanceRecurringRule {
 
 function toBatch(row: FinanceImportBatchRow): FinanceImportBatch {
   return {
-    id: row.id, userId: row.userId, fileName: row.fileName, rowCount: row.rowCount,
+    id: row.id, userId: row.userId, fileName: row.fileName, fileHash: row.fileHash ?? null, rowCount: row.rowCount,
     issueCount: row.issueCount, status: row.status, createdAt: row.createdAt.getTime(),
   };
 }
@@ -408,6 +409,33 @@ async function savingsTargetWarnings(tx: DbExecutor, userId: string, goalId: str
     .where(and(eq(financeGoals.id, goalId), eq(financeGoals.userId, userId)))
     .limit(1);
   return goal && goal.currentSaved > goal.targetAmount ? ["goal_target_exceeded"] : [];
+}
+
+/** Rows in an import that look like records already in the ledger (never rejects). */
+async function suspectedDuplicates(
+  userId: string,
+  executor: DbExecutor,
+  rows: FinanceImportCommitInput["rows"]
+): Promise<SuspectedDuplicate[]> {
+  if (!rows.length) return [];
+  const existing = await executor.select().from(financeTransactions).where(eq(financeTransactions.userId, userId));
+  const byNaturalKey = new Map<string, typeof existing[number]>();
+  for (const tx of existing) {
+    byNaturalKey.set(`${tx.type}|${tx.amount}|${tx.occurredOn ?? ""}|${tx.description.trim().toLowerCase()}`, tx);
+  }
+  const out: SuspectedDuplicate[] = [];
+  for (const row of rows) {
+    const key = `${row.type}|${row.amount}|${row.occurredOn ?? ""}|${row.description.trim().toLowerCase()}`;
+    const match = byNaturalKey.get(key);
+    if (match) {
+      out.push({
+        row: row.row, type: row.type, amount: row.amount,
+        occurredOn: row.occurredOn, description: row.description,
+        existingDescription: match.description,
+      });
+    }
+  }
+  return out;
 }
 
 /** Uniform message for foreign and nonexistent references (no existence oracle). */
@@ -824,14 +852,30 @@ export const financeRepository = {
     });
   },
 
-  async importRows(userId: string, input: FinanceImportCommitInput): Promise<{ imported: number; batchId: string }> {
+  async importRows(userId: string, input: FinanceImportCommitInput): Promise<{ imported: number; batchId: string; suspectedDuplicates: SuspectedDuplicate[] }> {
     const ready = input.rows.filter(isFinanceImportRowReady);
     if (!ready.length) throw new ValidationError("No workbook rows are ready to import.");
+
+    // Exact re-imports (same file hash) are blocked unless explicitly confirmed.
+    if (input.fileHash && !input.confirmExactDuplicate) {
+      const [prior] = await db.select().from(financeImportBatches)
+        .where(and(eq(financeImportBatches.userId, userId), eq(financeImportBatches.fileHash, input.fileHash)))
+        .limit(1);
+      if (prior) {
+        throw new DalError(
+          "This exact workbook was already imported. Confirm the re-import if you really want to add these rows again.",
+          "EXACT_DUPLICATE_IMPORT",
+          409,
+        );
+      }
+    }
+
+    const suspected = await suspectedDuplicates(userId, db, ready);
 
     return db.transaction(async (tx) => {
       const batchId = ulid();
       await tx.insert(financeImportBatches).values({
-        id: batchId, userId, fileName: input.fileName, rowCount: input.rows.length,
+        id: batchId, userId, fileName: input.fileName, fileHash: input.fileHash ?? null, rowCount: input.rows.length,
         issueCount: input.rows.reduce((sum, row) => sum + row.issues.length, 0),
         status: "imported", createdAt: new Date(),
       });
@@ -877,7 +921,7 @@ export const financeRepository = {
         imported += inserted.length;
       }
       await rederiveBalances(userId, tx);
-      return { imported, batchId };
+      return { imported, batchId, suspectedDuplicates: suspected };
     });
   },
 

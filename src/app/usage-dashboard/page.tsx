@@ -5,6 +5,7 @@ import { PlatformUsage } from "@/components/platform-analytics/platform-usage";
 import { ForbiddenError, UnauthorizedError, ValidationError } from "@/server/dal/errors";
 import { loadOwnerAccountStats, loadRegisteredUsers } from "@/server/dal/registered-users";
 import { loadOwnerErrors } from "@/server/platform-usage/errors";
+import { loadOwnerIdempotencyStats } from "@/server/platform-usage/idempotency-stats";
 import { loadOwnerReport } from "@/server/platform-usage/report";
 
 export const dynamic = "force-dynamic";
@@ -42,5 +43,6 @@ export default async function OwnerUsagePage({
   const [usage, directory] = result;
   const accountStats = await loadOwnerAccountStats(usage.window);
   const errorStats = await loadOwnerErrors(usage.window);
-  return <PlatformUsage {...usage} directory={directory} accountStats={accountStats} errorStats={errorStats} />;
+  const idempotencyStats = await loadOwnerIdempotencyStats();
+  return <PlatformUsage {...usage} directory={directory} accountStats={accountStats} errorStats={errorStats} idempotencyStats={idempotencyStats} />;
 }

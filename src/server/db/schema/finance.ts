@@ -54,12 +54,16 @@ export const financeImportBatches = sqliteTable(
     id: text("id").primaryKey().$defaultFn(() => ulid()),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     fileName: text("file_name").notNull(),
+    fileHash: text("file_hash"),
     rowCount: integer("row_count").notNull().default(0),
     issueCount: integer("issue_count").notNull().default(0),
     status: text("status", { enum: ["preview", "imported", "rejected"] }).notNull().default("preview"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   },
-  (table) => [index("finance_import_batches_user_idx").on(table.userId, table.createdAt)]
+  (table) => [
+    index("finance_import_batches_user_idx").on(table.userId, table.createdAt),
+    index("finance_import_batches_user_hash_idx").on(table.userId, table.fileHash),
+  ]
 );
 
 export const financeGoals = sqliteTable(

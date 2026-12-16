@@ -230,8 +230,19 @@ export const financeImportRowSchema = z.object({
 
 export const financeImportCommitSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
+  fileHash: z.string().trim().regex(/^[a-f0-9]{64}$/, "File hash must be a SHA-256 hex digest.").optional(),
+  confirmExactDuplicate: z.boolean().optional(),
   rows: z.array(financeImportRowSchema).min(1).max(5000),
 }).strict();
+
+export interface SuspectedDuplicate {
+  row: number;
+  type: string;
+  amount: number;
+  occurredOn: string | null;
+  description: string;
+  existingDescription: string;
+}
 
 export type CreateFinanceAccountInput = z.infer<typeof createFinanceAccountSchema>;
 export type CreateFinanceCategoryInput = z.infer<typeof createFinanceCategorySchema>;

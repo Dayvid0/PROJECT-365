@@ -106,14 +106,20 @@ export function useFinanceImport() {
   });
   const commit = useMutation({
     mutationFn: async ({ userId, input }: { userId: string; input: FinanceImportCommitInput }) => {
-      const result = await apiFetch<{ imported: number; batchId: string }>(
+      const result = await apiFetch<{ imported: number; batchId: string; suspectedDuplicates?: Array<{ row: number; type: string; amount: number; occurredOn: string | null; description: string; existingDescription: string }> }>(
         "/api/workspace/finance/import/commit",
         { method: "POST", body: JSON.stringify(input) }
       );
       await invalidateFinanceBalances(queryClient, userId);
       return result;
     },
-    onSuccess: (result) => toast.success(`${result.imported} rows imported.`),
+    onSuccess: (result) => {
+      toast.success(`${result.imported} rows imported.`);
+      const suspected = result.suspectedDuplicates ?? [];
+      if (suspected.length) {
+        toast.warning(`${suspected.length} imported row(s) look like existing records — review the ledger if that was unexpected.`, { duration: 8000 });
+      }
+    },
     onError: (error) => toast.error(errorMessage(error)),
   });
   return { preview, commit };

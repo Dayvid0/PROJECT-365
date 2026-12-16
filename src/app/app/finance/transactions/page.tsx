@@ -27,6 +27,19 @@ export default function FinanceTransactionsPage() {
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState<"month" | "all">("month");
   const readyCount = preview?.rows.filter(isFinanceImportRowReady).length ?? 0;
+  // Natural-key suspects against records already in the ledger (display only;
+  // the server re-checks at commit and reports back in its response).
+  const suspected = preview && data
+    ? preview.rows.filter((row) => {
+        if (!isFinanceImportRowReady(row)) return false;
+        return data.transactions.some((tx) =>
+          tx.type === row.type
+          && tx.amount === row.amount
+          && (tx.occurredOn ?? "") === (row.occurredOn ?? "")
+          && tx.description.trim().toLowerCase() === row.description.trim().toLowerCase()
+        );
+      })
+    : [];
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -208,7 +221,7 @@ export default function FinanceTransactionsPage() {
                   className={styles.button}
                   disabled={!online || importer.commit.isPending || readyCount === 0}
                   onClick={() => importer.commit.mutate(
-                    { userId, input: { fileName: preview.fileName, rows: preview.rows } },
+                    { userId, input: { fileName: preview.fileName, fileHash: preview.fileHash, rows: preview.rows } },
                     { onSuccess: () => setPreview(null) }
                   )}
                 >
@@ -216,6 +229,22 @@ export default function FinanceTransactionsPage() {
                 </button>
                 <span className={styles.meta}>Showing the first 30 rows. Import includes eligible rows beyond this preview.</span>
               </div>
+              {suspected.length ? (
+                <p className={styles.errorText} role="status">
+                  {suspected.length} row(s) look identical to records you already have (same kind, amount, date and description). They will still import — review after committing if that might be a mistake.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className={styles.textLink}
+                disabled={!online || importer.commit.isPending || readyCount === 0}
+                onClick={() => importer.commit.mutate(
+                  { userId, input: { fileName: preview.fileName, fileHash: preview.fileHash, confirmExactDuplicate: true, rows: preview.rows } },
+                  { onSuccess: () => setPreview(null) }
+                )}
+              >
+                Import anyway (re-import this exact file)
+              </button>
             </div>
           ) : null}
         </div>

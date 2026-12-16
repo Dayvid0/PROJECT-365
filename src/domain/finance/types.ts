@@ -235,6 +235,7 @@ export interface FinanceImportBatch {
   id: string;
   userId: string;
   fileName: string;
+  fileHash: string | null;
   rowCount: number;
   issueCount: number;
   status: "preview" | "imported" | "rejected";
@@ -265,6 +266,8 @@ export interface FinanceImportRow {
 
 export interface FinanceImportPreview {
   fileName: string;
+  /** SHA-256 hex of the uploaded file bytes (exact re-import detection). */
+  fileHash: string;
   rows: FinanceImportRow[];
   issues: FinanceImportIssue[];
   detectedColumns: Record<string, string | null>;
