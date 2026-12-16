@@ -91,3 +91,25 @@
     transition: none !important;
   }
 }
+
+/* Small screens: keep the hero book inside its column. The 3D rotation
+   projects the cover wider than its layout box, and at <=480px the grid
+   stacks (md breakpoint), so the full-width book must be capped + centered
+   or it overflows its card (and the page at 320px). */
+@media (max-width: 767px) {
+  .stage {
+    max-width: 240px;
+    margin-inline: auto;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (max-width: 767px) {
+    .bookLarge {
+      --depth: 18px;
+      --tiltY: -8deg;
+      --tiltX: 1deg;
+    }
+  }
+}

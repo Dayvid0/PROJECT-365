@@ -644,6 +644,9 @@ export const readingBooks = sqliteTable(
     pdfKey: text("pdf_key"),
     pdfSizeBytes: integer("pdf_size_bytes"),
     pdfUploadedAt: integer("pdf_uploaded_at", { mode: "timestamp_ms" }),
+    // Synced first-page cover thumbnail (same private bucket as the PDF).
+    coverKey: text("cover_key"),
+    coverUploadedAt: integer("cover_uploaded_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   },

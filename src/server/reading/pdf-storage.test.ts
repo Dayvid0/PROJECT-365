@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bookPdfKey, isPdfSyncConfigured, signPdfDownloadUrl, signPdfUploadUrl } from "./pdf-storage";
+import { bookCoverKey, bookPdfKey, isPdfSyncConfigured, signPdfDownloadUrl, signPdfUploadUrl } from "./pdf-storage";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -16,6 +16,10 @@ function clearR2Env() {
 describe("bookPdfKey", () => {
   it("builds the per-user book key", () => {
     expect(bookPdfKey("user1", "book9")).toBe("users/user1/books/book9/source.pdf");
+  });
+
+  it("builds the per-user cover key beside the PDF", () => {
+    expect(bookCoverKey("user1", "book9")).toBe("users/user1/books/book9/cover.jpg");
   });
 });
 

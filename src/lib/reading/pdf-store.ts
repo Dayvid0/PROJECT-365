@@ -41,6 +41,14 @@ export interface StoredBookFile {
   syncedAt?: string | null;
 }
 
+/** Synced-cover marker stored beside the cover blob (server coverUploadedAt). */
+export interface StoredBookCover {
+  bookId: string;
+  blob: Blob;
+  updatedAt: string;
+  syncedAt?: string | null;
+}
+
 /** Store (or replace) the PDF file for a book on this device. */
 export async function putBookFile(bookId: string, file: Blob, syncedAt: string | null = null): Promise<void> {
   const db = await openDb();
@@ -67,15 +75,22 @@ export async function hasBookFile(bookId: string): Promise<boolean> {
 }
 
 /** Store the rendered first-page cover thumbnail for a book. */
-export async function putBookCover(bookId: string, blob: Blob): Promise<void> {
+export async function putBookCover(bookId: string, blob: Blob, syncedAt: string | null = null): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(COVER_STORE, "readwrite");
-  tx.objectStore(COVER_STORE).put({ bookId, blob, updatedAt: new Date().toISOString() });
+  tx.objectStore(COVER_STORE).put({ bookId, blob, updatedAt: new Date().toISOString(), syncedAt });
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
   db.close();
+}
+
+export async function getBookCoverRecord(bookId: string): Promise<StoredBookCover | null> {
+  const db = await openDb();
+  const record = await requestToPromise(db.transaction(COVER_STORE).objectStore(COVER_STORE).get(bookId) as IDBRequest<StoredBookCover | undefined>);
+  db.close();
+  return record ?? null;
 }
 
 export async function getBookCover(bookId: string): Promise<Blob | null> {

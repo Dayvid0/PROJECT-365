@@ -555,6 +555,9 @@ export interface ReadingBook {
   pdfKey: string | null;
   pdfSizeBytes: number | null;
   pdfUploadedAt: string | null;
+  /** Private object-storage key for the synced first-page cover, once synced. */
+  coverKey: string | null;
+  coverUploadedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

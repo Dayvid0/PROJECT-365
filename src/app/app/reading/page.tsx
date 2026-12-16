@@ -20,8 +20,8 @@ import { useHabits } from "@/lib/hooks/use-workspace";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PdfReader, type ReaderProgressDelta } from "@/components/reading/pdf-reader";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
-import { deleteBookFile, getBookCover, getBookFile, hasBookFile, putBookCover, putBookFile } from "@/lib/reading/pdf-store";
-import { downloadBookPdf, uploadBookPdfToSync } from "@/lib/reading/pdf-sync";
+import { deleteBookFile, getBookCover, getBookCoverRecord, getBookFile, hasBookFile, putBookCover, putBookFile } from "@/lib/reading/pdf-store";
+import { downloadBookCover, downloadBookPdf, uploadBookCoverToSync, uploadBookPdfToSync } from "@/lib/reading/pdf-sync";
 import { errorMessage } from "@/lib/api";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -192,13 +192,23 @@ function notifyCoverUpdated(bookId: string) {
  * existed). Never falls back to stock imagery — a book without a PDF simply
  * has no cover blob.
  */
-async function ensureBookCover(bookId: string): Promise<Blob | null> {
+async function ensureBookCover(bookId: string, opts?: { coverUploadedAt?: string | null }): Promise<Blob | null> {
   const stored = await getBookCover(bookId).catch(() => null);
   if (stored && !(await isBlankCoverBlob(stored))) return stored;
   const existing = coverInFlight.get(bookId);
   if (existing) return existing;
   const pending = (async (): Promise<Blob | null> => {
     try {
+      // Prefer the synced cover from another device when the server has one.
+      const record = await getBookCoverRecord(bookId).catch(() => null);
+      if (opts?.coverUploadedAt && record?.syncedAt !== opts.coverUploadedAt) {
+        const downloaded = await downloadBookCover(bookId).catch(() => null);
+        if (downloaded && "blob" in downloaded) {
+          await putBookCover(bookId, downloaded.blob, downloaded.uploadedAt).catch(() => {});
+          notifyCoverUpdated(bookId);
+          return downloaded.blob;
+        }
+      }
       const file = await getBookFile(bookId);
       if (!file) return null;
       const { GlobalWorkerOptions, getDocument } = await import("pdfjs-dist");
@@ -209,6 +219,9 @@ async function ensureBookCover(bookId: string): Promise<Blob | null> {
       if (blob) {
         await putBookCover(bookId, blob);
         notifyCoverUpdated(bookId);
+        // Sync the generated cover so other devices show it without
+        // re-rendering (best-effort; local cover already stored).
+        void uploadBookCoverToSync(bookId, blob).catch(() => {});
       }
       return blob;
     } catch {
@@ -224,14 +237,14 @@ async function ensureBookCover(bookId: string): Promise<Blob | null> {
 }
 
 /** Object URL for a book's own cover: uploaded image URL, else the PDF's first page. */
-function useBookCoverUrl(bookId: string, coverImageUrl?: string | null): string | null {
+function useBookCoverUrl(bookId: string, coverImageUrl?: string | null, coverUploadedAt?: string | null): string | null {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   useEffect(() => {
     if (coverImageUrl) return;
     let cancelled = false;
     let objectUrl: string | null = null;
     const load = () => {
-      ensureBookCover(bookId).then((blob) => {
+      ensureBookCover(bookId, { coverUploadedAt }).then((blob) => {
         if (blob && !cancelled) {
           if (objectUrl) URL.revokeObjectURL(objectUrl);
           objectUrl = URL.createObjectURL(blob);
@@ -249,7 +262,7 @@ function useBookCoverUrl(bookId: string, coverImageUrl?: string | null): string 
       window.removeEventListener(COVER_UPDATED_EVENT, onUpdated);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [bookId, coverImageUrl]);
+  }, [bookId, coverImageUrl, coverUploadedAt]);
   return coverImageUrl ?? blobUrl;
 }
 
@@ -363,17 +376,19 @@ function coverPalette(title: string): string {
 function BookArt({
   bookId,
   coverImageUrl,
+  coverUploadedAt,
   title,
   author,
   className,
 }: {
   bookId: string;
   coverImageUrl?: string | null;
+  coverUploadedAt?: string | null;
   title: string;
   author: string;
   className?: string;
 }) {
-  const url = useBookCoverUrl(bookId, coverImageUrl);
+  const url = useBookCoverUrl(bookId, coverImageUrl, coverUploadedAt);
   if (url) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- the book's own PDF first page or uploaded cover
@@ -397,6 +412,7 @@ function BookArt({
 function ShelfRow({
   bookId,
   coverImageUrl,
+  coverUploadedAt,
   title,
   author,
   selected,
@@ -406,6 +422,7 @@ function ShelfRow({
 }: {
   bookId: string;
   coverImageUrl?: string | null;
+  coverUploadedAt?: string | null;
   title: string;
   author: string;
   selected: boolean;
@@ -433,7 +450,7 @@ function ShelfRow({
         <span className={bookStyles.spine} />
         <span className={bookStyles.pages} />
         <span className={cn(bookStyles.front, "block aspect-[3/4]")}>
-          <BookArt bookId={bookId} coverImageUrl={coverImageUrl} title={title} author={author} />
+          <BookArt bookId={bookId} coverImageUrl={coverImageUrl} coverUploadedAt={coverUploadedAt} title={title} author={author} />
         </span>
       </span>
       <span className="min-w-0 flex-1">
@@ -590,7 +607,7 @@ export default function ReadingHubPreviewPage() {
   // Ensure a usable local copy: fresh local file wins; a missing/stale copy is
   // fetched from synced storage when the server has a newer PDF. Failures are
   // definitive and never block a usable local copy.
-  const ensureLocalPdf = async (target: { id: string; pdfUploadedAt: string | null; pdfSizeBytes: number | null }): Promise<boolean> => {
+  const ensureLocalPdf = async (target: { id: string; pdfUploadedAt: string | null; pdfSizeBytes: number | null; coverUploadedAt?: string | null }): Promise<boolean> => {
     const local = await getBookFile(target.id).catch(() => null);
     if (local && target.pdfUploadedAt && local.syncedAt === target.pdfUploadedAt) return true;
     if (local && !target.pdfUploadedAt) {
@@ -632,6 +649,9 @@ export default function ReadingHubPreviewPage() {
     if ("blob" in downloaded) {
       await putBookFile(target.id, downloaded.blob, downloaded.uploadedAt).catch(() => {});
       setHasPdf(true);
+      // Generate (and sync) the cover now that the PDF exists locally, so the
+      // shelf/hero show the real cover instead of the cloth placeholder.
+      void ensureBookCover(target.id, { coverUploadedAt: target.coverUploadedAt ?? null }).catch(() => {});
       return true;
     }
     return Boolean(local);
@@ -989,6 +1009,12 @@ export default function ReadingHubPreviewPage() {
       });
       setHasPdf(true);
       const sync = await uploadBookPdfToSync(accountBook.id, file);
+      if (cover) {
+        const coverSync = await uploadBookCoverToSync(accountBook.id, cover).catch(() => null);
+        if (coverSync?.ok && coverSync.uploadedAt) {
+          await putBookCover(accountBook.id, cover, coverSync.uploadedAt).catch(() => {});
+        }
+      }
       if (sync.ok) {
         if (sync.uploadedAt) await putBookFile(accountBook.id, file, sync.uploadedAt).catch(() => {});
         void booksQuery.refetch();
@@ -1153,6 +1179,12 @@ export default function ReadingHubPreviewPage() {
       setHasPdf(true);
       setReaderOpen(true);
       const sync = await uploadBookPdfToSync(newBookId, file);
+      if (cover) {
+        const coverSync = await uploadBookCoverToSync(newBookId, cover).catch(() => null);
+        if (coverSync?.ok && coverSync.uploadedAt) {
+          await putBookCover(newBookId, cover, coverSync.uploadedAt).catch(() => {});
+        }
+      }
       if (sync.ok) {
         if (sync.uploadedAt) await putBookFile(newBookId, file, sync.uploadedAt).catch(() => {});
         void booksQuery.refetch();
@@ -1456,7 +1488,7 @@ export default function ReadingHubPreviewPage() {
                           // eslint-disable-next-line @next/next/no-img-element -- user-uploaded cover stored on this device
                           <img src={coverPreview} alt={`Cover for ${book.title}`} className="h-full w-full object-cover" />
                         ) : (
-                          <BookArt key={book.id} bookId={book.id} coverImageUrl={accountBook?.coverImageUrl} title={book.title} author={book.author} />
+                          <BookArt key={book.id} bookId={book.id} coverImageUrl={accountBook?.coverImageUrl} coverUploadedAt={accountBook?.coverUploadedAt} title={book.title} author={book.author} />
                         )}
                       </div>
                     </div>
@@ -1480,7 +1512,13 @@ export default function ReadingHubPreviewPage() {
                         });
                         if (accountBook) {
                           putBookCover(accountBook.id, file)
-                            .then(() => notifyCoverUpdated(accountBook.id))
+                            .then(() => {
+                              notifyCoverUpdated(accountBook.id);
+                              // Sync uploaded covers too (image types only).
+                              if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                                void uploadBookCoverToSync(accountBook.id, file).catch(() => {});
+                              }
+                            })
                             .catch(() => {});
                           setFeedback("Cover updated on this device. Without an uploaded cover, the book's PDF first page is shown.");
                         }
@@ -1647,7 +1685,7 @@ export default function ReadingHubPreviewPage() {
               ) : null}
 
               <div className="grid gap-3 sm:grid-cols-3">
-                <label className="text-xs font-medium text-muted-foreground">
+                <label className="min-w-0 text-xs font-medium text-muted-foreground">
                   Stopped on page
                   <Input
                     className="mt-1 h-8 text-sm"
@@ -1659,13 +1697,13 @@ export default function ReadingHubPreviewPage() {
                     onChange={(event) => setPageInput(event.target.value)}
                     aria-label="Page you stopped on"
                   />
-                  <span className="mt-1 block font-normal">
+                  <span className="mt-1 block font-normal [overflow-wrap:anywhere]">
                     {parsedRule.kind === "pages"
                       ? "Updates automatically from the PDF reader — type a higher page only for paper books."
                       : "Tracks from the reader; the timer above logs minutes automatically."}
                   </span>
                 </label>
-                <label className="text-xs font-medium text-muted-foreground">
+                <label className="min-w-0 text-xs font-medium text-muted-foreground">
                   Minutes read (optional)
                   <Input
                     className="mt-1 h-8 text-sm"
@@ -1677,7 +1715,7 @@ export default function ReadingHubPreviewPage() {
                     aria-label="Minutes read"
                   />
                 </label>
-                <label className="text-xs font-medium text-muted-foreground">
+                <label className="min-w-0 text-xs font-medium text-muted-foreground">
                   Session note (optional)
                   <Input
                     className="mt-1 h-8 text-sm"
@@ -1828,6 +1866,7 @@ export default function ReadingHubPreviewPage() {
                         key={entry.id}
                         bookId={entry.id}
                         coverImageUrl={entry.coverImageUrl}
+                        coverUploadedAt={entry.coverUploadedAt}
                         title={entry.title}
                         author={entry.author}
                         selected={entry.id === accountBook.id}
