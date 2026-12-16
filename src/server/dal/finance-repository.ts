@@ -352,6 +352,8 @@ export interface FinanceCreateResult {
   resource: string;
   /** True when an idempotency key replayed an earlier identical create. */
   replayed?: boolean;
+  /** Non-fatal advisories (e.g. "goal_target_exceeded"). */
+  warnings?: string[];
 }
 
 type TransactionFingerprintFields = [
@@ -381,6 +383,32 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 const IDEMPOTENCY_REUSE_MESSAGE = "This idempotency key was already used for a different request.";
+
+/** Rejects a debt repayment above the debt's current outstanding balance. */
+async function assertRepaymentWithinOutstanding(
+  userId: string,
+  tx: DbExecutor,
+  input: { type: string; amount: number; debtId?: string | null },
+  alreadyAppliedAmount = 0
+): Promise<void> {
+  if (input.type !== "loan_repayment" || !input.debtId) return;
+  const [debt] = await tx.select().from(financeDebts)
+    .where(and(eq(financeDebts.id, input.debtId), eq(financeDebts.userId, userId)))
+    .limit(1);
+  const outstanding = (debt?.outstandingBalance ?? 0) + alreadyAppliedAmount;
+  if (input.amount > outstanding) {
+    throw new ValidationError(`Repayment exceeds the remaining balance of ${outstanding}.`);
+  }
+}
+
+/** Advisory when a savings allocation pushes a goal past its target. */
+async function savingsTargetWarnings(tx: DbExecutor, userId: string, goalId: string | null | undefined): Promise<string[]> {
+  if (!goalId) return [];
+  const [goal] = await tx.select().from(financeGoals)
+    .where(and(eq(financeGoals.id, goalId), eq(financeGoals.userId, userId)))
+    .limit(1);
+  return goal && goal.currentSaved > goal.targetAmount ? ["goal_target_exceeded"] : [];
+}
 
 /** Uniform message for foreign and nonexistent references (no existence oracle). */
 export const FINANCE_REFERENCE_NOT_FOUND_MESSAGE = "Linked entity was not found in your workspace.";
@@ -591,6 +619,7 @@ export const financeRepository = {
             if (input.type === "transfer" && input.relatedAccountId === input.accountId) {
               throw new ValidationError("Transfer source and destination must be different accounts.");
             }
+            await assertRepaymentWithinOutstanding(userId, tx, input);
             const id = ulid();
             await tx.insert(financeTransactions).values({
               ...input,
@@ -601,12 +630,14 @@ export const financeRepository = {
               createdAt: new Date(), updatedAt: new Date(),
             });
             await rederiveBalances(userId, tx);
-            return { id, resource };
+            const warnings = await savingsTargetWarnings(tx, userId, input.goalId);
+            return { id, resource, ...(warnings.length ? { warnings } : {}) };
           }
           await assertReferencesOwned(userId, tx, input);
           if (input.type === "transfer" && input.relatedAccountId === input.accountId) {
             throw new ValidationError("Transfer source and destination must be different accounts.");
           }
+          await assertRepaymentWithinOutstanding(userId, tx, input);
           const id = ulid();
           await tx.insert(financeTransactions).values({
             ...input,
@@ -616,7 +647,8 @@ export const financeRepository = {
             createdAt: new Date(), updatedAt: new Date(),
           });
           await rederiveBalances(userId, tx);
-          return { id, resource };
+          const warnings = await savingsTargetWarnings(tx, userId, input.goalId);
+          return { id, resource, ...(warnings.length ? { warnings } : {}) };
         }
         case "budgets": {
           const input = raw as CreateFinanceBudgetInput;
@@ -680,6 +712,9 @@ export const financeRepository = {
   async update(userId: string, resource: string, id: string, data: Record<string, unknown>): Promise<FinanceCreateResult> {
     return db.transaction(async (tx) => {
       const patch = resourcePatch(resource, data) as Record<string, never>;
+      const beforeTx = resource === "transactions"
+        ? (await tx.select().from(financeTransactions).where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).limit(1))[0]
+        : undefined;
       let updated: Array<{ id: string }> = [];
       switch (resource) {
         case "accounts":
@@ -722,6 +757,10 @@ export const financeRepository = {
           if (row.type === "transfer" && row.relatedAccountId && row.relatedAccountId === row.accountId) {
             throw new ValidationError("Transfer source and destination must be different accounts.");
           }
+          await assertRepaymentWithinOutstanding(
+            userId, tx, row,
+            beforeTx && beforeTx.type === "loan_repayment" && beforeTx.debtId === row.debtId ? beforeTx.amount : 0
+          );
         }
       } else if (resource === "recurring") {
         const [row] = await tx.select().from(financeRecurringRules)
@@ -739,6 +778,12 @@ export const financeRepository = {
       }
       if (resource === "transactions" || resource === "debts" || resource === "accounts") {
         await rederiveBalances(userId, tx);
+      }
+      if (resource === "transactions") {
+        const [row] = await tx.select().from(financeTransactions)
+          .where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).limit(1);
+        const warnings = await savingsTargetWarnings(tx, userId, row?.goalId);
+        return { id, resource, ...(warnings.length ? { warnings } : {}) };
       }
       return { id, resource };
     });

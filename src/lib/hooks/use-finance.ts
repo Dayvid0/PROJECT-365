@@ -53,7 +53,7 @@ export function useFinanceWrite() {
   return useMutation({
     mutationFn: async ({ userId, resource, data, id, idempotencyKey }: FinanceWrite) => {
       const path = `/api/workspace/finance/${resource}`;
-      const result = await apiFetch<{ id: string; resource: string }>(path, {
+      const result = await apiFetch<{ id: string; resource: string; warnings?: string[] }>(path, {
         method: id ? "PATCH" : "POST",
         headers: idempotencyKey && !id ? { "Idempotency-Key": idempotencyKey } : undefined,
         body: JSON.stringify({ resource, ...(id ? { id } : {}), data }),
