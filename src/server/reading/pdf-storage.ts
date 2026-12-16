@@ -67,6 +67,56 @@ export function bookPdfKey(userId: string, bookId: string): string {
   return `users/${userId}/books/${bookId}/source.pdf`;
 }
 
+export function bookCoverKey(userId: string, bookId: string): string {
+  return `users/${userId}/books/${bookId}/cover.jpg`;
+}
+
+const COVER_CONTENT_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const COVER_MAGIC: Record<string, (bytes: Uint8Array) => boolean> = {
+  "image/jpeg": (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/png": (b) => b.length >= 4 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  "image/webp": (b) => b.length >= 12 && new TextDecoder().decode(b.slice(0, 4)) === "RIFF" && new TextDecoder().decode(b.slice(8, 12)) === "WEBP",
+};
+
+export async function signCoverUploadUrl(key: string, sizeBytes: number, contentType: string): Promise<string> {
+  const cfg = requireConfig();
+  const url = await getSignedUrl(
+    s3(),
+    new PutObjectCommand({ Bucket: cfg.bucket, Key: key, ContentLength: sizeBytes, ContentType: contentType }),
+    { expiresIn: SIGN_EXPIRY_SECONDS },
+  );
+  return url;
+}
+
+export async function signCoverDownloadUrl(key: string): Promise<string> {
+  const cfg = requireConfig();
+  return getSignedUrl(
+    s3(),
+    new GetObjectCommand({ Bucket: cfg.bucket, Key: key }),
+    { expiresIn: SIGN_EXPIRY_SECONDS },
+  );
+}
+
+export async function headCover(key: string): Promise<{ sizeBytes: number; contentType: string | null }> {
+  const cfg = requireConfig();
+  try {
+    const head = await s3().send(new HeadObjectCommand({ Bucket: cfg.bucket, Key: key }));
+    return { sizeBytes: head.ContentLength ?? 0, contentType: head.ContentType ?? null };
+  } catch {
+    throw new DalError("The uploaded cover couldn't be verified in storage. Please upload it again.", "COVER_UPLOAD_UNVERIFIED", 422);
+  }
+}
+
+/** Reads the first bytes and checks the image magic for the declared type. */
+export async function verifyCoverMagic(key: string, contentType: string): Promise<boolean> {
+  const check = COVER_MAGIC[contentType];
+  if (!check || !COVER_CONTENT_TYPES.has(contentType)) return false;
+  const cfg = requireConfig();
+  const obj = await s3().send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key, Range: "bytes=0-11" }));
+  const bytes = await obj.Body?.transformToByteArray();
+  return !!bytes && check(bytes);
+}
+
 export async function signPdfUploadUrl(key: string, sizeBytes: number): Promise<string> {
   const cfg = requireConfig();
   const url = await getSignedUrl(

@@ -63,3 +63,50 @@ export async function downloadBookPdf(
     return failure(error);
   }
 }
+
+export type CoverSyncResult =
+  | { ok: true; uploadedAt: string | null }
+  | { ok: false; reason: string; unconfigured: boolean };
+
+export async function uploadBookCoverToSync(bookId: string, file: Blob): Promise<CoverSyncResult> {
+  const contentType = file.type || "image/jpeg";
+  try {
+    const { url } = await apiFetch<{ url: string }>(
+      `/api/workspace/reading/books/${encodeURIComponent(bookId)}/cover/sign-upload`,
+      { method: "POST", body: JSON.stringify({ sizeBytes: file.size, contentType }) },
+    );
+    const put = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: file,
+    });
+    if (!put.ok) {
+      return { ok: false, reason: `Cover upload failed (${put.status}).`, unconfigured: false };
+    }
+    const { book } = await apiFetch<{ book: { coverUploadedAt: string | null } }>(
+      `/api/workspace/reading/books/${encodeURIComponent(bookId)}/cover/complete`,
+      { method: "POST", body: JSON.stringify({ sizeBytes: file.size, contentType }) },
+    );
+    return { ok: true, uploadedAt: book.coverUploadedAt };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function downloadBookCover(
+  bookId: string,
+): Promise<{ blob: Blob; uploadedAt: string | null } | PdfSyncResult> {
+  try {
+    const { url, uploadedAt } = await apiFetch<{ url: string; uploadedAt: string | null }>(
+      `/api/workspace/reading/books/${encodeURIComponent(bookId)}/cover/download-url`,
+    );
+    const res = await fetch(url);
+    if (!res.ok) {
+      return { ok: false, reason: `Cover download failed (${res.status}).`, unconfigured: false };
+    }
+    const blob = await res.blob();
+    return { blob, uploadedAt };
+  } catch (error) {
+    return failure(error);
+  }
+}

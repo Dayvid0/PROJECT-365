@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
@@ -71,6 +71,16 @@ export default function FinanceSubscriptionsPage() {
   const updateSub = useUpdateSubscription(userId);
   const deleteSub = useDeleteSubscription(userId);
   const financeWrite = useFinanceWrite();
+  // One idempotency key per recording intent (per subscription/rule), stable
+  // across retries until the recording succeeds.
+  const intentKeysRef = useRef(new Map<string, string>());
+  const intentKeyFor = (intent: string) => {
+    const existing = intentKeysRef.current.get(intent);
+    if (existing) return existing;
+    const key = crypto.randomUUID();
+    intentKeysRef.current.set(intent, key);
+    return key;
+  };
   const financeDelete = useFinanceDelete();
 
   const accounts = finance.data?.accounts ?? [];
@@ -172,6 +182,7 @@ export default function FinanceSubscriptionsPage() {
       await financeWrite.mutateAsync({
         userId,
         resource: "transactions",
+        idempotencyKey: intentKeyFor(`sub-${sub.id}`),
         data: {
           accountId: defaultAccountId,
           relatedAccountId: null,
@@ -191,6 +202,7 @@ export default function FinanceSubscriptionsPage() {
       });
       const nextDue = advanceRecurringDate(sub.nextDueDate, sub.cadence as FinanceRecurringCadence);
       await updateSub.mutateAsync({ id: sub.id, patch: { nextDueDate: nextDue } });
+      intentKeysRef.current.delete(`sub-${sub.id}`);
       toast.success(`Recorded ${sub.name} and advanced next due date to ${formatFinanceDate(nextDue)}.`);
     } catch {
       /* hook shows toast */
@@ -210,6 +222,7 @@ export default function FinanceSubscriptionsPage() {
       await financeWrite.mutateAsync({
         userId,
         resource: "transactions",
+        idempotencyKey: intentKeyFor(`rule-${rule.id}`),
         data: {
           accountId: acctId,
           relatedAccountId: rule.relatedAccountId,
@@ -235,6 +248,7 @@ export default function FinanceSubscriptionsPage() {
         id: rule.id,
         data: { nextRunDate: nextRun },
       });
+      intentKeysRef.current.delete(`rule-${rule.id}`);
       toast.success(`Recorded ${rule.name} and advanced next date to ${formatFinanceDate(nextRun)}.`);
     } catch {
       /* hook shows toast */

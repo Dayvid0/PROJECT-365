@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import {
@@ -160,6 +160,10 @@ export function FinanceQuickEntry({
   const [accountChoice, setAccountChoice] = useState("");
   const [categoryChoice, setCategoryChoice] = useState("");
   const write = useFinanceWrite();
+  // One idempotency key per submission intent: stable across retries of this
+  // entry, regenerated after a successful save.
+  const intentKeyRef = useRef<string | null>(null);
+  const intentKey = () => (intentKeyRef.current ??= crypto.randomUUID());
 
   const accountId = accounts.some((account) => account.id === accountChoice)
     ? accountChoice
@@ -198,6 +202,7 @@ export function FinanceQuickEntry({
       await write.mutateAsync({
         userId,
         resource: "transactions",
+        idempotencyKey: intentKey(),
         data: {
           accountId,
           relatedAccountId: null,
@@ -215,6 +220,7 @@ export function FinanceQuickEntry({
         },
       });
       toast.success("Recorded.");
+      intentKeyRef.current = null;
       setAmount("");
       setDescription("");
       setOccurredOn("");
@@ -506,7 +512,10 @@ export function TransactionForm({
   const [amount, setAmount] = useState("");
   const [occurredOn, setOccurredOn] = useState("");
   const [notes, setNotes] = useState("");
+  const [amountError, setAmountError] = useState<string | null>(null);
   const write = useFinanceWrite();
+  const intentKeyRef = useRef<string | null>(null);
+  const intentKey = () => (intentKeyRef.current ??= crypto.randomUUID());
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -520,10 +529,17 @@ export function TransactionForm({
       toast.error("Transfers need a destination account; savings need a goal or destination.");
       return;
     }
+    const selectedDebt = debts.find((debt) => debt.id === debtId) ?? null;
+    if (type === "loan_repayment" && selectedDebt && parsedAmount > selectedDebt.outstandingBalance) {
+      setAmountError(`Repayment exceeds the remaining balance of ${selectedDebt.outstandingBalance.toLocaleString()}.`);
+      return;
+    }
+    setAmountError(null);
     try {
-      await write.mutateAsync({
+      const result = await write.mutateAsync({
         userId,
         resource: "transactions",
+        idempotencyKey: intentKey(),
         data: {
           accountId,
           relatedAccountId: relatedAccountId || null,
@@ -542,6 +558,10 @@ export function TransactionForm({
         },
       });
       toast.success("Transaction saved.");
+      if (result.warnings?.includes("goal_target_exceeded")) {
+        toast.warning("This goes past your target.");
+      }
+      intentKeyRef.current = null;
       setDescription("");
       setAmount("");
       setNotes("");
@@ -565,7 +585,8 @@ export function TransactionForm({
         </label>
         <label className={styles.field}>
           <span className={styles.label}>Amount (whole units)</span>
-          <input className={styles.input} type="number" min="1" step="1" required value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <input className={styles.input} type="number" min="1" step="1" required value={amount} onChange={(event) => { setAmount(event.target.value); setAmountError(null); }} />
+          {amountError ? <span className={styles.errorText} role="alert">{amountError}</span> : null}
         </label>
         <label className={styles.field}>
           <span className={styles.label}>Date</span>
@@ -604,12 +625,25 @@ export function TransactionForm({
         {(type === "loan_received" || type === "loan_repayment" || type === "interest") && (
           <label className={styles.field}>
             <span className={styles.label}>Loan</span>
-            <select className={styles.select} value={debtId} onChange={(event) => setDebtId(event.target.value)}>
+            <select className={styles.select} value={debtId} onChange={(event) => {
+              const next = event.target.value;
+              setDebtId(next);
+              setAmountError(null);
+              if (type === "loan_repayment") {
+                const debt = debts.find((entry) => entry.id === next);
+                if (debt) setAmount(String(debt.outstandingBalance));
+              }
+            }}>
               <option value="">No linked loan</option>
               {debts.map((debt) => (
                 <option key={debt.id} value={debt.id}>{debt.lender}</option>
               ))}
             </select>
+            {type === "loan_repayment" && debtId ? (
+              <span className={styles.meta}>
+                Remaining balance: {(debts.find((debt) => debt.id === debtId)?.outstandingBalance ?? 0).toLocaleString()}
+              </span>
+            ) : null}
           </label>
         )}
         {type === "savings_allocation" && (

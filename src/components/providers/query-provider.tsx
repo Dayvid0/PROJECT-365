@@ -5,8 +5,9 @@ import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { toast } from "sonner";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
+import { dedupeLogs } from "@/domain/calculations";
 import { errorMessage } from "@/lib/api";
-import { writeCheckIns } from "@/lib/hooks/use-workspace";
+import { writeCheckIns, type LogsResponse } from "@/lib/hooks/use-workspace";
 import { getBrowserQueryClient } from "@/lib/query/query-client";
 import { workspaceKeys } from "@/lib/query/query-keys";
 import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
@@ -32,10 +33,30 @@ function ConnectivityBridge() {
       try {
         while (canFlush()) {
           const pending = store.getState().pendingLogs.slice(0, 50);
-          await writeCheckIns(userId, pending.map(({ edit, log }) => edit ?? log));
+          const { results } = await writeCheckIns(userId, pending.map(({ edit, log }) => {
+            const base = edit ?? log;
+            const baseVersion = edit?.baseVersion ?? log.version;
+            return baseVersion !== undefined ? { ...base, baseVersion } : base;
+          }));
           if (disposed || store.getState().userId !== userId) break;
+          const staleResults = (results ?? []).filter((result) => result.outcome === "stale" && result.log);
+          for (const stale of staleResults) {
+            if (!stale.log) continue;
+            const month = stale.date.slice(0, 7);
+            queryClient.setQueryData<LogsResponse>(workspaceKeys.logs(userId, month), (current) => {
+              const logs = (current?.logs ?? []).map((existing) =>
+                existing.habitId === stale.habitId && existing.date === stale.date && (existing.occurrence ?? 1) === stale.occurrence
+                  ? stale.log!
+                  : existing
+              );
+              return { logs: dedupeLogs(logs, userId) };
+            });
+          }
+          if (staleResults.length && !disposed) {
+            toast.info("Updated from another device");
+          }
           store.getState().removeLogs(userId, pending);
-          saved += pending.length;
+          saved += results ? pending.length - staleResults.length : pending.length;
           if (store.getState().pendingLogs[0]?.revision === pending[0]?.revision) break;
         }
       } catch (error) {

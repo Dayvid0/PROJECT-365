@@ -231,6 +231,7 @@ export const habitLogs = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
+    version: integer("version").notNull().default(1),
     isSkip: integer("is_skip", { mode: "boolean" }).notNull().default(false),
     plannedBreak: integer("planned_break", { mode: "boolean" }).notNull().default(false),
   },
@@ -643,6 +644,9 @@ export const readingBooks = sqliteTable(
     pdfKey: text("pdf_key"),
     pdfSizeBytes: integer("pdf_size_bytes"),
     pdfUploadedAt: integer("pdf_uploaded_at", { mode: "timestamp_ms" }),
+    // Synced first-page cover thumbnail (same private bucket as the PDF).
+    coverKey: text("cover_key"),
+    coverUploadedAt: integer("cover_uploaded_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   },

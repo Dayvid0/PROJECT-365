@@ -47,10 +47,13 @@ const page = (params = {}) => OwnerPage({ searchParams: Promise.resolve(params) 
 const csv = (query = "") => download(new Request(`${origin}/api/platform/report${query}`));
 const landing = () =>
   ({ name: "screen_viewed", screen: "landing", viewport: "compact", id: randomUUID() }) as const;
+// Each simulated request comes from its own source IP (as the platform
+// would present), so per-IP telemetry limits don't couple unrelated tests.
+let ipCounter = 0;
 const request = (body: unknown, cookie = "", extra = {}) =>
   new Request(`${origin}/api`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin, cookie, ...extra },
+    headers: { "content-type": "application/json", origin, cookie, "x-forwarded-for": `203.0.113.${++ipCounter}`, ...extra },
     body: JSON.stringify(body),
   });
 const payload = (body: unknown, cookie: string, extra = {}) =>

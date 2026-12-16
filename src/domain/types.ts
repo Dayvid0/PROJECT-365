@@ -127,6 +127,8 @@ export interface HabitLog {
   date: string;
   status: HabitStatus;
   updatedAt: string;
+  /** Server-incremented optimistic-concurrency version (absent on very old rows/clients). */
+  version?: number;
   occurrence?: number;
   value?: number | null;
   unit?: string | null;
@@ -140,7 +142,19 @@ export interface HabitLog {
 
 /** A check-in edit changes only the supplied fields; null explicitly clears a field. */
 export type HabitLogEdit = Pick<HabitLog, "habitId" | "date" | "occurrence" | "updatedAt"> &
-  Partial<Pick<HabitLog, "status" | "value" | "unit" | "note" | "source" | "startedAt" | "endedAt">>;
+  Partial<Pick<HabitLog, "status" | "value" | "unit" | "note" | "source" | "startedAt" | "endedAt">> & {
+    /** Version the client based this edit on; stale writes are rejected as outcomes, not errors. */
+    baseVersion?: number;
+  };
+
+export interface UpsertLogResult {
+  key: string;
+  habitId: string;
+  date: string;
+  occurrence: number;
+  outcome: "applied" | "unchanged" | "stale";
+  log: HabitLog | null;
+}
 
 export interface ScheduledOpportunity {
   habitId: string;
@@ -541,6 +555,9 @@ export interface ReadingBook {
   pdfKey: string | null;
   pdfSizeBytes: number | null;
   pdfUploadedAt: string | null;
+  /** Private object-storage key for the synced first-page cover, once synced. */
+  coverKey: string | null;
+  coverUploadedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

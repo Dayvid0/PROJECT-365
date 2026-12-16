@@ -177,6 +177,7 @@ export const habitLogSchema = z.object({
   endedAt: z.string().datetime({ offset: true }).nullable().optional(),
   createdAt: z.string().datetime({ offset: true }).optional(),
   editedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  baseVersion: z.number().int().min(0).optional(),
 });
 
 export const upsertLogsSchema = z
@@ -786,6 +787,17 @@ export const signReadingPdfUploadSchema = z.object({
 export const completeReadingPdfUploadSchema = z.object({
   sizeBytes: z.number().int().min(1).max(MAX_READING_PDF_BYTES, `PDF is larger than ${MAX_READING_PDF_BYTES / (1024 * 1024)}MB.`),
 }).strict();
+
+/** Synced cover thumbnails are small JPEG/PNG/WebP images (generated locally or uploaded). */
+export const MAX_READING_COVER_BYTES = 2 * 1024 * 1024;
+export const READING_COVER_CONTENT_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+export const signReadingCoverUploadSchema = z.object({
+  sizeBytes: z.number().int().min(1).max(MAX_READING_COVER_BYTES, `Cover is larger than ${MAX_READING_COVER_BYTES / (1024 * 1024)}MB.`),
+  contentType: z.enum(READING_COVER_CONTENT_TYPES),
+}).strict();
+
+export const completeReadingCoverUploadSchema = signReadingCoverUploadSchema;
 
 // --- Goals ------------------------------------------------------------------
 

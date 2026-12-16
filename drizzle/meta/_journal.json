@@ -225,6 +225,27 @@
       "when": 1797160002000,
       "tag": "0031_reading_book_pdf_uploaded_at",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797160003000,
+      "tag": "0032_finance_transaction_idempotency",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797160004000,
+      "tag": "0033_habit_log_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797160005000,
+      "tag": "0034_reading_book_cover_key",
+      "breakpoints": true
     }
   ]
 }

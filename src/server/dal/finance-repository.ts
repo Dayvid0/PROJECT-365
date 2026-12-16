@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { ulid } from "ulidx";
 import {
@@ -65,7 +66,7 @@ import {
   type FinanceSubscriptionRow,
   type FinanceTransactionRow,
 } from "@/server/db/schema";
-import { NotFoundError, ValidationError } from "./errors";
+import { DalError, NotFoundError, ValidationError } from "./errors";
 
 function addDaysToDateKey(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -349,6 +350,101 @@ function resourcePatch(kind: string, data: Record<string, unknown>): Record<stri
 export interface FinanceCreateResult {
   id: string;
   resource: string;
+  /** True when an idempotency key replayed an earlier identical create. */
+  replayed?: boolean;
+  /** Non-fatal advisories (e.g. "goal_target_exceeded"). */
+  warnings?: string[];
+}
+
+type TransactionFingerprintFields = [
+  string, string | null, string, string | null, string | null, number,
+  string | null, number | null, string, string, string | null, string | null,
+  string[], string, string | null, string | null, string | null,
+];
+
+function transactionFingerprint(fields: TransactionFingerprintFields): string {
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+}
+
+function fingerprintFromInput(input: CreateFinanceTransactionInput): string {
+  return transactionFingerprint([
+    input.accountId, input.relatedAccountId ?? null, input.type,
+    input.categoryId ?? null, input.subcategory ?? null, input.amount,
+    input.occurredOn ?? null, input.occurredAt ?? null, input.datePrecision,
+    input.description, input.merchant ?? null, input.notes ?? null,
+    input.tags ?? [], input.source, input.debtId ?? null, input.goalId ?? null,
+    input.recurringRuleId ?? null,
+  ]);
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  const message = error instanceof Error ? `${error.name} ${error.message} ${String((error as { code?: unknown }).code ?? "")}` : String(error);
+  return message.includes("UNIQUE") || message.includes("unique");
+}
+
+const IDEMPOTENCY_REUSE_MESSAGE = "This idempotency key was already used for a different request.";
+
+/** Rejects a debt repayment above the debt's current outstanding balance. */
+async function assertRepaymentWithinOutstanding(
+  userId: string,
+  tx: DbExecutor,
+  input: { type: string; amount: number; debtId?: string | null },
+  alreadyAppliedAmount = 0
+): Promise<void> {
+  if (input.type !== "loan_repayment" || !input.debtId) return;
+  const [debt] = await tx.select().from(financeDebts)
+    .where(and(eq(financeDebts.id, input.debtId), eq(financeDebts.userId, userId)))
+    .limit(1);
+  const outstanding = (debt?.outstandingBalance ?? 0) + alreadyAppliedAmount;
+  if (input.amount > outstanding) {
+    throw new ValidationError(`Repayment exceeds the remaining balance of ${outstanding}.`);
+  }
+}
+
+/** Advisory when a savings allocation pushes a goal past its target. */
+async function savingsTargetWarnings(tx: DbExecutor, userId: string, goalId: string | null | undefined): Promise<string[]> {
+  if (!goalId) return [];
+  const [goal] = await tx.select().from(financeGoals)
+    .where(and(eq(financeGoals.id, goalId), eq(financeGoals.userId, userId)))
+    .limit(1);
+  return goal && goal.currentSaved > goal.targetAmount ? ["goal_target_exceeded"] : [];
+}
+
+/** Uniform message for foreign and nonexistent references (no existence oracle). */
+export const FINANCE_REFERENCE_NOT_FOUND_MESSAGE = "Linked entity was not found in your workspace.";
+
+interface FinanceReferences {
+  accountId?: string | null;
+  relatedAccountId?: string | null;
+  categoryId?: string | null;
+  debtId?: string | null;
+  goalId?: string | null;
+  recurringRuleId?: string | null;
+  paymentMethodId?: string | null;
+}
+
+/**
+ * Verifies every referenced row belongs to the caller. Foreign and
+ * nonexistent ids fail identically so nothing confirms another user's
+ * record exists.
+ */
+async function assertReferencesOwned(userId: string, tx: DbExecutor, refs: FinanceReferences): Promise<void> {
+  const checks: Array<[string | null | undefined, typeof financeAccounts | typeof financeCategories | typeof financeDebts | typeof financeGoals | typeof financeRecurringRules | typeof financePaymentMethods]> = [
+    [refs.accountId, financeAccounts],
+    [refs.relatedAccountId, financeAccounts],
+    [refs.categoryId, financeCategories],
+    [refs.debtId, financeDebts],
+    [refs.goalId, financeGoals],
+    [refs.recurringRuleId, financeRecurringRules],
+    [refs.paymentMethodId, financePaymentMethods],
+  ];
+  for (const [id, table] of checks) {
+    if (!id) continue;
+    const [row] = await tx.select({ id: table.id }).from(table)
+      .where(and(eq(table.id, id), eq(table.userId, userId)))
+      .limit(1);
+    if (!row) throw new ValidationError(FINANCE_REFERENCE_NOT_FOUND_MESSAGE);
+  }
 }
 
 export const financeRepository = {
@@ -485,8 +581,10 @@ export const financeRepository = {
     return { seeded: true, rowCount: seed.rowCount };
   },
 
-  async create(userId: string, resource: string, raw: unknown): Promise<FinanceCreateResult> {
-    return db.transaction(async (tx) => {
+  async create(userId: string, resource: string, raw: unknown, options?: { idempotencyKey?: string | null }): Promise<FinanceCreateResult> {
+    const idempotencyKey = resource === "transactions" ? options?.idempotencyKey ?? null : null;
+    try {
+      return await db.transaction(async (tx) => {
       switch (resource) {
         case "accounts": {
           const input = raw as CreateFinanceAccountInput;
@@ -506,6 +604,40 @@ export const financeRepository = {
         }
         case "transactions": {
           const input = raw as CreateFinanceTransactionInput;
+          if (idempotencyKey) {
+            const hash = fingerprintFromInput(input);
+            const [existing] = await tx.select().from(financeTransactions)
+              .where(and(eq(financeTransactions.userId, userId), eq(financeTransactions.idempotencyKey, idempotencyKey)))
+              .limit(1);
+            if (existing) {
+              if (existing.idempotencyHash !== hash) {
+                throw new DalError(IDEMPOTENCY_REUSE_MESSAGE, "IDEMPOTENCY_KEY_REUSE", 409);
+              }
+              return { id: existing.id, resource, replayed: true };
+            }
+            await assertReferencesOwned(userId, tx, input);
+            if (input.type === "transfer" && input.relatedAccountId === input.accountId) {
+              throw new ValidationError("Transfer source and destination must be different accounts.");
+            }
+            await assertRepaymentWithinOutstanding(userId, tx, input);
+            const id = ulid();
+            await tx.insert(financeTransactions).values({
+              ...input,
+              id, userId,
+              occurredAt: input.occurredAt ? new Date(input.occurredAt) : null,
+              tags: input.tags ?? [],
+              idempotencyKey, idempotencyHash: hash,
+              createdAt: new Date(), updatedAt: new Date(),
+            });
+            await rederiveBalances(userId, tx);
+            const warnings = await savingsTargetWarnings(tx, userId, input.goalId);
+            return { id, resource, ...(warnings.length ? { warnings } : {}) };
+          }
+          await assertReferencesOwned(userId, tx, input);
+          if (input.type === "transfer" && input.relatedAccountId === input.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
+          }
+          await assertRepaymentWithinOutstanding(userId, tx, input);
           const id = ulid();
           await tx.insert(financeTransactions).values({
             ...input,
@@ -515,10 +647,12 @@ export const financeRepository = {
             createdAt: new Date(), updatedAt: new Date(),
           });
           await rederiveBalances(userId, tx);
-          return { id, resource };
+          const warnings = await savingsTargetWarnings(tx, userId, input.goalId);
+          return { id, resource, ...(warnings.length ? { warnings } : {}) };
         }
         case "budgets": {
           const input = raw as CreateFinanceBudgetInput;
+          await assertReferencesOwned(userId, tx, { categoryId: input.categoryId });
           const id = ulid();
           await tx.insert(financeBudgets).values({ id, userId, ...input });
           return { id, resource };
@@ -546,6 +680,10 @@ export const financeRepository = {
         }
         case "recurring": {
           const input = raw as CreateFinanceRecurringInput;
+          await assertReferencesOwned(userId, tx, input);
+          if (input.type === "transfer" && input.relatedAccountId && input.relatedAccountId === input.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
+          }
           const id = ulid();
           await tx.insert(financeRecurringRules).values({ id, userId, ...input, createdAt: new Date() });
           return { id, resource };
@@ -553,12 +691,30 @@ export const financeRepository = {
         default:
           throw new ValidationError("Unknown finance resource.");
       }
-    });
+      });
+    } catch (error) {
+      // Lost an idempotency race: the winner's row is committed; return it.
+      if (idempotencyKey && resource === "transactions" && isUniqueViolation(error)) {
+        const [winner] = await db.select().from(financeTransactions)
+          .where(and(eq(financeTransactions.userId, userId), eq(financeTransactions.idempotencyKey, idempotencyKey)))
+          .limit(1);
+        if (winner) {
+          if (winner.idempotencyHash !== fingerprintFromInput(raw as CreateFinanceTransactionInput)) {
+            throw new DalError(IDEMPOTENCY_REUSE_MESSAGE, "IDEMPOTENCY_KEY_REUSE", 409);
+          }
+          return { id: winner.id, resource, replayed: true };
+        }
+      }
+      throw error;
+    }
   },
 
   async update(userId: string, resource: string, id: string, data: Record<string, unknown>): Promise<FinanceCreateResult> {
     return db.transaction(async (tx) => {
       const patch = resourcePatch(resource, data) as Record<string, never>;
+      const beforeTx = resource === "transactions"
+        ? (await tx.select().from(financeTransactions).where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).limit(1))[0]
+        : undefined;
       let updated: Array<{ id: string }> = [];
       switch (resource) {
         case "accounts":
@@ -593,8 +749,41 @@ export const financeRepository = {
           throw new ValidationError("Unknown finance resource.");
       }
       if (updated.length === 0) throw new NotFoundError("Record not found.");
+      if (resource === "transactions") {
+        const [row] = await tx.select().from(financeTransactions)
+          .where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).limit(1);
+        if (row) {
+          await assertReferencesOwned(userId, tx, row);
+          if (row.type === "transfer" && row.relatedAccountId && row.relatedAccountId === row.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
+          }
+          await assertRepaymentWithinOutstanding(
+            userId, tx, row,
+            beforeTx && beforeTx.type === "loan_repayment" && beforeTx.debtId === row.debtId ? beforeTx.amount : 0
+          );
+        }
+      } else if (resource === "recurring") {
+        const [row] = await tx.select().from(financeRecurringRules)
+          .where(and(eq(financeRecurringRules.id, id), eq(financeRecurringRules.userId, userId))).limit(1);
+        if (row) {
+          await assertReferencesOwned(userId, tx, row);
+          if (row.type === "transfer" && row.relatedAccountId && row.relatedAccountId === row.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
+          }
+        }
+      } else if (resource === "budgets") {
+        const [row] = await tx.select().from(financeBudgets)
+          .where(and(eq(financeBudgets.id, id), eq(financeBudgets.userId, userId))).limit(1);
+        if (row) await assertReferencesOwned(userId, tx, { categoryId: row.categoryId });
+      }
       if (resource === "transactions" || resource === "debts" || resource === "accounts") {
         await rederiveBalances(userId, tx);
+      }
+      if (resource === "transactions") {
+        const [row] = await tx.select().from(financeTransactions)
+          .where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).limit(1);
+        const warnings = await savingsTargetWarnings(tx, userId, row?.goalId);
+        return { id, resource, ...(warnings.length ? { warnings } : {}) };
       }
       return { id, resource };
     });
@@ -657,6 +846,9 @@ export const financeRepository = {
           debtId = await resolveImportDebt(userId, tx);
         }
         const relatedAccountId = row.type === "savings_allocation" ? savingsId : null;
+        // Import rows resolve their references server-side; assert ownership
+        // of the resolved rows before writing (defense in depth).
+        await assertReferencesOwned(userId, tx, { accountId: cashId, relatedAccountId, categoryId, debtId: row.type === "loan_received" || row.type === "loan_repayment" ? debtId : null });
         const inserted = await tx.insert(financeTransactions).values({
           id: `import:${batchId}:${row.row}:${row.description}`,
           userId,
@@ -726,6 +918,7 @@ export const financeRepository = {
     return rows.map(toSubscription).sort((a,b)=>a.nextDueDate.localeCompare(b.nextDueDate));
   },
   async createSubscription(userId: string, input: { name: string; amount: number; currency?: string; cadence?: FinanceSubscription["cadence"]; nextDueDate: string; endDate?: string | null; accountId?: string | null; paymentMethodId?: string | null; categoryId?: string | null; notes?: string | null; isActive?: boolean }): Promise<FinanceSubscription> {
+    await assertReferencesOwned(userId, db, input);
     const now = new Date();
     const [row] = await db.insert(financeSubscriptions).values({
       id: ulid(), userId, name: input.name.trim(), amount: input.amount,
@@ -739,6 +932,11 @@ export const financeRepository = {
   async updateSubscription(userId: string, id: string, patch: Partial<{ name: string; amount: number; currency: string; cadence: FinanceSubscription["cadence"]; nextDueDate: string; endDate: string | null; accountId: string | null; paymentMethodId: string | null; categoryId: string | null; notes: string | null; isActive: boolean }>): Promise<FinanceSubscription> {
     const existing = await db.select().from(financeSubscriptions).where(and(eq(financeSubscriptions.userId, userId), eq(financeSubscriptions.id, id))).limit(1);
     if (!existing[0]) throw new NotFoundError("Subscription not found.");
+    await assertReferencesOwned(userId, db, {
+      accountId: patch.accountId,
+      paymentMethodId: patch.paymentMethodId,
+      categoryId: patch.categoryId,
+    });
     const now = new Date();
     await db.update(financeSubscriptions).set({
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
@@ -785,8 +983,8 @@ export const financeRepository = {
         currentBalanceAnchor: prefs.currentBalanceAnchor,
         budgetAnchorDay: prefs.budgetAnchorDay,
       },
-      paymentMethods: paymentMethodRows.map((r) => ({ id: r.id, name: r.name, type: r.type as any, details: r.details ?? null, isDefault: r.isDefault, archivedAt: r.archivedAt?.getTime() ?? null, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
-      subscriptions: subscriptionRows.map((r) => ({ id: r.id, name: r.name, amount: r.amount, currency: r.currency, cadence: r.cadence as any, nextDueDate: r.nextDueDate, endDate: r.endDate ?? null, accountId: r.accountId ?? null, paymentMethodId: r.paymentMethodId ?? null, categoryId: r.categoryId ?? null, notes: r.notes ?? null, isActive: r.isActive, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
+      paymentMethods: paymentMethodRows.map((r) => ({ id: r.id, name: r.name, type: r.type, details: r.details ?? null, isDefault: r.isDefault, archivedAt: r.archivedAt?.getTime() ?? null, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
+      subscriptions: subscriptionRows.map((r) => ({ id: r.id, name: r.name, amount: r.amount, currency: r.currency, cadence: r.cadence, nextDueDate: r.nextDueDate, endDate: r.endDate ?? null, accountId: r.accountId ?? null, paymentMethodId: r.paymentMethodId ?? null, categoryId: r.categoryId ?? null, notes: r.notes ?? null, isActive: r.isActive, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
     };
   },
 

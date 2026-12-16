@@ -825,6 +825,11 @@ export const circleRepository = {
       .where(eq(circleInvites.token, token))
       .limit(1);
     if (!row) throw new NotFoundError("Circle invite not found.");
+    // Expired or already-handled invites are indistinguishable from unknown
+    // tokens so previews cannot be used to probe token validity.
+    if (row.invite.status !== "pending" || row.invite.expiresAt <= new Date()) {
+      throw new NotFoundError("Circle invite not found.");
+    }
 
     const [counts] = await db
       .select({ count: sql<number>`count(*)` })

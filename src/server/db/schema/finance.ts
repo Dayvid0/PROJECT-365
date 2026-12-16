@@ -162,6 +162,8 @@ export const financeTransactions = sqliteTable(
     debtId: text("debt_id").references(() => financeDebts.id, { onDelete: "set null" }),
     goalId: text("goal_id").references(() => financeGoals.id, { onDelete: "set null" }),
     recurringRuleId: text("recurring_rule_id").references(() => financeRecurringRules.id, { onDelete: "set null" }),
+    idempotencyKey: text("idempotency_key"),
+    idempotencyHash: text("idempotency_hash"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   },
@@ -170,6 +172,7 @@ export const financeTransactions = sqliteTable(
     index("finance_transactions_user_date_idx").on(table.userId, table.occurredOn),
     index("finance_transactions_user_type_idx").on(table.userId, table.type),
     uniqueIndex("finance_transactions_import_row_uidx").on(table.userId, table.importBatchId, table.importRowKey),
+    uniqueIndex("finance_transactions_idempotency_uidx").on(table.userId, table.idempotencyKey),
     check("finance_transactions_amount_check", sql`${table.amount} > 0`),
     check(
       "finance_transactions_date_precision_check",

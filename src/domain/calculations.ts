@@ -406,14 +406,16 @@ export function parseMonth(month: string): { year: number; monthNumber: number }
 }
 
 export function logKey(
-  log: Pick<HabitLog, "date" | "habitId" | "occurrence">
+  log: Pick<HabitLog, "date" | "habitId" | "occurrence">,
+  userId?: string
 ): string {
-  return `${log.date}_${log.habitId}_${log.occurrence ?? 1}`;
+  const natural = `${log.date}_${log.habitId}_${log.occurrence ?? 1}`;
+  return userId ? `${userId}:${natural}` : natural;
 }
 
-export function dedupeLogs(logs: HabitLog[]): HabitLog[] {
+export function dedupeLogs(logs: HabitLog[], userId?: string): HabitLog[] {
   const byKey = new Map<string, HabitLog>();
-  for (const log of logs) byKey.set(logKey(log), log);
+  for (const log of logs) byKey.set(logKey(log, userId), log);
   return [...byKey.values()];
 }
 
