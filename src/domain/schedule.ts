@@ -110,6 +110,15 @@ export function localDateForInstant(
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Latest check-in date the server accepts: tomorrow in the user's timezone.
+ * (A UTC-only check would wrongly reject legitimate late-evening logs in
+ * timezones ahead of UTC, e.g. Africa/Kampala.)
+ */
+export function latestAllowedLogDate(timezone: string, now: Date = new Date()): string {
+  return addDays(localDateForInstant(now, timezone), 1);
+}
+
 function isScheduledDate(schedule: HabitSchedule, date: string): boolean {
   const { year, month, day } = parseDateKey(date);
 

@@ -177,6 +177,7 @@ export const habitLogSchema = z.object({
   endedAt: z.string().datetime({ offset: true }).nullable().optional(),
   createdAt: z.string().datetime({ offset: true }).optional(),
   editedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  baseVersion: z.number().int().min(0).optional(),
 });
 
 export const upsertLogsSchema = z

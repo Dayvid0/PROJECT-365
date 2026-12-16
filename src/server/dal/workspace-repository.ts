@@ -3,6 +3,7 @@ import { ulid } from "ulidx";
 import { resolveStatus, buildMonthlySnapshot, logKey, shiftMonth } from "@/domain/calculations";
 import {
   addDays,
+  latestAllowedLogDate,
   localDateForInstant,
   scheduledOpportunitiesForRange,
 } from "@/domain/schedule";
@@ -25,6 +26,7 @@ import type {
   ReadingSession,
   ScheduleException,
   ScheduledOpportunity,
+  UpsertLogResult,
   UserProfile,
   WeekStart,
 } from "@/domain/types";
@@ -135,6 +137,7 @@ function toLog(row: HabitLogRow): HabitLog {
     endedAt: row.endedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt?.toISOString() ?? null,
+    version: row.version,
   };
 }
 
@@ -880,7 +883,14 @@ export const workspaceRepository = {
     return listLogsForMonth(userId, month);
   },
 
-  async upsertLogs(userId: string, logs: UpsertLogsInput): Promise<number> {
+  async upsertLogs(userId: string, logs: UpsertLogsInput): Promise<{ completed: number; results: UpsertLogResult[] }> {
+    const timezone = await getUserTimezone(userId);
+    const latestAllowed = latestAllowedLogDate(timezone);
+    for (const log of logs) {
+      if (log.date > latestAllowed) {
+        throw new ValidationError(`Check-in date ${log.date} is in the future for your timezone.`);
+      }
+    }
     return db.transaction(async (tx) => {
       const habitIds = [...new Set(logs.map((log) => log.habitId))];
       const ownedRows = await tx
@@ -899,6 +909,8 @@ export const workspaceRepository = {
       const writes = [...byKey.values()];
       const newlyCompleted = new Set<string>();
       const now = new Date();
+      const clampHorizon = now.getTime() + 5 * 60_000;
+      const results: UpsertLogResult[] = [];
 
       for (let index = 0; index < writes.length; index += 50) {
         const batch = writes.slice(index, index + 50);
@@ -908,56 +920,143 @@ export const workspaceRepository = {
           sql`(${habitLogs.habitId}, ${habitLogs.date}, ${habitLogs.occurrence}) IN (VALUES ${sql.join(keys, sql`, `)})`,
         ));
         const previous = new Map(existing.map((row) => [logKey(row), row]));
-        await tx.insert(habitLogs).values(
-          batch.map((log) => {
-            const occurrence = log.occurrence ?? 1;
-            const before = previous.get(logKey(log));
-            const id = before?.id ?? logId(userId, log.habitId, log.date, occurrence);
-            const habit = owned.get(log.habitId)!;
-            const status = resolveStatus(habit, log.status ?? (log.value === undefined ? before?.status as HabitLog["status"] | undefined : undefined), log.value);
-            const editSource = log.source ?? "manual";
-            if (status === 1 && before?.status !== 1 && (editSource === "manual" || editSource === "timer")) {
-              newlyCompleted.add(id);
+        const appliedRows: Array<{
+          log: UpsertLogsInput[number];
+          id: string;
+          status: HabitLog["status"];
+          value: number | null;
+          unit: string | null;
+          note: string | null;
+          source: HabitLog["source"];
+          startedAt: Date | null;
+          endedAt: Date | null;
+          updatedAt: Date;
+          version: number;
+        }> = [];
+        const outcomeByKey = new Map<string, UpsertLogResult>();
+
+        for (const log of batch) {
+          const occurrence = log.occurrence ?? 1;
+          const naturalKey = logKey(log);
+          const before = previous.get(naturalKey);
+          const habit = owned.get(log.habitId)!;
+          const status = resolveStatus(habit, log.status ?? (log.value === undefined ? before?.status as HabitLog["status"] | undefined : undefined), log.value);
+          const candidate = {
+            status,
+            value: log.value === undefined ? before?.value ?? null : log.value,
+            unit: log.unit === undefined ? before?.unit ?? null : log.unit,
+            note: log.note === undefined ? before?.note ?? null : log.note,
+            source: (log.source ?? before?.source ?? "manual") as HabitLog["source"],
+            startedAt: log.startedAt === undefined ? before?.startedAt ?? null : log.startedAt ? new Date(log.startedAt) : null,
+            endedAt: log.endedAt === undefined ? before?.endedAt ?? null : log.endedAt ? new Date(log.endedAt) : null,
+          };
+          const incomingUpdatedAt = new Date(log.updatedAt);
+          const clampedUpdatedAt = new Date(Math.min(incomingUpdatedAt.getTime(), clampHorizon));
+          const unchanged = before !== undefined
+            && candidate.status === before.status
+            && candidate.value === before.value
+            && candidate.unit === before.unit
+            && candidate.note === before.note
+            && candidate.source === before.source
+            && (candidate.startedAt?.getTime() ?? null) === (before.startedAt?.getTime() ?? null)
+            && (candidate.endedAt?.getTime() ?? null) === (before.endedAt?.getTime() ?? null);
+
+          let outcome: UpsertLogResult["outcome"] | null = null;
+          if (before) {
+            if (log.baseVersion !== undefined && log.baseVersion < before.version) {
+              outcome = "stale";
+            } else if (unchanged) {
+              outcome = "unchanged";
+            } else if (log.baseVersion === undefined && clampedUpdatedAt.getTime() < before.updatedAt.getTime()) {
+              outcome = "stale";
             }
-            return {
-              id,
+          }
+          if (outcome) {
+            outcomeByKey.set(naturalKey, {
+              key: naturalKey, habitId: log.habitId, date: log.date, occurrence, outcome,
+              log: before ? toLog(before) : null,
+            });
+            continue;
+          }
+
+          const id = before?.id ?? logId(userId, log.habitId, log.date, occurrence);
+          const editSource = log.source ?? "manual";
+          if (status === 1 && before?.status !== 1 && (editSource === "manual" || editSource === "timer")) {
+            newlyCompleted.add(id);
+          }
+          const storedUpdatedAt = before
+            ? new Date(Math.max(clampedUpdatedAt.getTime(), before.updatedAt.getTime()))
+            : clampedUpdatedAt;
+          appliedRows.push({
+            log, id, ...candidate,
+            updatedAt: storedUpdatedAt,
+            version: before ? before.version + 1 : 1,
+          });
+          outcomeByKey.set(naturalKey, {
+            key: naturalKey, habitId: log.habitId, date: log.date, occurrence, outcome: "applied", log: null,
+          });
+        }
+
+        if (appliedRows.length) {
+          await tx.insert(habitLogs).values(
+            appliedRows.map((row) => ({
+              id: row.id,
               userId,
-              habitId: log.habitId,
-              date: log.date,
-              status,
-              occurrence,
-              value: log.value === undefined ? before?.value ?? null : log.value,
-              unit: log.unit === undefined ? before?.unit ?? null : log.unit,
-              note: log.note === undefined ? before?.note ?? null : log.note,
-              source: log.source ?? before?.source ?? "manual",
-              startedAt: log.startedAt === undefined ? before?.startedAt ?? null : log.startedAt ? new Date(log.startedAt) : null,
-              endedAt: log.endedAt === undefined ? before?.endedAt ?? null : log.endedAt ? new Date(log.endedAt) : null,
-              createdAt: before?.createdAt ?? (log.createdAt ? new Date(log.createdAt) : now),
-              updatedAt: new Date(log.updatedAt),
-              editedAt: before ? now : log.editedAt ? new Date(log.editedAt) : null,
+              habitId: row.log.habitId,
+              date: row.log.date,
+              status: row.status,
+              occurrence: row.log.occurrence ?? 1,
+              value: row.value,
+              unit: row.unit,
+              note: row.note,
+              source: row.source,
+              startedAt: row.startedAt,
+              endedAt: row.endedAt,
+              createdAt: previous.get(logKey(row.log))?.createdAt ?? (row.log.createdAt ? new Date(row.log.createdAt) : now),
+              updatedAt: row.updatedAt,
+              editedAt: previous.get(logKey(row.log)) ? now : row.log.editedAt ? new Date(row.log.editedAt) : null,
               isSkip: false,
               plannedBreak: false,
-            };
-          })
-        ).onConflictDoUpdate({
-          target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
-          set: {
-            status: sql`excluded.status`,
-            occurrence: sql`excluded.occurrence`,
-            value: sql`excluded.value`,
-            unit: sql`excluded.unit`,
-            note: sql`excluded.note`,
-            source: sql`excluded.source`,
-            startedAt: sql`excluded.started_at`,
-            endedAt: sql`excluded.ended_at`,
-            updatedAt: sql`excluded.updated_at`,
-            editedAt: sql`excluded.edited_at`,
-          },
-        });
+              version: row.version,
+            }))
+          ).onConflictDoUpdate({
+            target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
+            set: {
+              status: sql`excluded.status`,
+              occurrence: sql`excluded.occurrence`,
+              value: sql`excluded.value`,
+              unit: sql`excluded.unit`,
+              note: sql`excluded.note`,
+              source: sql`excluded.source`,
+              startedAt: sql`excluded.started_at`,
+              endedAt: sql`excluded.ended_at`,
+              updatedAt: sql`excluded.updated_at`,
+              editedAt: sql`excluded.edited_at`,
+              version: sql`excluded.version`,
+            },
+          });
+          const appliedKeys = appliedRows
+            .map(({ log }) => sql`(${log.habitId}, ${log.date}, ${log.occurrence ?? 1})`);
+          const savedRows = await tx.select().from(habitLogs).where(and(
+            eq(habitLogs.userId, userId),
+            sql`(${habitLogs.habitId}, ${habitLogs.date}, ${habitLogs.occurrence}) IN (VALUES ${sql.join(appliedKeys, sql`, `)})`,
+          ));
+          const savedByKey = new Map(savedRows.map((row) => [logKey(row), row]));
+          for (const row of appliedRows) {
+            const result = outcomeByKey.get(logKey(row.log));
+            const saved = savedByKey.get(logKey(row.log));
+            if (result && saved) result.log = toLog(saved);
+          }
+        }
+
+        for (const log of batch) {
+          const result = outcomeByKey.get(logKey(log));
+          if (result) results.push(result);
+        }
       }
 
       await deleteSnapshots(userId, [...new Set(logs.map((log) => log.date.slice(0, 7)))], tx);
-      return newlyCompleted.size;
+      return { completed: newlyCompleted.size, results };
     });
   },
 

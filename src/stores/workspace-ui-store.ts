@@ -69,9 +69,9 @@ export const useWorkspaceUIStore = create<WorkspaceUIState>()((set, get) => ({
     if (get().userId !== userId || get().flushPaused) return false;
     const queue = storedQueue();
     if (queue && queue.userId !== userId) return false;
-    const latest = new Map((queue?.entries ?? []).map((entry) => [logKey(entry.log), entry]));
+    const latest = new Map((queue?.entries ?? []).map((entry) => [logKey(entry.log, userId), entry]));
     for (const { edit, log } of updates) {
-      const key = logKey(edit);
+      const key = logKey(edit, userId);
       const previous = latest.get(key);
       latest.set(key, { revision: crypto.randomUUID(), log, edit: { ...(previous?.edit ?? previous?.log), ...edit } });
     }

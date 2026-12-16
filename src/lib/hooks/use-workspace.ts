@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { dedupeLogs } from "@/domain/calculations";
+import { dedupeLogs, logKey } from "@/domain/calculations";
 import { WORKSPACE_SCOPE_HEADER } from "@/domain/offline";
 import type {
   AnalyticsRangeData,
@@ -13,6 +13,7 @@ import type {
   HabitReminder,
   MonthlySnapshot,
   ScheduleException,
+  UpsertLogResult,
   UserProfile,
   WeekStart,
 } from "@/domain/types";
@@ -30,7 +31,7 @@ import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
 import { workspaceKeys } from "@/lib/query/query-keys";
 import { usePendingCheckIns, useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 
-interface LogsResponse {
+export interface LogsResponse {
   logs: HabitLog[];
 }
 
@@ -78,7 +79,7 @@ export function useLogs(userId: string, month: string, enabled = true) {
   });
   return {
     logs: dedupeLogs([...(query.data?.logs ?? []), ...pending
-      .map(({ log }) => log).filter(({ date }) => date.startsWith(month))]),
+      .map(({ log }) => log).filter(({ date }) => date.startsWith(month))], userId),
     isLoading: query.isLoading,
     isError: query.isError && !query.data,
     error: query.error,
@@ -116,8 +117,30 @@ export function scopedRequest(userId: string): RequestInit {
 }
 
 export function writeCheckIns(userId: string, logs: HabitLogEdit[]) {
-  return apiFetch<{ saved: number }>("/api/workspace/logs", {
+  return apiFetch<{ saved: number; results?: UpsertLogResult[] }>("/api/workspace/logs", {
     ...scopedRequest(userId), method: "PUT", body: JSON.stringify(logs),
+  });
+}
+
+/**
+ * Attaches the last server-confirmed version (from the logs cache) as
+ * baseVersion so stale writes are reported as outcomes instead of silently
+ * overwriting newer data. Entries without a cached version send none and
+ * fall back to the server's timestamp comparison.
+ */
+function withBaseVersions(
+  queryClient: ReturnType<typeof useQueryClient>,
+  userId: string,
+  month: string,
+  updates: UpsertVariables["updates"]
+): UpsertVariables["updates"] {
+  const cached = queryClient.getQueryData<LogsResponse>(workspaceKeys.logs(userId, month))?.logs ?? [];
+  if (!cached.length) return updates;
+  const versionByKey = new Map(cached.map((log) => [logKey(log), log.version]));
+  return updates.map(({ edit, log }) => {
+    if (edit.baseVersion !== undefined) return { edit, log };
+    const known = versionByKey.get(logKey(edit)) ?? log.version;
+    return known === undefined ? { edit, log } : { edit: { ...edit, baseVersion: known }, log };
   });
 }
 
@@ -188,26 +211,27 @@ export function useUpsertLogs(userId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: "always",
-    mutationFn: async ({ updates }: UpsertVariables) => {
+    mutationFn: async ({ month, updates: rawUpdates }: UpsertVariables) => {
       const state = useWorkspaceUIStore.getState();
       if (state.userId !== userId || state.flushPaused) throw new Error("Reload ETHOS to save to this workspace.");
+      const updates = withBaseVersions(queryClient, userId, month, rawUpdates);
       if (!state.pendingLogs.length) {
         try {
-          await writeCheckIns(userId, updates.map(({ edit }) => edit));
-          return { queued: false };
+          const { results } = await writeCheckIns(userId, updates.map(({ edit }) => edit));
+          return { queued: false, results };
         } catch (error) {
           if (!(error instanceof TypeError || (error instanceof WorkspaceHttpError && error.code === "OFFLINE"))) throw error;
         }
       }
       if (!state.enqueueLogs(userId, updates)) throw new Error("This device could not store the check-in. Reconnect and try again.");
-      return { queued: true };
+      return { queued: true, results: undefined };
     },
     onMutate: async ({ month, updates }) => {
       const key = workspaceKeys.logs(userId, month);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<LogsResponse>(key);
       queryClient.setQueryData<LogsResponse>(key, {
-        logs: dedupeLogs([...(previous?.logs ?? []), ...updates.map(({ log }) => log)]),
+        logs: dedupeLogs([...(previous?.logs ?? []), ...updates.map(({ log }) => log)], userId),
       });
       return { previous, month };
     },
@@ -216,14 +240,17 @@ export function useUpsertLogs(userId: string) {
       queryClient.setQueryData<LogsResponse>(workspaceKeys.logs(userId, month), (current) => {
         const rejected = new Set(updates.map(({ log }) => `${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`));
         return { logs: dedupeLogs([...previous, ...(current?.logs ?? []).filter((log) =>
-          !rejected.has(`${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`))]) };
+          !rejected.has(`${log.date}/${log.habitId}/${log.occurrence ?? 1}/${log.updatedAt}`))], userId) };
       });
       toast.error("Could not save check-in", { description: errorMessage(error) });
     },
-    onSuccess: async ({ queued }, variables) => {
+    onSuccess: async ({ queued, results }, variables) => {
       if (queued) {
         toast.success("Check-in saved on this device", { description: "It will sync when ETHOS reconnects." });
         return;
+      }
+      if (results?.some((result) => result.outcome === "stale")) {
+        toast.info("Updated from another device");
       }
       void queryClient.invalidateQueries({
         queryKey: workspaceKeys.snapshot(userId, variables.month),

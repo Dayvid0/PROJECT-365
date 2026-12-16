@@ -23,9 +23,9 @@ export async function PUT(request: Request) {
     const { user } = await requireLiveSession();
     assertExpectedWorkspace(request, user.id);
     const logs = await readJson(request, upsertLogsSchema);
-    const completed = await workspaceRepository.upsertLogs(user.id, logs);
+    const { completed, results } = await workspaceRepository.upsertLogs(user.id, logs);
     if (completed) await recordAction(request, "check_in_completed", completed);
-    return Response.json({ saved: logs.length });
+    return Response.json({ saved: logs.length, results });
   } catch (error) {
     return routeErrorResponse(error);
   }

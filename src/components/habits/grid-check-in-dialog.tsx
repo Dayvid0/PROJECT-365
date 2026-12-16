@@ -1,12 +1,13 @@
 "use client";
 
 import { useId, useState, type FormEvent, type RefObject } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { statusFromValue } from "@/domain/calculations";
-import { scheduledOpportunitiesForRange, scheduleVersionForDate } from "@/domain/schedule";
+import { latestAllowedLogDate, scheduledOpportunitiesForRange, scheduleVersionForDate } from "@/domain/schedule";
 import type { Habit, HabitLog, HabitLogEdit, HabitSchedule, HabitStatus, ScheduleException } from "@/domain/types";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import { useLocalTimer, type TimerState } from "@/lib/hooks/use-local-timer";
@@ -61,7 +62,12 @@ export function GridCheckInDialog({
             online={online}
             syncing={pending.some(({ log }) => log.habitId === habit.id && log.date === date)}
             onSave={async (occurrence, fields, previous) => {
-              const edit = { habitId: habit.id, date, occurrence, updatedAt: new Date().toISOString(), ...fields };
+              const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+              if (date > latestAllowedLogDate(deviceTimezone)) {
+                toast.error("You can't check in a future date yet.");
+                return;
+              }
+              const edit = { habitId: habit.id, date, occurrence, updatedAt: new Date().toISOString(), baseVersion: previous?.version, ...fields };
               const log = { status: 0 as const, ...previous, ...edit };
               await upsert.mutateAsync({ month: date.slice(0, 7), updates: [{ edit, log }] });
               if (fields.status === 1) {

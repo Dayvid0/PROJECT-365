@@ -232,6 +232,13 @@
       "when": 1797160003000,
       "tag": "0032_finance_transaction_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797160004000,
+      "tag": "0033_habit_log_version",
+      "breakpoints": true
     }
   ]
 }
