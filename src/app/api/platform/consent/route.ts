@@ -9,9 +9,13 @@ import {
   VISITOR_COOKIE,
 } from "@/server/platform-usage/collection";
 import { platformUsageEnabled } from "@/server/platform-usage/config";
+import { clientIp, consentIpLimiter } from "@/server/http/rate-limit";
 import { usageBody } from "@/server/platform-usage/input";
 
 export async function POST(request: Request) {
+  if (!consentIpLimiter.tryAcquire(clientIp(request.headers))) {
+    return new Response(null, { status: 429 });
+  }
   const input = await usageBody(request);
   if (input instanceof Response) return input;
   const parsed = z.strictObject({ enabled: z.boolean() }).safeParse(input.body);
