@@ -30,6 +30,8 @@ interface FinanceWrite {
   resource: string;
   data: Record<string, unknown>;
   id?: string;
+  /** Per-intent key for transaction creates; stable across retries of one submission. */
+  idempotencyKey?: string;
 }
 
 function invalidateFinanceBalances(client: ReturnType<typeof useQueryClient>, userId: string) {
@@ -49,10 +51,11 @@ function financeResourceChanged(client: ReturnType<typeof useQueryClient>, userI
 export function useFinanceWrite() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, resource, data, id }: FinanceWrite) => {
+    mutationFn: async ({ userId, resource, data, id, idempotencyKey }: FinanceWrite) => {
       const path = `/api/workspace/finance/${resource}`;
       const result = await apiFetch<{ id: string; resource: string }>(path, {
         method: id ? "PATCH" : "POST",
+        headers: idempotencyKey && !id ? { "Idempotency-Key": idempotencyKey } : undefined,
         body: JSON.stringify({ resource, ...(id ? { id } : {}), data }),
       });
       await financeResourceChanged(queryClient, userId, resource);

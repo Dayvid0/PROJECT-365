@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckSquare,
@@ -50,6 +50,7 @@ export function QuickAddMenu({
   // Expense/Income state
   const finance = useFinance(userId, "monthly", today ? today.slice(0, 7) : undefined);
   const financeWrite = useFinanceWrite();
+  const txIntentKeyRef = useRef<string | null>(null);
   const [txType, setTxType] = useState<"expense" | "income">("expense");
   const [txAmount, setTxAmount] = useState("");
   const [txDesc, setTxDesc] = useState("");
@@ -105,6 +106,7 @@ export function QuickAddMenu({
       await financeWrite.mutateAsync({
         userId,
         resource: "transactions",
+        idempotencyKey: (txIntentKeyRef.current ??= crypto.randomUUID()),
         data: {
           accountId: resolvedAccountId,
           relatedAccountId: null,
@@ -122,6 +124,7 @@ export function QuickAddMenu({
         },
       });
       toast.success("Transaction recorded.");
+      txIntentKeyRef.current = null;
       setTxAmount("");
       setTxDesc("");
       setOpen(false);

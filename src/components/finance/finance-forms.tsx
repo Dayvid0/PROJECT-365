@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import {
@@ -160,6 +160,10 @@ export function FinanceQuickEntry({
   const [accountChoice, setAccountChoice] = useState("");
   const [categoryChoice, setCategoryChoice] = useState("");
   const write = useFinanceWrite();
+  // One idempotency key per submission intent: stable across retries of this
+  // entry, regenerated after a successful save.
+  const intentKeyRef = useRef<string | null>(null);
+  const intentKey = () => (intentKeyRef.current ??= crypto.randomUUID());
 
   const accountId = accounts.some((account) => account.id === accountChoice)
     ? accountChoice
@@ -198,6 +202,7 @@ export function FinanceQuickEntry({
       await write.mutateAsync({
         userId,
         resource: "transactions",
+        idempotencyKey: intentKey(),
         data: {
           accountId,
           relatedAccountId: null,
@@ -215,6 +220,7 @@ export function FinanceQuickEntry({
         },
       });
       toast.success("Recorded.");
+      intentKeyRef.current = null;
       setAmount("");
       setDescription("");
       setOccurredOn("");
@@ -507,6 +513,8 @@ export function TransactionForm({
   const [occurredOn, setOccurredOn] = useState("");
   const [notes, setNotes] = useState("");
   const write = useFinanceWrite();
+  const intentKeyRef = useRef<string | null>(null);
+  const intentKey = () => (intentKeyRef.current ??= crypto.randomUUID());
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -524,6 +532,7 @@ export function TransactionForm({
       await write.mutateAsync({
         userId,
         resource: "transactions",
+        idempotencyKey: intentKey(),
         data: {
           accountId,
           relatedAccountId: relatedAccountId || null,
@@ -542,6 +551,7 @@ export function TransactionForm({
         },
       });
       toast.success("Transaction saved.");
+      intentKeyRef.current = null;
       setDescription("");
       setAmount("");
       setNotes("");

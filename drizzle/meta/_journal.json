@@ -225,6 +225,13 @@
       "when": 1797160002000,
       "tag": "0031_reading_book_pdf_uploaded_at",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797160003000,
+      "tag": "0032_finance_transaction_idempotency",
+      "breakpoints": true
     }
   ]
 }

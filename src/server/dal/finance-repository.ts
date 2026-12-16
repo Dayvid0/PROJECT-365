@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { ulid } from "ulidx";
 import {
@@ -65,7 +66,7 @@ import {
   type FinanceSubscriptionRow,
   type FinanceTransactionRow,
 } from "@/server/db/schema";
-import { NotFoundError, ValidationError } from "./errors";
+import { DalError, NotFoundError, ValidationError } from "./errors";
 
 function addDaysToDateKey(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -349,7 +350,37 @@ function resourcePatch(kind: string, data: Record<string, unknown>): Record<stri
 export interface FinanceCreateResult {
   id: string;
   resource: string;
+  /** True when an idempotency key replayed an earlier identical create. */
+  replayed?: boolean;
 }
+
+type TransactionFingerprintFields = [
+  string, string | null, string, string | null, string | null, number,
+  string | null, number | null, string, string, string | null, string | null,
+  string[], string, string | null, string | null, string | null,
+];
+
+function transactionFingerprint(fields: TransactionFingerprintFields): string {
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+}
+
+function fingerprintFromInput(input: CreateFinanceTransactionInput): string {
+  return transactionFingerprint([
+    input.accountId, input.relatedAccountId ?? null, input.type,
+    input.categoryId ?? null, input.subcategory ?? null, input.amount,
+    input.occurredOn ?? null, input.occurredAt ?? null, input.datePrecision,
+    input.description, input.merchant ?? null, input.notes ?? null,
+    input.tags ?? [], input.source, input.debtId ?? null, input.goalId ?? null,
+    input.recurringRuleId ?? null,
+  ]);
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  const message = error instanceof Error ? `${error.name} ${error.message} ${String((error as { code?: unknown }).code ?? "")}` : String(error);
+  return message.includes("UNIQUE") || message.includes("unique");
+}
+
+const IDEMPOTENCY_REUSE_MESSAGE = "This idempotency key was already used for a different request.";
 
 export const financeRepository = {
   async getPreferences(userId: string): Promise<FinancePreferences> {
@@ -485,8 +516,10 @@ export const financeRepository = {
     return { seeded: true, rowCount: seed.rowCount };
   },
 
-  async create(userId: string, resource: string, raw: unknown): Promise<FinanceCreateResult> {
-    return db.transaction(async (tx) => {
+  async create(userId: string, resource: string, raw: unknown, options?: { idempotencyKey?: string | null }): Promise<FinanceCreateResult> {
+    const idempotencyKey = resource === "transactions" ? options?.idempotencyKey ?? null : null;
+    try {
+      return await db.transaction(async (tx) => {
       switch (resource) {
         case "accounts": {
           const input = raw as CreateFinanceAccountInput;
@@ -506,6 +539,29 @@ export const financeRepository = {
         }
         case "transactions": {
           const input = raw as CreateFinanceTransactionInput;
+          if (idempotencyKey) {
+            const hash = fingerprintFromInput(input);
+            const [existing] = await tx.select().from(financeTransactions)
+              .where(and(eq(financeTransactions.userId, userId), eq(financeTransactions.idempotencyKey, idempotencyKey)))
+              .limit(1);
+            if (existing) {
+              if (existing.idempotencyHash !== hash) {
+                throw new DalError(IDEMPOTENCY_REUSE_MESSAGE, "IDEMPOTENCY_KEY_REUSE", 409);
+              }
+              return { id: existing.id, resource, replayed: true };
+            }
+            const id = ulid();
+            await tx.insert(financeTransactions).values({
+              ...input,
+              id, userId,
+              occurredAt: input.occurredAt ? new Date(input.occurredAt) : null,
+              tags: input.tags ?? [],
+              idempotencyKey, idempotencyHash: hash,
+              createdAt: new Date(), updatedAt: new Date(),
+            });
+            await rederiveBalances(userId, tx);
+            return { id, resource };
+          }
           const id = ulid();
           await tx.insert(financeTransactions).values({
             ...input,
@@ -553,7 +609,22 @@ export const financeRepository = {
         default:
           throw new ValidationError("Unknown finance resource.");
       }
-    });
+      });
+    } catch (error) {
+      // Lost an idempotency race: the winner's row is committed; return it.
+      if (idempotencyKey && resource === "transactions" && isUniqueViolation(error)) {
+        const [winner] = await db.select().from(financeTransactions)
+          .where(and(eq(financeTransactions.userId, userId), eq(financeTransactions.idempotencyKey, idempotencyKey)))
+          .limit(1);
+        if (winner) {
+          if (winner.idempotencyHash !== fingerprintFromInput(raw as CreateFinanceTransactionInput)) {
+            throw new DalError(IDEMPOTENCY_REUSE_MESSAGE, "IDEMPOTENCY_KEY_REUSE", 409);
+          }
+          return { id: winner.id, resource, replayed: true };
+        }
+      }
+      throw error;
+    }
   },
 
   async update(userId: string, resource: string, id: string, data: Record<string, unknown>): Promise<FinanceCreateResult> {
@@ -785,8 +856,8 @@ export const financeRepository = {
         currentBalanceAnchor: prefs.currentBalanceAnchor,
         budgetAnchorDay: prefs.budgetAnchorDay,
       },
-      paymentMethods: paymentMethodRows.map((r) => ({ id: r.id, name: r.name, type: r.type as any, details: r.details ?? null, isDefault: r.isDefault, archivedAt: r.archivedAt?.getTime() ?? null, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
-      subscriptions: subscriptionRows.map((r) => ({ id: r.id, name: r.name, amount: r.amount, currency: r.currency, cadence: r.cadence as any, nextDueDate: r.nextDueDate, endDate: r.endDate ?? null, accountId: r.accountId ?? null, paymentMethodId: r.paymentMethodId ?? null, categoryId: r.categoryId ?? null, notes: r.notes ?? null, isActive: r.isActive, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
+      paymentMethods: paymentMethodRows.map((r) => ({ id: r.id, name: r.name, type: r.type, details: r.details ?? null, isDefault: r.isDefault, archivedAt: r.archivedAt?.getTime() ?? null, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
+      subscriptions: subscriptionRows.map((r) => ({ id: r.id, name: r.name, amount: r.amount, currency: r.currency, cadence: r.cadence, nextDueDate: r.nextDueDate, endDate: r.endDate ?? null, accountId: r.accountId ?? null, paymentMethodId: r.paymentMethodId ?? null, categoryId: r.categoryId ?? null, notes: r.notes ?? null, isActive: r.isActive, createdAt: r.createdAt.getTime(), updatedAt: r.updatedAt.getTime() })),
     };
   },
 
