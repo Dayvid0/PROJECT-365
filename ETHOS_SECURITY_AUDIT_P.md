@@ -145,3 +145,15 @@ Items 1–5 implemented test-first, one commit each (see branch history). Accept
 - **Circle invite previews** now return the identical 404 for unknown, expired, and already-handled tokens, and lookups are rate-limited (30/min per IP+user). A pending-token holder still sees invitee email/inviter/circle name — required for the wrong-account warning UX; tokens are unguessable bearer secrets and guessing is rate-limited.
 - **Idempotency grace period:** transaction creates without `Idempotency-Key` still succeed; occurrences are counted server-side (logged every 100). Cutoff date for requiring keys: **owner to set**.
 - Debt overpayment is **rejected** (not clamped); savings past target is **allowed with warning**, per owner defaults.
+
+---
+
+## Item 6 — second verification pass (2026-12-16, local fixture only)
+
+- **Workbook re-import duplicates: CONFIRMED.** Re-committing the same file mints a new batch id, so the `(userId, importBatchId, importRowKey)` unique index does not dedupe across batches — the same rows land twice (characterization test: `src/server/dal/__tests__/finance-import-duplicates.test.ts`). *Proposal for owner decision:* dedupe on a file-content hash scoped per user — e.g. store `sha256(file)` per batch with a unique index `(userId, fileHash)` for completed imports, warning/blocking an identical re-import while still allowing legitimately identical rows from different files. A pure natural key (date+amount+description+account) is riskier: real ledgers contain genuine same-day duplicates.
+- **Service worker on a shared device: PASS.** Caches are named per user (`daymark-private-v9-<userId>`); after dense sign-out and login as `new`, bootstrap returned only the new user's data (no dense habit names, no stale reads).
+- **401 mid-flush: PASS.** With sessions force-deleted server-side, the flush PUT returns 401, the queue is **retained** in localStorage, and after re-login as the same user it flushes and clears. Sign-out (any path) discards the queue, so a different user never inherits pending writes (also re-verified).
+- **Two devices with versioning: PASS.** Device 2 based on v1 applies → v2; device 1's late write with baseVersion 1 returns `stale` with the current row; old-client writes with older timestamps are likewise `stale`; a based-on-current late writer applies cleanly (v3). Forced sign-out elsewhere: PUT and GET both 401 after session deletion.
+- **Out-of-order batch arrival: PASS** per the same probes (stale rows are per-row outcomes; batches never fail wholesale).
+
+Fixture integrity: probes ran only against the local candidate fixture. The `/tmp` backup copy was lost to a restart cleanup mid-pass; the fixture was restored from `run/fixture.db`, whose logical contents were verified byte-for-byte at the row level against the pristine snapshot (7 users, 72 habits, 0 probe rows), then migrations 0032/0033 re-applied. Final checksums: pristine source `4327c851…`, migrated candidate/backups `ffaf0841…`. Production was not touched at any point.
