@@ -382,6 +382,43 @@ function isUniqueViolation(error: unknown): boolean {
 
 const IDEMPOTENCY_REUSE_MESSAGE = "This idempotency key was already used for a different request.";
 
+/** Uniform message for foreign and nonexistent references (no existence oracle). */
+export const FINANCE_REFERENCE_NOT_FOUND_MESSAGE = "Linked entity was not found in your workspace.";
+
+interface FinanceReferences {
+  accountId?: string | null;
+  relatedAccountId?: string | null;
+  categoryId?: string | null;
+  debtId?: string | null;
+  goalId?: string | null;
+  recurringRuleId?: string | null;
+  paymentMethodId?: string | null;
+}
+
+/**
+ * Verifies every referenced row belongs to the caller. Foreign and
+ * nonexistent ids fail identically so nothing confirms another user's
+ * record exists.
+ */
+async function assertReferencesOwned(userId: string, tx: DbExecutor, refs: FinanceReferences): Promise<void> {
+  const checks: Array<[string | null | undefined, typeof financeAccounts | typeof financeCategories | typeof financeDebts | typeof financeGoals | typeof financeRecurringRules | typeof financePaymentMethods]> = [
+    [refs.accountId, financeAccounts],
+    [refs.relatedAccountId, financeAccounts],
+    [refs.categoryId, financeCategories],
+    [refs.debtId, financeDebts],
+    [refs.goalId, financeGoals],
+    [refs.recurringRuleId, financeRecurringRules],
+    [refs.paymentMethodId, financePaymentMethods],
+  ];
+  for (const [id, table] of checks) {
+    if (!id) continue;
+    const [row] = await tx.select({ id: table.id }).from(table)
+      .where(and(eq(table.id, id), eq(table.userId, userId)))
+      .limit(1);
+    if (!row) throw new ValidationError(FINANCE_REFERENCE_NOT_FOUND_MESSAGE);
+  }
+}
+
 export const financeRepository = {
   async getPreferences(userId: string): Promise<FinancePreferences> {
     const rows = await db.select().from(financePreferences).where(eq(financePreferences.userId, userId)).limit(1);
@@ -550,6 +587,10 @@ export const financeRepository = {
               }
               return { id: existing.id, resource, replayed: true };
             }
+            await assertReferencesOwned(userId, tx, input);
+            if (input.type === "transfer" && input.relatedAccountId === input.accountId) {
+              throw new ValidationError("Transfer source and destination must be different accounts.");
+            }
             const id = ulid();
             await tx.insert(financeTransactions).values({
               ...input,
@@ -561,6 +602,10 @@ export const financeRepository = {
             });
             await rederiveBalances(userId, tx);
             return { id, resource };
+          }
+          await assertReferencesOwned(userId, tx, input);
+          if (input.type === "transfer" && input.relatedAccountId === input.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
           }
           const id = ulid();
           await tx.insert(financeTransactions).values({
@@ -575,6 +620,7 @@ export const financeRepository = {
         }
         case "budgets": {
           const input = raw as CreateFinanceBudgetInput;
+          await assertReferencesOwned(userId, tx, { categoryId: input.categoryId });
           const id = ulid();
           await tx.insert(financeBudgets).values({ id, userId, ...input });
           return { id, resource };
@@ -602,6 +648,10 @@ export const financeRepository = {
         }
         case "recurring": {
           const input = raw as CreateFinanceRecurringInput;
+          await assertReferencesOwned(userId, tx, input);
+          if (input.type === "transfer" && input.relatedAccountId && input.relatedAccountId === input.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
+          }
           const id = ulid();
           await tx.insert(financeRecurringRules).values({ id, userId, ...input, createdAt: new Date() });
           return { id, resource };
@@ -664,6 +714,29 @@ export const financeRepository = {
           throw new ValidationError("Unknown finance resource.");
       }
       if (updated.length === 0) throw new NotFoundError("Record not found.");
+      if (resource === "transactions") {
+        const [row] = await tx.select().from(financeTransactions)
+          .where(and(eq(financeTransactions.id, id), eq(financeTransactions.userId, userId))).limit(1);
+        if (row) {
+          await assertReferencesOwned(userId, tx, row);
+          if (row.type === "transfer" && row.relatedAccountId && row.relatedAccountId === row.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
+          }
+        }
+      } else if (resource === "recurring") {
+        const [row] = await tx.select().from(financeRecurringRules)
+          .where(and(eq(financeRecurringRules.id, id), eq(financeRecurringRules.userId, userId))).limit(1);
+        if (row) {
+          await assertReferencesOwned(userId, tx, row);
+          if (row.type === "transfer" && row.relatedAccountId && row.relatedAccountId === row.accountId) {
+            throw new ValidationError("Transfer source and destination must be different accounts.");
+          }
+        }
+      } else if (resource === "budgets") {
+        const [row] = await tx.select().from(financeBudgets)
+          .where(and(eq(financeBudgets.id, id), eq(financeBudgets.userId, userId))).limit(1);
+        if (row) await assertReferencesOwned(userId, tx, { categoryId: row.categoryId });
+      }
       if (resource === "transactions" || resource === "debts" || resource === "accounts") {
         await rederiveBalances(userId, tx);
       }
@@ -728,6 +801,9 @@ export const financeRepository = {
           debtId = await resolveImportDebt(userId, tx);
         }
         const relatedAccountId = row.type === "savings_allocation" ? savingsId : null;
+        // Import rows resolve their references server-side; assert ownership
+        // of the resolved rows before writing (defense in depth).
+        await assertReferencesOwned(userId, tx, { accountId: cashId, relatedAccountId, categoryId, debtId: row.type === "loan_received" || row.type === "loan_repayment" ? debtId : null });
         const inserted = await tx.insert(financeTransactions).values({
           id: `import:${batchId}:${row.row}:${row.description}`,
           userId,
@@ -797,6 +873,7 @@ export const financeRepository = {
     return rows.map(toSubscription).sort((a,b)=>a.nextDueDate.localeCompare(b.nextDueDate));
   },
   async createSubscription(userId: string, input: { name: string; amount: number; currency?: string; cadence?: FinanceSubscription["cadence"]; nextDueDate: string; endDate?: string | null; accountId?: string | null; paymentMethodId?: string | null; categoryId?: string | null; notes?: string | null; isActive?: boolean }): Promise<FinanceSubscription> {
+    await assertReferencesOwned(userId, db, input);
     const now = new Date();
     const [row] = await db.insert(financeSubscriptions).values({
       id: ulid(), userId, name: input.name.trim(), amount: input.amount,
@@ -810,6 +887,11 @@ export const financeRepository = {
   async updateSubscription(userId: string, id: string, patch: Partial<{ name: string; amount: number; currency: string; cadence: FinanceSubscription["cadence"]; nextDueDate: string; endDate: string | null; accountId: string | null; paymentMethodId: string | null; categoryId: string | null; notes: string | null; isActive: boolean }>): Promise<FinanceSubscription> {
     const existing = await db.select().from(financeSubscriptions).where(and(eq(financeSubscriptions.userId, userId), eq(financeSubscriptions.id, id))).limit(1);
     if (!existing[0]) throw new NotFoundError("Subscription not found.");
+    await assertReferencesOwned(userId, db, {
+      accountId: patch.accountId,
+      paymentMethodId: patch.paymentMethodId,
+      categoryId: patch.categoryId,
+    });
     const now = new Date();
     await db.update(financeSubscriptions).set({
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
