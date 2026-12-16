@@ -923,11 +923,16 @@ export default function ReadingHubPreviewPage() {
     );
   };
 
-  // Tick the timer while running; pause automatically when the tab hides so
-  // hidden time never counts, and auto-log once when the target is reached.
+  // Tick the timer while running; pause automatically when the tab hides or
+  // the browser window loses focus so away time never counts, and auto-log once
+  // when the target is reached.
   useEffect(() => {
     if (!timerRunning) return;
     const tick = () => {
+      if (document.visibilityState === "hidden" || !document.hasFocus()) {
+        pauseTimer();
+        return;
+      }
       const elapsed = timerElapsedSeconds();
       setTimerSeconds(Math.floor(elapsed));
       const { amount, kind } = parseRule(timerContextRef.current.completionRule);
@@ -939,11 +944,16 @@ export default function ReadingHubPreviewPage() {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") pauseTimer();
     };
+    const onBlur = () => pauseTimer();
     const id = setInterval(tick, 250);
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("pagehide", onBlur);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pagehide", onBlur);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timerRunning]);

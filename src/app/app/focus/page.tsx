@@ -110,12 +110,12 @@ export default function FocusPage() {
   const [linkId, setLinkId] = useState("");
   const [note, setNote] = useState("");
   const [handoffIntent, setHandoffIntent] = useState<{ type: "task" | "habit" | "goal"; id: string; label: string | null } | null>(null);
-  const [linkValidation, setLinkValidation] = useState<{ status: "idle" | "checking" | "valid" | "invalid"; message?: string; resolvedLabel?: string } >({ status: "idle" });
+  const [linkValidation, setLinkValidation] = useState<{ status: "idle" | "checking" | "valid" | "invalid"; key?: string; message?: string; resolvedLabel?: string }>({ status: "idle" });
   const [lengthPreset, setLengthPreset] = useState<number | "custom">(25);
   const [customMinutes, setCustomMinutes] = useState("30");
   const [selectedPillar, setSelectedPillar] = useState<ConquestPillar>("physical");
   const [pillarTouched, setPillarTouched] = useState(false);
-  const [taskPickerOpen, setTaskPickerOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState<"none" | "habit" | "task">("none");
   const [breakTip, setBreakTip] = useState(false);
   const audioRef = useRef<{ ctx: AudioContext; source: AudioBufferSourceNode; gain: GainNode } | null>(null);
 
@@ -156,37 +156,43 @@ export default function FocusPage() {
     window.dispatchEvent(new Event("ethos:focus-settings"));
   }, [userId]);
 
+  const activeLinkKey = linkType === "none" || !linkId.trim() ? null : `${linkType}:${linkId.trim()}`;
+
   useEffect(() => {
-    if (linkType === "none" || !linkId.trim()) {
-      setLinkValidation({ status: "idle" });
-      return;
-    }
+    if (!activeLinkKey) return;
     const type = linkType;
     const id = linkId.trim();
+    if (type === "none") return;
     let cancelled = false;
-    setLinkValidation({ status: "checking" });
     (async () => {
       try {
         if (type === "task") {
           const res = await apiFetch<{ task: { title?: string } }>(`/api/workspace/tasks/${encodeURIComponent(id)}`, scopedRequest(userId));
-          if (!cancelled) setLinkValidation({ status: "valid", resolvedLabel: res.task?.title });
+          if (!cancelled) setLinkValidation({ status: "valid", key: activeLinkKey, resolvedLabel: res.task?.title });
         } else if (type === "goal") {
           const res = await apiFetch<{ goal: { title?: string } }>(`/api/workspace/goals/${encodeURIComponent(id)}`, scopedRequest(userId));
-          if (!cancelled) setLinkValidation({ status: "valid", resolvedLabel: res.goal?.title });
+          if (!cancelled) setLinkValidation({ status: "valid", key: activeLinkKey, resolvedLabel: res.goal?.title });
         } else {
           // No GET habit-detail endpoint; resolve from the bootstrap habit list.
           const habit = habits.find((candidate) => candidate.id === id);
           if (!cancelled) {
-            if (habit) setLinkValidation({ status: "valid", resolvedLabel: habit.name });
-            else setLinkValidation({ status: "invalid", message: `Linked ${type} was not found or is not accessible. Remove or correct the link before starting.` });
+            if (habit) setLinkValidation({ status: "valid", key: activeLinkKey, resolvedLabel: habit.name });
+            else setLinkValidation({ status: "invalid", key: activeLinkKey, message: `Linked ${type} was not found or is not accessible. Remove or correct the link before starting.` });
           }
         }
       } catch {
-        if (!cancelled) setLinkValidation({ status: "invalid", message: `Linked ${type} was not found or is not accessible. Remove or correct the link before starting.` });
+        if (!cancelled) setLinkValidation({ status: "invalid", key: activeLinkKey, message: `Linked ${type} was not found or is not accessible. Remove or correct the link before starting.` });
       }
     })();
     return () => { cancelled = true; };
-  }, [linkType, linkId, userId, habits]);
+  }, [activeLinkKey, linkType, linkId, userId, habits]);
+
+  const effectiveLinkValidation: { status: "idle" | "checking" | "valid" | "invalid"; message?: string; resolvedLabel?: string } =
+    !activeLinkKey
+      ? { status: "idle" }
+      : linkValidation.key === activeLinkKey
+        ? linkValidation
+        : { status: "checking" };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -212,7 +218,7 @@ export default function FocusPage() {
 
   const activeElapsed = useMemo(() => (active ? elapsedFocusSeconds(active, now) : 0), [active, now]);
   const handoffHref = handoffIntent ? (handoffIntent.type === "task" ? `/app/tasks/${handoffIntent.id}` : handoffIntent.type === "goal" ? `/app/goals/${handoffIntent.id}` : `/app/habits/${handoffIntent.id}`) : null;
-  const handoffName = handoffIntent ? (linkValidation.resolvedLabel || handoffIntent.label || handoffIntent.type) : null;
+  const handoffName = handoffIntent ? (effectiveLinkValidation.resolvedLabel || handoffIntent.label || handoffIntent.type) : null;
   const running = active?.status === "running";
 
   const timezone = user?.timezone ?? "UTC";
@@ -343,7 +349,7 @@ export default function FocusPage() {
   }, [settings.quietMode, running]);
 
   const linkedHabitName = linkType === "habit" && linkId ? habitById.get(linkId)?.name : undefined;
-  const startLabel = label.trim() || linkedHabitName || linkValidation.resolvedLabel || null;
+  const startLabel = label.trim() || linkedHabitName || effectiveLinkValidation.resolvedLabel || null;
 
   async function handleComplete() {
     if (!active) return;
@@ -388,7 +394,7 @@ export default function FocusPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             You opened Focus for {handoffIntent.type} {handoffName ? `“${handoffName}”` : ""}. The current session is still active and was not changed.
           </p>
-          {linkValidation.status === "invalid" ? <p className="mt-2 text-xs text-destructive">{linkValidation.message ?? "Linked record is not accessible."}</p> : null}
+          {effectiveLinkValidation.status === "invalid" ? <p className="mt-2 text-xs text-destructive">{effectiveLinkValidation.message ?? "Linked record is not accessible."}</p> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <Button variant="outline" size="sm" asChild><Link href={handoffHref}>Open intended {handoffIntent.type}</Link></Button>
             <Button variant="ghost" size="sm" onClick={() => { setHandoffIntent(null); setLinkType("none"); setLinkId(""); setLinkValidation({ status: "idle" }); }}>Dismiss</Button>
@@ -453,11 +459,12 @@ export default function FocusPage() {
                     if (selected) {
                       setLinkType("none");
                       setLinkId("");
-                      setLabel("");
+                      setPickerOpen("none");
                     } else {
                       setLinkType("habit");
                       setLinkId(habit.id);
-                      setLabel(habit.name);
+                      setPickerOpen("none");
+                      if (!label.trim()) setLabel(habit.name);
                       setHandoffIntent(null);
                     }
                   }}
@@ -468,35 +475,94 @@ export default function FocusPage() {
             })}
           <button
             type="button"
-            aria-expanded={taskPickerOpen || linkType === "task"}
-            className={cn(focusStyles.linkChip, focusStyles.linkChipTask, linkType === "task" && focusStyles.linkChipSelected)}
+            aria-expanded={pickerOpen === "habit"}
+            className={cn(
+              focusStyles.linkChip,
+              focusStyles.linkChipTask,
+              linkType === "habit" && !timerHabits.some((h) => h.id === linkId && resolvePillarForCategory(h.category) === effectivePillar) && focusStyles.linkChipSelected,
+            )}
             onClick={() => {
-              if (linkType === "task") {
-                setTaskPickerOpen((open) => !open);
+              if (pickerOpen === "habit") {
+                setPickerOpen("none");
               } else {
-                setLinkType("task");
-                setLinkId("");
-                setTaskPickerOpen(true);
+                if (linkType !== "habit") {
+                  setLinkType("habit");
+                  setLinkId("");
+                }
+                setPickerOpen("habit");
                 setHandoffIntent(null);
               }
             }}
           >
-            + Link a task
+            {linkType === "habit" && linkedHabitName ? `Habit: ${linkedHabitName}` : "+ Tag a habit"}
+          </button>
+          <button
+            type="button"
+            aria-expanded={pickerOpen === "task"}
+            className={cn(focusStyles.linkChip, focusStyles.linkChipTask, linkType === "task" && focusStyles.linkChipSelected)}
+            onClick={() => {
+              if (pickerOpen === "task") {
+                setPickerOpen("none");
+              } else {
+                if (linkType !== "task") {
+                  setLinkType("task");
+                  setLinkId("");
+                }
+                setPickerOpen("task");
+                setHandoffIntent(null);
+              }
+            }}
+          >
+            {linkType === "task" && effectiveLinkValidation.resolvedLabel ? `Task: ${effectiveLinkValidation.resolvedLabel}` : "+ Link a task"}
           </button>
         </div>
-        {linkType === "task" && taskPickerOpen ? (
+        {pickerOpen === "habit" ? (
           <div className="mt-3 max-w-md">
-            <Label htmlFor="focus-linked-task">Linked task</Label>
+            <Label htmlFor="focus-linked-record">Tag a habit</Label>
             <LinkedEntityPicker
               userId={userId}
-              type="task"
-              value={linkId}
-              resolvedLabel={linkValidation.resolvedLabel}
-              onChange={(id) => { setLinkId(id); setHandoffIntent(null); }}
+              type="habit"
+              value={linkType === "habit" ? linkId : ""}
+              resolvedLabel={linkedHabitName ?? effectiveLinkValidation.resolvedLabel}
+              onChange={(id) => {
+                if (!id) {
+                  setLinkType("none");
+                  setLinkId("");
+                } else {
+                  setLinkType("habit");
+                  setLinkId(id);
+                  const picked = habitById.get(id);
+                  if (picked && !label.trim()) setLabel(picked.name);
+                  setPickerOpen("none");
+                }
+                setHandoffIntent(null);
+              }}
             />
           </div>
         ) : null}
-        {linkValidityNote(linkType, linkValidation)}
+        {pickerOpen === "task" ? (
+          <div className="mt-3 max-w-md">
+            <Label htmlFor="focus-linked-record">Linked task</Label>
+            <LinkedEntityPicker
+              userId={userId}
+              type="task"
+              value={linkType === "task" ? linkId : ""}
+              resolvedLabel={effectiveLinkValidation.resolvedLabel}
+              onChange={(id) => {
+                if (!id) {
+                  setLinkType("none");
+                  setLinkId("");
+                } else {
+                  setLinkType("task");
+                  setLinkId(id);
+                  setPickerOpen("none");
+                }
+                setHandoffIntent(null);
+              }}
+            />
+          </div>
+        ) : null}
+        {linkValidityNote(linkType, effectiveLinkValidation)}
       </section>
 
       <div className={focusStyles.layoutGrid}>
@@ -536,7 +602,9 @@ export default function FocusPage() {
                         <Link
                           href={active.linkedEntityType === "task" ? `/app/tasks/${active.linkedEntityId}` : active.linkedEntityType === "goal" ? `/app/goals/${active.linkedEntityId}` : `/app/habits/${active.linkedEntityId}`}
                         >
-                          {active.linkedEntityType}
+                          {active.linkedEntityType === "habit"
+                            ? (habitById.get(active.linkedEntityId)?.name ?? "habit")
+                            : active.linkedEntityType}
                         </Link>
                       </>
                     ) : null}
@@ -573,7 +641,7 @@ export default function FocusPage() {
                   <Button
                     size="lg"
                     onClick={() => startSession({ kind: "focus", label: startLabel, linkedEntityType: linkType === "none" ? null : linkType, linkedEntityId: linkType === "none" ? null : (linkId.trim() || null), note: note.trim() || null, targetMinutes: selectedMinutes })}
-                    disabled={start.isPending || (linkType !== "none" && !linkId.trim()) || linkValidation.status === "invalid" || linkValidation.status === "checking"}
+                    disabled={start.isPending || (linkType !== "none" && !linkId.trim()) || effectiveLinkValidation.status === "invalid" || effectiveLinkValidation.status === "checking"}
                   >
                     <Play className="size-4" /> Start session
                   </Button>
@@ -615,9 +683,22 @@ export default function FocusPage() {
               </div>
             </div>
 
-            <CardContent className="space-y-2 pt-5">
-              <Label htmlFor="focus-note">Session note (optional)</Label>
-              <Input id="focus-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" maxLength={2000} />
+            <CardContent className="space-y-3 pt-5">
+              <div className="space-y-1.5">
+                <Label htmlFor="focus-session-name">Session name (optional)</Label>
+                <Input
+                  id="focus-session-name"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder={linkedHabitName || effectiveLinkValidation.resolvedLabel || "e.g. Deep work, Read chapter 4, Draft proposal"}
+                  maxLength={120}
+                  disabled={Boolean(active)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="focus-note">Session note (optional)</Label>
+                <Input id="focus-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" maxLength={2000} />
+              </div>
               <p className="text-xs text-muted-foreground">Completing a session does not auto-complete linked tasks or goals. Timer habits are logged when the session reaches their target.</p>
             </CardContent>
           </Card>
@@ -679,7 +760,15 @@ export default function FocusPage() {
                             <span className="block text-xs text-muted-foreground">
                               {new Date(s.startedAt).toLocaleString()}{s.endedAt ? ` → ${new Date(s.endedAt).toLocaleString()}` : ""}
                               {s.linkedEntityType && s.linkedEntityId ? (
-                                <> · {s.linkedEntityType === "task" ? <Link className="underline underline-offset-2" href={`/app/tasks/${s.linkedEntityId}`}>task</Link> : s.linkedEntityType === "goal" ? <Link className="underline underline-offset-2" href={`/app/goals/${s.linkedEntityId}`}>goal</Link> : <Link className="underline underline-offset-2" href={`/app/habits/${s.linkedEntityId}`}>habit</Link>}</>
+                                <> · {s.linkedEntityType === "task" ? (
+                                  <Link className="underline underline-offset-2" href={`/app/tasks/${s.linkedEntityId}`}>task</Link>
+                                ) : s.linkedEntityType === "goal" ? (
+                                  <Link className="underline underline-offset-2" href={`/app/goals/${s.linkedEntityId}`}>goal</Link>
+                                ) : (
+                                  <Link className="underline underline-offset-2" href={`/app/habits/${s.linkedEntityId}`}>
+                                    {habitById.get(s.linkedEntityId)?.name ?? "habit"}
+                                  </Link>
+                                )}</>
                               ) : null}
                             </span>
                           </span>

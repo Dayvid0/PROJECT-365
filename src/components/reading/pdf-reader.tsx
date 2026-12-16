@@ -272,19 +272,67 @@ export function PdfReader({
   }, [page, numPages, containerWidth, containerHeight, zoom, viewMode]);
 
   // Active-time tracking + periodic flush.
+  // Only count seconds while the tab is visible, the browser window is focused,
+  // and the user has interacted recently (prevents runaway time when the user
+  // leaves the browser open or switches to another app).
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        activeSecondsRef.current += 1;
-        setActiveDisplaySeconds(activeSecondsRef.current);
-        if (activeSecondsRef.current % 30 === 0) flush();
+    const IDLE_TIMEOUT_MS = 2 * 60 * 1000;
+    let lastActivityAt = Date.now();
+    let paused = !document.hasFocus() || document.visibilityState !== "visible";
+
+    const markActive = () => {
+      lastActivityAt = Date.now();
+      if (document.visibilityState === "visible" && document.hasFocus()) {
+        paused = false;
       }
+    };
+
+    const pauseAndFlush = () => {
+      paused = true;
+      flush();
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") {
+        pauseAndFlush();
+      } else if (document.hasFocus()) {
+        markActive();
+      }
+    };
+
+    const timer = setInterval(() => {
+      if (paused) return;
+      if (document.visibilityState !== "visible" || !document.hasFocus()) {
+        pauseAndFlush();
+        return;
+      }
+      if (Date.now() - lastActivityAt > IDLE_TIMEOUT_MS) {
+        pauseAndFlush();
+        return;
+      }
+      activeSecondsRef.current += 1;
+      setActiveDisplaySeconds(activeSecondsRef.current);
+      if (activeSecondsRef.current % 30 === 0) flush();
     }, 1000);
-    const onHide = () => flush();
-    window.addEventListener("pagehide", onHide);
+
+    const activityEvents = ["pointerdown", "pointermove", "wheel", "keydown", "touchstart", "scroll"] as const;
+    for (const evt of activityEvents) {
+      window.addEventListener(evt, markActive, { passive: true });
+    }
+    window.addEventListener("focus", markActive);
+    window.addEventListener("blur", pauseAndFlush);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", pauseAndFlush);
+
     return () => {
       clearInterval(timer);
-      window.removeEventListener("pagehide", onHide);
+      for (const evt of activityEvents) {
+        window.removeEventListener(evt, markActive);
+      }
+      window.removeEventListener("focus", markActive);
+      window.removeEventListener("blur", pauseAndFlush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", pauseAndFlush);
       flush();
     };
   }, [flush]);

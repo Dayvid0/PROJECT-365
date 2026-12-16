@@ -147,7 +147,7 @@ function PickerList({
       {loading ? (
         <p className="text-xs text-muted-foreground" role="status">Loading…</p>
       ) : filtered.length ? (
-        <ul className="max-h-44 space-y-0.5 overflow-y-auto rounded-md border border-border p-1" aria-label={`Matching ${type}s`}>
+        <ul className="max-h-44 space-y-0.5 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-sm" aria-label={`Matching ${type}s`}>
           {filtered.map((option) => (
             <li key={option.id}>
               <button
