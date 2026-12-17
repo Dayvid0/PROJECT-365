@@ -1,12 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, Maximize, Minimize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getBookFile } from "@/lib/reading/pdf-store";
 import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { cn } from "@/lib/utils";
+import {
+  ReaderOptionsSheet,
+  loadReaderPrefs,
+  saveReaderPrefs,
+  type ReaderPrefs,
+} from "@/components/reading/mobile-reader-sheets";
 
 function formatClock(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -23,6 +29,44 @@ export interface ReaderProgressDelta {
   minutesDeltaSeconds: number;
   /** Page the reader was opened on. */
   burstStartPage: number;
+}
+
+/** Summary passed to onClose for the mobile "Nice session" sheet. */
+export interface ReaderCloseSummary {
+  bookId: string;
+  title: string;
+  startPage: number;
+  endPage: number;
+  furthestPage: number;
+  pagesAdvanced: number;
+  activeSeconds: number;
+}
+
+const subscribeNoop = () => () => {};
+
+function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const mql = window.matchMedia(query);
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    },
+    [query],
+  );
+  const getSnapshot = () => (typeof window !== "undefined" ? window.matchMedia(query).matches : false);
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
+}
+
+type WakeLockSentinelLike = { release: () => Promise<void> };
+
+function wakeLockApi(): { request: (type: "screen") => Promise<WakeLockSentinelLike> } | null {
+  if (typeof navigator === "undefined") return null;
+  const nav = navigator as Navigator & {
+    wakeLock?: { request?: (type: "screen") => Promise<WakeLockSentinelLike> };
+  };
+  return nav.wakeLock && typeof nav.wakeLock.request === "function"
+    ? (nav.wakeLock as { request: (type: "screen") => Promise<WakeLockSentinelLike> })
+    : null;
 }
 
 function positionKey(bookId: string) {
@@ -76,7 +120,7 @@ export function PdfReader({
   title: string;
   storedCurrentPage: number;
   onProgress: (delta: ReaderProgressDelta) => void;
-  onClose: () => void;
+  onClose: (summary?: ReaderCloseSummary) => void;
   /** Daily completion rule snapshot at open time, for live goal signals. */
   ruleKind?: "pages" | "minutes";
   ruleAmount?: number;
@@ -91,7 +135,8 @@ export function PdfReader({
   const furthestRef = useRef(1);
   const lastSentRef = useRef({ furthest: 1, seconds: 0 });
   const activeSecondsRef = useRef(0);
-  const burstStartRef = useRef(1);
+  const burstStartRef = useRef(Math.max(1, storedCurrentPage || 1));
+  const pointerStartRef = useRef<{ id: number; x: number; y: number; t: number } | null>(null);
   const onProgressRef = useRef(onProgress);
   useEffect(() => {
     onProgressRef.current = onProgress;
@@ -109,6 +154,71 @@ export function PdfReader({
   const [activeDisplaySeconds, setActiveDisplaySeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const isMobile = useMediaQuery("(max-width: 47.99rem)");
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [prefs, setPrefs] = useState<ReaderPrefs>(() => loadReaderPrefs());
+  const [renderedSize, setRenderedSize] = useState<{ width: number; height: number } | null>(null);
+  const [keepScreenOn, setKeepScreenOn] = useState(false);
+  const wakeLockSupported = useSyncExternalStore(
+    subscribeNoop,
+    () => wakeLockApi() !== null,
+    () => false,
+  );
+
+  const updatePrefs = useCallback((next: ReaderPrefs) => {
+    setPrefs(next);
+    saveReaderPrefs(next);
+  }, []);
+
+  // The mobile reader owns the whole screen: hide the floating compact nav
+  // while open and restore it on close/unmount.
+  useEffect(() => {
+    document.documentElement.dataset.readerOpen = "true";
+    return () => {
+      delete document.documentElement.dataset.readerOpen;
+    };
+  }, []);
+
+  // Keep screen on (optional): acquire a screen wake lock while visible,
+  // release on hidden/off/unmount. Unsupported browsers simply expose the
+  // switch as disabled.
+  useEffect(() => {
+    if (!keepScreenOn) return;
+    const api = wakeLockApi();
+    if (!api) return;
+    let cancelled = false;
+    let sentinel: WakeLockSentinelLike | null = null;
+    const acquire = async () => {
+      if (cancelled || document.visibilityState !== "visible") return;
+      try {
+        const lock = await api.request("screen");
+        if (cancelled) {
+          void lock.release().catch(() => {});
+          return;
+        }
+        sentinel = lock;
+      } catch {
+        // Denied or unavailable — the reader stays usable.
+      }
+    };
+    const release = () => {
+      if (!sentinel) return;
+      void sentinel.release().catch(() => {});
+      sentinel = null;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void acquire();
+      else release();
+    };
+    void acquire();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      release();
+    };
+  }, [keepScreenOn]);
 
   const flush = useCallback(() => {
     const furthest = furthestRef.current;
@@ -236,23 +346,38 @@ export function PdfReader({
         const pdfPage = await doc.getPage(page);
         if (cancelled) return;
         const base = pdfPage.getViewport({ scale: 1 });
-        // View modes: fit-width fills the pane width; fit-page fits both
-        // dimensions (whole page visible, letterboxed); actual is 100%
-        // (96dpi, scale 4/3). The zoom multiplier stacks on any mode.
-        const baseScale =
-          viewMode === "fit-page" && containerHeight > 0
-            ? Math.min(containerWidth / base.width, containerHeight / base.height)
-            : viewMode === "actual"
-              ? 4 / 3
-              : containerWidth / base.width;
-        const effectiveScale = baseScale * zoom;
-        setDisplayZoomPercent(Math.round((effectiveScale / (4 / 3)) * 100));
+        let baseScale: number;
+        if (isMobile) {
+          if (prefs.viewMode === "fit-page" && containerHeight > 0) {
+            baseScale = Math.min(containerWidth / base.width, containerHeight / base.height);
+          } else if (prefs.viewMode === "custom") {
+            baseScale = (containerWidth / base.width) * prefs.customZoom;
+          } else {
+            baseScale = containerWidth / base.width;
+          }
+        } else {
+          // View modes: fit-width fills the pane width; fit-page fits both
+          // dimensions (whole page visible, letterboxed); actual is 100%
+          // (96dpi, scale 4/3). The zoom multiplier stacks on any mode.
+          baseScale =
+            viewMode === "fit-page" && containerHeight > 0
+              ? Math.min(containerWidth / base.width, containerHeight / base.height)
+              : viewMode === "actual"
+                ? 4 / 3
+                : containerWidth / base.width;
+        }
+        const cropScale = isMobile && prefs.cropMargins ? 1.16 : 1;
+        const effectiveScale = baseScale * cropScale * (isMobile ? 1 : zoom);
+        if (!isMobile) setDisplayZoomPercent(Math.round((effectiveScale / (4 / 3)) * 100));
         const viewport = pdfPage.getViewport({ scale: effectiveScale });
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        const canvasWidth = Math.floor(viewport.width);
+        const canvasHeight = Math.floor(viewport.height);
+        canvas.style.width = `${canvasWidth}px`;
+        canvas.style.height = `${canvasHeight}px`;
+        setRenderedSize({ width: canvasWidth, height: canvasHeight });
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -269,7 +394,7 @@ export function PdfReader({
       cancelled = true;
       renderTaskRef.current?.cancel();
     };
-  }, [page, numPages, containerWidth, containerHeight, zoom, viewMode]);
+  }, [page, numPages, containerWidth, containerHeight, zoom, viewMode, isMobile, prefs]);
 
   // Active-time tracking + periodic flush.
   // Only count seconds while the tab is visible, the browser window is focused,
@@ -360,11 +485,90 @@ export function PdfReader({
 
   const close = () => {
     flush();
-    onClose();
+    const startPage = burstStartRef.current;
+    const furthestPage = furthestRef.current;
+    onClose({
+      bookId,
+      title,
+      startPage,
+      endPage: furthestPage,
+      furthestPage,
+      pagesAdvanced: Math.max(0, furthestPage - startPage),
+      activeSeconds: activeSecondsRef.current,
+    });
   };
 
+  // Mobile tap zones: left ~22% previous page, right ~22% next page, middle
+  // ~56% toggles chrome. Only short, stationary, primary touches count and
+  // pinch-zoom never turns pages.
+  const canTapZone = (event: React.PointerEvent<HTMLDivElement>) =>
+    isMobile && event.isPrimary && (window.visualViewport?.scale ?? 1) <= 1.05;
+
+  const onCanvasPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!canTapZone(event)) return;
+    pointerStartRef.current = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      t: performance.now(),
+    };
+  };
+
+  const onCanvasPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isMobile) return;
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    if (!start || start.id !== event.pointerId || !event.isPrimary) return;
+    if ((window.visualViewport?.scale ?? 1) > 1.05) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.hypot(dx, dy) > 10) return;
+    if (performance.now() - start.t > 300) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+    if (ratio < 0.22) {
+      goTo(page - 1);
+    } else if (ratio > 0.78) {
+      goTo(page + 1);
+    } else {
+      setControlsVisible((visible) => !visible);
+    }
+  };
+
+  const onCanvasPointerCancel = () => {
+    pointerStartRef.current = null;
+  };
+
+  const mobileGoalPill =
+    ruleKind === "minutes" && ruleAmount ? (
+      <span
+        className="shrink-0 rounded-full bg-[#f6ecd2] px-2.5 py-1 text-[11px] font-semibold text-[#7a5510] tabular-nums dark:bg-[#3a3018] dark:text-[#f2c744]"
+        role="timer"
+        aria-label="Reading time today"
+      >
+        {formatClock(todayBaseSnapshot * 60 + activeDisplaySeconds)} / {ruleAmount} min
+      </span>
+    ) : ruleKind === "pages" && ruleAmount ? (
+      <span
+        className="shrink-0 rounded-full bg-[#f6ecd2] px-2.5 py-1 text-[11px] font-semibold text-[#7a5510] tabular-nums dark:bg-[#3a3018] dark:text-[#f2c744]"
+        aria-label="Pages read today"
+      >
+        {todayPageCount}/{ruleAmount} pages
+      </span>
+    ) : null;
+
+  const mobileProgress = numPages > 0 ? Math.min(100, (page / numPages) * 100) : 0;
+
   return (
-    <div ref={rootRef} className="relative flex h-full flex-col bg-background">
+    <div
+      ref={rootRef}
+      className={cn(
+        "relative flex h-full flex-col bg-background",
+        isMobile && "overflow-hidden",
+        isMobile && prefs.nightMode && "bg-[#111113]",
+      )}
+    >
+      {!isMobile ? (
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{title}</p>
         {ruleKind === "minutes" && ruleAmount ? (
@@ -428,19 +632,145 @@ export function PdfReader({
           <X className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <div ref={containerRef} className="min-h-0 flex-1 overflow-auto bg-muted/40 p-3">
+      ) : null}
+
+      {isMobile && controlsVisible ? (
+        <div
+          className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur"
+          style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))", paddingBottom: "0.5rem" }}
+        >
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close reader"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground"
+          >
+            <X className="size-5" aria-hidden="true" />
+          </button>
+          <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{title}</p>
+          {mobileGoalPill ?? <span className="size-11 shrink-0" aria-hidden="true" />}
+        </div>
+      ) : null}
+
+      <div
+        ref={containerRef}
+        className={cn(
+          "min-h-0 flex-1 overflow-auto",
+          isMobile
+            ? prefs.nightMode
+              ? "bg-[#111113] p-0"
+              : "bg-muted/40 p-0"
+            : "bg-muted/40 p-3",
+        )}
+        onPointerDown={isMobile ? onCanvasPointerDown : undefined}
+        onPointerUp={isMobile ? onCanvasPointerUp : undefined}
+        onPointerCancel={isMobile ? onCanvasPointerCancel : undefined}
+      >
         {loading ? (
-          <p className="text-sm text-muted-foreground" role="status">Loading PDF…</p>
+          <p className={cn("text-sm text-muted-foreground", isMobile && "px-4 pt-16")} role="status">Loading PDF…</p>
         ) : error ? (
-          <p className="text-sm text-destructive" role="alert">{error}</p>
+          <p className={cn("text-sm text-destructive", isMobile && "px-4 pt-16")} role="alert">{error}</p>
         ) : (
-          <div className="flex justify-center">
-            <canvas ref={canvasRef} className={cn("rounded bg-white shadow")} aria-label={`Page ${page} of ${numPages}`} />
+          <div
+            className={cn("flex justify-center", isMobile && "min-h-full")}
+            style={isMobile && prefs.brightness < 1 ? { filter: `brightness(${prefs.brightness})` } : undefined}
+          >
+            <div
+              className={cn(
+                "flex justify-center",
+                isMobile && prefs.cropMargins && "items-center overflow-hidden",
+              )}
+              style={
+                isMobile && prefs.cropMargins && renderedSize
+                  ? {
+                      width: Math.floor(renderedSize.width / 1.16),
+                      height: Math.floor(renderedSize.height / 1.16),
+                    }
+                  : undefined
+              }
+            >
+              <canvas
+                ref={canvasRef}
+                className={cn("rounded bg-white shadow", isMobile && "rounded-none shadow-none")}
+                style={isMobile && prefs.nightMode ? { filter: "invert(0.92) hue-rotate(180deg)" } : undefined}
+                aria-label={`Page ${page} of ${numPages}`}
+              />
+            </div>
           </div>
         )}
       </div>
+
+      {isMobile && controlsVisible ? (
+        <div
+          className="absolute inset-x-0 bottom-0 z-20 space-y-2 border-t border-border bg-background/95 px-4 pt-3 backdrop-blur"
+          style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}
+        >
+          <div className="flex items-center gap-3">
+            <input
+              type="range"
+              min={1}
+              max={numPages || 1}
+              value={Math.min(page, numPages || 1)}
+              onChange={(event) => goTo(Number.parseInt(event.target.value, 10))}
+              className="h-11 min-w-0 flex-1 accent-[#F2C744]"
+              aria-label="Page"
+            />
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {page} / {numPages || "–"}
+            </span>
+          </div>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <button
+              type="button"
+              onClick={() => goTo(page - 1)}
+              disabled={page <= 1}
+              aria-label="Previous page"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card disabled:opacity-40"
+            >
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setOptionsOpen(true)}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-medium"
+            >
+              Aa · View
+            </button>
+            <button
+              type="button"
+              onClick={() => goTo(page + 1)}
+              disabled={numPages > 0 && page >= numPages}
+              aria-label="Next page"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card disabled:opacity-40"
+            >
+              <ChevronRight className="size-5" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="text-center text-[11px] text-muted-foreground">✓ Progress saves as you read</p>
+        </div>
+      ) : null}
+
+      {isMobile && !controlsVisible ? (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 bg-black/10" aria-hidden="true">
+            <div className="h-full bg-[#F2C744]" style={{ width: `${mobileProgress}%` }} />
+          </div>
+          <span
+            className="pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit rounded-full bg-black/80 px-2.5 py-1 text-xs font-medium text-white tabular-nums"
+            style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
+          >
+            {page} / {numPages || "–"}
+          </span>
+        </>
+      ) : null}
+
       {goalReached ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-4">
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 flex justify-center px-4",
+            isMobile ? "bottom-32" : "bottom-14",
+          )}
+        >
           <p className="flex items-center gap-2 rounded-full bg-green-600 px-4 py-2 text-sm font-medium text-white shadow-lg">
             <CheckCircle2 className="size-4" aria-hidden="true" />
             {ruleKind === "minutes"
@@ -449,9 +779,26 @@ export function PdfReader({
           </p>
         </div>
       ) : null}
-      <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground" role="status">
-        Page {page} of {numPages || "–"} · Progress is saved automatically as you read.
-      </p>
+      {!isMobile ? (
+        <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground" role="status">
+          Page {page} of {numPages || "–"} · Progress is saved automatically as you read.
+        </p>
+      ) : null}
+
+      {isMobile && optionsOpen ? (
+        <ReaderOptionsSheet
+          open={optionsOpen}
+          onOpenChange={setOptionsOpen}
+          prefs={prefs}
+          onChange={updatePrefs}
+          page={page}
+          numPages={numPages}
+          onJumpToPage={goTo}
+          keepScreenOn={keepScreenOn}
+          onKeepScreenOnChange={setKeepScreenOn}
+          wakeLockSupported={wakeLockSupported}
+        />
+      ) : null}
     </div>
   );
 }

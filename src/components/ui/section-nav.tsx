@@ -28,7 +28,7 @@ export function SectionNav({
     <nav
       aria-label={label}
       className={cn(
-        "inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-border/80 bg-muted/40 p-1",
+        "flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto whitespace-nowrap border-0 bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:inline-flex md:flex-wrap md:gap-1 md:overflow-visible md:whitespace-normal md:rounded-xl md:border md:border-border/80 md:bg-muted/40 md:p-1",
         className
       )}
     >
@@ -43,10 +43,10 @@ export function SectionNav({
             offlineFallback={false}
             aria-current={pathname === href ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-[var(--ws-control-floor,2.25rem)] items-center gap-2 rounded-md px-3 py-1.5 text-sm/5 font-medium transition-colors",
+              "inline-flex shrink-0 items-center gap-2 text-sm/5 font-medium transition-colors max-md:min-h-11 max-md:rounded-full max-md:px-4 max-md:py-2 md:min-h-[var(--ws-control-floor,2.25rem)] md:rounded-md md:px-3 md:py-1.5",
               isActive
-                ? "bg-[var(--selected-surface)] font-semibold text-[var(--selected-foreground)] underline decoration-2 underline-offset-4"
-                : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
+                ? "max-md:bg-[#1C1B18] max-md:text-white max-md:no-underline dark:max-md:bg-[#F5F1E8] dark:max-md:text-[#171719] md:bg-[var(--selected-surface)] md:font-semibold md:text-[var(--selected-foreground)] md:underline md:decoration-2 md:underline-offset-4"
+                : "max-md:border max-md:border-border/80 max-md:bg-card/90 max-md:text-foreground md:text-muted-foreground md:hover:bg-card/60 md:hover:text-foreground"
             )}
           >
             <Icon className="size-4" aria-hidden="true" />

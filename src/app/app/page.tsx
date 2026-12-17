@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useSyncExternalStore, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore, useState, type MouseEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   CalendarDays,
   Check,
+  ChevronRight,
   Circle,
   Clock3,
   Play,
@@ -16,6 +18,8 @@ import {
 } from "lucide-react";
 import { useWorkspaceDisplayName, useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FinanceAccountsLink, FinanceSummaryContent } from "@/components/finance/finance-summary";
+import { GridCheckInDialog } from "@/components/habits/grid-check-in-dialog";
+import { gridDayStatus } from "@/components/habits/grid-check-in";
 import { QuickAddMenu } from "@/components/overview/quick-add-menu";
 import { Button } from "@/components/ui/button";
 import { StreakFlame } from "@/components/brand/streak-flame";
@@ -26,10 +30,19 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useOverview } from "@/lib/hooks/use-overview";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
+import { useHabits, useLogs, useUpsertLogs } from "@/lib/hooks/use-workspace";
+import { workspaceKeys } from "@/lib/query/query-keys";
+import { BookArt } from "@/lib/reading/book-cover";
+import { scheduledOpportunitiesForRange } from "@/domain/schedule";
+import type { Habit, HabitLog, HabitLogEdit } from "@/domain/types";
 import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { quoteSeed } from "@/lib/quotes/seed";
 import { cn } from "@/lib/utils";
 import styles from "./page.module.css";
+
+function greetingForHour(hour: number): string {
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
 
 function localDateKey(): string {
   const d = new Date();
@@ -118,6 +131,20 @@ export default function OverviewPage() {
   const updateTask = useUpdateTask(userId);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const workspace = useHabits(userId);
+  const todayMonth = today.slice(0, 7);
+  const {
+    logs: todayLogs,
+    isLoading: todayLogsLoading,
+    isError: todayLogsError,
+    refetch: refetchTodayLogs,
+  } = useLogs(userId, todayMonth, Boolean(today));
+  const upsertLogs = useUpsertLogs(userId);
+  const [checkingHabitId, setCheckingHabitId] = useState<string | null>(null);
+  const [checkInCell, setCheckInCell] = useState<{ habit: Habit; date: string } | null>(null);
+  const mobileHabitOpener = useRef<HTMLButtonElement | null>(null);
+  const mobileHeading = useRef<HTMLHeadingElement | null>(null);
 
   const name = displayName?.trim();
   const dateLabel = today ? fmtDate(today) : "Loading date…";
@@ -129,8 +156,7 @@ export default function OverviewPage() {
   const [greeting, setGreeting] = useState<string | null>(null);
   useEffect(() => {
     const update = () => {
-      const hour = new Date().getHours();
-      const part = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+      const part = greetingForHour(new Date().getHours());
       const first = name?.split(/\s+/)[0];
       setGreeting(first ? `${part}, ${first}` : part);
     };
@@ -186,6 +212,73 @@ export default function OverviewPage() {
   const focusWeekTotal = focusWeek.reduce((sum, day) => sum + day.seconds, 0);
   const focusWeekMax = Math.max(0, ...focusWeek.map((day) => day.seconds));
 
+  // Mobile Overview (<768px) derives its open check-in list from the same
+  // cached workspace queries as Today, so it never fabricates measured values.
+  const mobileStreakByHabit = new Map((pulse?.streaks ?? []).map((streak) => [streak.habitId, streak.currentStreakDays]));
+  const mobileActiveIds = new Set(workspace.habits.filter((habit) => habit.isActive).map((habit) => habit.id));
+  const mobileActiveSchedules = workspace.schedules.filter((schedule) => mobileActiveIds.has(schedule.habitId));
+  const mobileDue = today
+    ? scheduledOpportunitiesForRange(mobileActiveSchedules, workspace.exceptions, today, today)
+    : [];
+  const mobileHabitById = new Map(workspace.habits.map((habit) => [habit.id, habit]));
+  const mobileDueByHabit = new Map<string, number[]>();
+  for (const opportunity of mobileDue) {
+    const list = mobileDueByHabit.get(opportunity.habitId) ?? [];
+    list.push(opportunity.occurrence);
+    mobileDueByHabit.set(opportunity.habitId, list);
+  }
+  const mobileScheduledHabits = [...mobileDueByHabit.entries()]
+    .map(([habitId, occurrences]) => {
+      const habit = mobileHabitById.get(habitId);
+      if (!habit) return null;
+      const habitLogs = todayLogs.filter((log) => log.habitId === habitId && log.date === today);
+      const status = gridDayStatus(occurrences, habitLogs);
+      return {
+        habit,
+        occurrences,
+        status,
+        streakDays: mobileStreakByHabit.get(habitId) ?? 0,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .sort((a, b) => b.streakDays - a.streakDays || a.habit.order - b.habit.order || a.habit.name.localeCompare(b.habit.name));
+  const mobileOpenHabits = mobileScheduledHabits.filter((item) => item.status !== 1);
+  const mobileHabitsLoading = workspace.isLoading || (Boolean(today) && todayLogsLoading);
+  const mobileHabitsUnavailable = workspace.isError || (Boolean(today) && todayLogsError);
+
+  async function checkInHabit(habit: Habit) {
+    if (!today || checkingHabitId) return;
+    const existing = todayLogs.find(
+      (log) => log.habitId === habit.id && log.date === today && (log.occurrence ?? 1) === 1,
+    );
+    const updatedAt = new Date().toISOString();
+    const edit: HabitLogEdit = {
+      habitId: habit.id,
+      date: today,
+      occurrence: 1,
+      updatedAt,
+      status: 1,
+      ...(existing?.version !== undefined ? { baseVersion: existing.version } : {}),
+    };
+    const log: HabitLog = { ...(existing ?? {}), ...edit, status: 1 };
+    setCheckingHabitId(habit.id);
+    try {
+      await upsertLogs.mutateAsync({ month: today.slice(0, 7), updates: [{ edit, log }] });
+      celebrateCompletion({ emoji: "🔥", label: `${habit.name} complete` });
+      void queryClient.invalidateQueries({ queryKey: workspaceKeys.overview(userId, today) });
+    } catch {
+      // useUpsertLogs surfaces the error toast and rolls back the optimistic update.
+    } finally {
+      setCheckingHabitId(null);
+    }
+  }
+
+  function openHabitCheckIn(event: MouseEvent<HTMLButtonElement>, habit: Habit) {
+    if (!today) return;
+    mobileHabitOpener.current = event.currentTarget;
+    setCheckInCell({ habit, date: today });
+  }
+
   const overdue = tasks ? tasks.overdue.filter((t) => t.status !== "completed" && t.status !== "cancelled") : [];
   const overdueIds = new Set(overdue.map((t) => t.id));
   const dueToday = tasks ? tasks.today.filter((t) => t.status !== "completed" && t.status !== "cancelled" && t.dueOn === today && !overdueIds.has(t.id)) : [];
@@ -221,11 +314,236 @@ export default function OverviewPage() {
 
   const heroScheduled = habits ? habits.scheduled : pulse ? pulse.today.habitsScheduled : 0;
   const heroCompleted = habits ? habits.completed : pulse ? pulse.today.habitsCompleted : 0;
+  const heroOpen = Math.max(0, heroScheduled - heroCompleted);
   const heroPercent = heroScheduled > 0 ? Math.round((heroCompleted / heroScheduled) * 100) : null;
   const heroRingCircumference = 2 * Math.PI * 62;
+  const mobileRingRadius = 23;
+  const mobileRingCircumference = 2 * Math.PI * mobileRingRadius;
+  const mobileRingFraction = heroScheduled > 0 ? Math.min(1, heroCompleted / heroScheduled) : 0;
 
   return (
     <div className={styles.page}>
+      <div className="grid gap-4 md:hidden">
+        <h1 ref={mobileHeading} className={styles.mobileGreeting}>
+          {greeting ?? "Overview"}
+        </h1>
+
+        {showLoading ? (
+          <div aria-busy="true" aria-label="Loading overview" className="grid gap-3.5">
+            <Skeleton aria-hidden="true" className="h-32 rounded-2xl" />
+            <Skeleton aria-hidden="true" className="h-24 rounded-2xl" />
+            <Skeleton aria-hidden="true" className="h-20 rounded-2xl" />
+            <Skeleton aria-hidden="true" className="h-28 rounded-2xl" />
+          </div>
+        ) : showFullError ? (
+          <Card className="rounded-2xl border-border/70">
+            <CardContent className="space-y-3 p-4">
+              <p className="text-sm text-destructive" role="alert">Could not load this overview: {errorMessage(error)}</p>
+              <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>Retry</Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            <p className="sr-only" role="status" aria-live="polite">{isFetching && data ? "Updating overview…" : ""}</p>
+
+            <section
+              aria-label="Today's habits"
+              className="space-y-3.5 rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+            >
+              <div className="flex items-center gap-3.5">
+                <div
+                  className="relative size-14 shrink-0"
+                  role="img"
+                  aria-label={`Habits today: ${heroCompleted} of ${heroScheduled} complete`}
+                >
+                  <svg viewBox="0 0 56 56" className="size-14 -rotate-90" aria-hidden="true">
+                    <circle
+                      cx="28"
+                      cy="28"
+                      r={mobileRingRadius}
+                      fill="none"
+                      className={styles.mobileRingTrack}
+                      strokeWidth="5"
+                    />
+                    {mobileRingFraction > 0 ? (
+                      <circle
+                        cx="28"
+                        cy="28"
+                        r={mobileRingRadius}
+                        fill="none"
+                        className={styles.mobileRingFill}
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeDasharray={`${mobileRingCircumference * mobileRingFraction} ${mobileRingCircumference}`}
+                      />
+                    ) : null}
+                  </svg>
+                  <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-[#1C1B18] tabular-nums dark:text-foreground">
+                    {heroCompleted}/{heroScheduled}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-base leading-tight font-semibold">
+                    {heroScheduled === 0
+                      ? "No habits scheduled"
+                      : `${heroCompleted} ${heroCompleted === 1 ? "habit" : "habits"} done`}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {heroOpen === 0 ? "All caught up for today" : `${heroOpen} still open today`}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/app/today"
+                className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+              >
+                Check in habits
+              </Link>
+            </section>
+
+            {reading?.current ? (
+              <Link
+                href="/app/reading"
+                className="flex w-full items-center gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+              >
+                <div className="h-16 w-11 shrink-0 overflow-hidden rounded-md bg-muted">
+                  <BookArt
+                    bookId={reading.current.id}
+                    title={reading.current.title}
+                    author={reading.current.author}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    CONTINUE READING
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-base leading-snug font-semibold">
+                    {reading.current.title}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    Page {reading.current.currentPage} of {reading.current.totalPages} · {reading.current.progressPercent ?? 0}%
+                  </p>
+                  <div
+                    className="mt-2 h-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/10"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={reading.current.progressPercent ?? 0}
+                    aria-label={`${reading.current.title}: ${reading.current.progressPercent ?? 0}% read`}
+                  >
+                    <div
+                      className="h-full rounded-full bg-[#F2C744]"
+                      style={{ width: `${Math.max(0, Math.min(100, reading.current.progressPercent ?? 0))}%` }}
+                    />
+                  </div>
+                </div>
+                <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </Link>
+            ) : null}
+
+            {topStreak ? (
+              <section
+                aria-label="Current streak"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-[#FBF8EF] px-4 py-3.5 dark:bg-card"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <StreakFlame className="h-5 w-4 shrink-0" />
+                    <span className="font-[var(--font-newsreader)] text-2xl leading-none font-semibold text-[#a15c07] tabular-nums dark:text-[#F2C744]">
+                      {topStreak.currentStreakDays}
+                    </span>
+                    <span className="text-sm text-muted-foreground">days</span>
+                  </div>
+                  <p className="mt-1 truncate text-sm font-medium">{topStreak.name}</p>
+                </div>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {pulse?.streaks.length ?? 0} active
+                </span>
+              </section>
+            ) : null}
+
+            <section aria-labelledby="mobile-to-check-in-heading" className="space-y-2.5">
+              <h2
+                id="mobile-to-check-in-heading"
+                className="px-1 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+              >
+                TO CHECK IN
+              </h2>
+              {mobileHabitsUnavailable ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm">
+                  <p className="text-sm text-muted-foreground">Habits unavailable right now.</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      void workspace.refetch();
+                      void refetchTodayLogs();
+                    }}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : mobileHabitsLoading ? (
+                <div aria-busy="true" aria-label="Loading today's habits" className="space-y-2">
+                  <Skeleton className="h-14 rounded-2xl" />
+                  <Skeleton className="h-14 rounded-2xl" />
+                </div>
+              ) : mobileScheduledHabits.length === 0 ? (
+                <div className="flex min-h-14 items-center rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm">
+                  <p className="text-sm text-muted-foreground">No habits scheduled for today</p>
+                </div>
+              ) : mobileOpenHabits.length === 0 ? (
+                <div className="flex min-h-14 items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-[#F2C744] text-[#1C1B18]"
+                  >
+                    <Check className="size-3.5" strokeWidth={3} />
+                  </span>
+                  <p className="text-sm font-medium">All habits checked in for today</p>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {mobileOpenHabits.map(({ habit, occurrences, streakDays }) => {
+                    const simpleCheckIn = habit.kind === "check_in" && occurrences.length === 1;
+                    return (
+                      <li
+                        key={habit.id}
+                        className="flex min-h-14 items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm"
+                      >
+                        <button
+                          type="button"
+                          aria-haspopup={simpleCheckIn ? undefined : "dialog"}
+                          aria-label={simpleCheckIn ? `Check in ${habit.name}` : `Open check-in for ${habit.name}`}
+                          disabled={simpleCheckIn && checkingHabitId === habit.id}
+                          onClick={(event) => {
+                            if (simpleCheckIn) void checkInHabit(habit);
+                            else openHabitCheckIn(event, habit);
+                          }}
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-60"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="block size-[22px] rounded-full border-2 border-muted-foreground/45"
+                          />
+                        </button>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{habit.name}</span>
+                        {streakDays > 0 ? (
+                          <span className="shrink-0 text-xs font-semibold text-[#a15c07] tabular-nums dark:text-[#F2C744]">
+                            {streakDays}d
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+
+      <div className="hidden min-w-0 md:grid md:gap-5">
       <section className={styles.hero} aria-labelledby="overview-greeting">
         <div className={styles.heroMain}>
           <p className={styles.heroEyebrow}>{dateLabel}</p>
@@ -923,6 +1241,17 @@ export default function OverviewPage() {
           </div>
         </>
       )}
+      </div>
+      <GridCheckInDialog
+        userId={userId}
+        selection={checkInCell}
+        logs={todayLogs}
+        schedules={workspace.schedules}
+        exceptions={workspace.exceptions}
+        opener={mobileHabitOpener}
+        fallbackFocus={mobileHeading}
+        onClose={() => setCheckInCell(null)}
+      />
     </div>
   );
 }

@@ -118,11 +118,16 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
 
         <div className={styles.column}>
           <header className={styles.topbar}>
-            <div className={styles.compactBrand}><EthosMark /><span>{APP_NAME}</span></div>
+            <WorkspaceLink href="/app" className={styles.compactBrand}>
+              <span className={styles.mobileMark} aria-hidden="true">E</span>
+              <EthosMark className={styles.tabletMark} />
+              <span className={styles.compactBrandName}>{APP_NAME}</span>
+            </WorkspaceLink>
             <div className={styles.sync}>
               <p role="status" className={styles.syncStatus} data-attention={attention || undefined}>
-                {attention ? <CloudOff aria-hidden="true" /> : <Check aria-hidden="true" />}
-                <span>{status}</span>
+                {attention ? <CloudOff aria-hidden="true" /> : <Check aria-hidden="true" className={styles.syncCheck} />}
+                {!attention && <span className={styles.syncDot} aria-hidden="true" />}
+                <span className={attention ? undefined : styles.syncLabel}>{status}</span>
                 {attention && <span className="sr-only">. {isOnline
                   ? "Check-ins are waiting to sync."
                   : "Check-ins save on this device. Other changes need a connection."}</span>}
@@ -134,7 +139,9 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
                 <span aria-hidden="true">{initial}</span><span className="sr-only">Signed in as {name}</span>
               </span>
               {ownerAvailable && <div className={styles.ownerLink}><ShellDestination item={ownerDashboard} pathname={pathname} prefetch={false} /></div>}
-              <ThemeToggle compact />
+              <div className={styles.topbarThemeToggle}>
+                <ThemeToggle compact />
+              </div>
               <div className={styles.compactSignOut}>
                 <Button type="button" variant="ghost" size="icon" aria-label="Sign out" onClick={requestSignOut}><LogOut aria-hidden="true" /></Button>
               </div>
@@ -144,7 +151,15 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
           <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
         </div>
 
-        <CompactNavigation pathname={pathname} dueCount={dueCount} moreSections={more} ownerAvailable={ownerAvailable} />
+        <CompactNavigation
+          pathname={pathname}
+          dueCount={dueCount}
+          moreSections={more}
+          ownerAvailable={ownerAvailable}
+          userName={name}
+          userInitial={initial}
+          onSignOut={requestSignOut}
+        />
       </div>
     </WorkspaceUiScope>
   );

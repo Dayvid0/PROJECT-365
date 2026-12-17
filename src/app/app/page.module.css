@@ -1221,3 +1221,27 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---- Mobile Overview (<768px, 360px-first) ---- */
+
+.mobileGreeting {
+  margin: 0;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.75rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--foreground);
+}
+
+.mobileRingTrack {
+  stroke: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.mobileRingFill {
+  stroke: #eab308;
+}
+
+:global(.dark) .mobileRingFill {
+  stroke: #f2c744;
+}

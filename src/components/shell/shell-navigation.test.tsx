@@ -39,12 +39,19 @@ afterEach(() => {
   push.mockClear();
 });
 
-function shell(pathname: string, discoveryEnabled = false, canModerate = false, ownerAvailable = false) {
+function shell(
+  pathname: string,
+  discoveryEnabled = false,
+  canModerate = false,
+  ownerAvailable = false,
+  options?: { userName?: string; userInitial?: string; onSignOut?: () => void }
+) {
   return <WorkspaceUiScope>
     <div data-ethos-workspace data-ui-scope="workspace">
       <main tabIndex={-1} id="main-content">Current destination</main>
       <CompactNavigation pathname={pathname} moreSections={supportingNavigation(discoveryEnabled, canModerate).more}
-        dueCount={2} ownerAvailable={ownerAvailable} />
+        dueCount={2} ownerAvailable={ownerAvailable}
+        userName={options?.userName} userInitial={options?.userInitial} onSignOut={options?.onSignOut} />
     </div>
   </WorkspaceUiScope>;
 }
@@ -93,6 +100,26 @@ it("keeps More's gated links and notification count truthful", async () => {
   for (const name of ["Discover", "Moderation", "Owner dashboard"]) expect(more.queryByRole("link", { name })).toBeNull();
   view.rerender(shell("/app/journal", true, true, true));
   for (const name of ["Discover", "Moderation", "Owner dashboard"]) expect(more.getByRole("link", { name })).toBeInTheDocument();
+});
+
+it("highlights More on Reading, renders identity header, sections in order, and wires Sign out in the More sheet", async () => {
+  const onSignOut = vi.fn();
+  render(shell("/app/reading", false, false, false, { userName: "Dayvid", userInitial: "D", onSignOut }));
+  const trigger = screen.getByRole("button", { name: "More" });
+  expect(trigger).toHaveAttribute("data-active", "section");
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole("dialog", { name: "More" });
+  const more = within(dialog);
+  expect(more.getByText("Dayvid")).toBeInTheDocument();
+  expect(more.getByText("Your workspace")).toBeInTheDocument();
+  expect(more.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "Grow", "Review", "Community", "Utilities",
+  ]);
+  expect(more.getByRole("link", { name: "Reading" })).toHaveAttribute("aria-current", "page");
+  const signOutButton = more.getByRole("button", { name: "Sign out" });
+  fireEvent.click(signOutButton);
+  expect(onSignOut).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
 it("hands dismissal to the leave guard with the original sheet trigger and does not push until approved", async () => {

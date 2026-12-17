@@ -111,7 +111,7 @@
   --ws-space-4: 1rem;
   --ws-space-6: 1.5rem;
   --ws-space-8: 2rem;
-  --ws-gutter: 1rem;
+  --ws-gutter: 0.9375rem;
   --ws-content-max: 74rem;
   --ws-radius-control: .5rem;
   --ws-radius-panel: .75rem;
@@ -137,7 +137,7 @@
   --ws-dialog-overflow: auto;
   --ws-rail-width: 13.75rem;
   --ws-compact-nav-height: 3.5rem;
-  --ws-compact-bar-size: calc(var(--ws-compact-nav-height) + .75rem + env(safe-area-inset-bottom));
+  --ws-compact-bar-size: calc(var(--ws-compact-nav-height) + .625rem + env(safe-area-inset-bottom));
   --ws-z-chrome: 20;
   --ws-z-scrim: 40;
   --ws-z-dialog: 50;
@@ -149,6 +149,11 @@
 
 @supports (height: 100dvh) {
   [data-ui-scope="workspace"] { --ws-dialog-height: calc(100dvh - var(--ws-dialog-block)); }
+}
+
+html[data-reader-open="true"] :where([data-ethos-workspace], [data-ui-scope="workspace"], [data-ethos-toast-host]) {
+  --ethos-compact-bar-size: 0px !important;
+  --ws-compact-bar-size: 0px;
 }
 
 html.dark :where([data-ui-scope="workspace"], body:has([data-ethos-workspace]) [data-sonner-toaster]) {

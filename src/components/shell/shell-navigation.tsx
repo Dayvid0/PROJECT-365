@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Ellipsis } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import { Ellipsis, LogOut } from "lucide-react";
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { compactNavigation, destinationState, ownerDashboard, type NavLeaf, type NavSection } from "./app-navigation";
@@ -10,11 +12,12 @@ import styles from "./app-shell.module.css";
 
 type PrepareNavigation = ComponentProps<typeof WorkspaceLink>["prepareNavigation"];
 
-export function ShellDestination({ item, pathname, dueCount = 0, compact = false, sectionActive, prefetch, prepareNavigation }: {
+export function ShellDestination({ item, pathname, dueCount = 0, compact = false, tile = false, sectionActive, prefetch, prepareNavigation }: {
   item: NavLeaf;
   pathname: string;
   dueCount?: number;
   compact?: boolean;
+  tile?: boolean;
   sectionActive?: boolean;
   prefetch?: boolean;
   prepareNavigation?: PrepareNavigation;
@@ -27,10 +30,10 @@ export function ShellDestination({ item, pathname, dueCount = 0, compact = false
       aria-current={active === "page" ? "page" : undefined}
       aria-label={badge > 0 ? `${label}, ${badge} due` : undefined}
       data-active={active ?? (sectionActive ? "section" : undefined)}
-      className={compact ? styles.compactItem : styles.destination}>
+      className={compact ? styles.compactItem : tile ? styles.moreTile : styles.destination}>
       <Icon aria-hidden="true" />
       <span>{label}</span>
-      {badge > 0 && <span className={styles.badge} aria-hidden="true">{badge}</span>}
+      {badge > 0 && <span className={tile ? cn(styles.badge, styles.moreTileBadge) : styles.badge} aria-hidden="true">{badge}</span>}
     </WorkspaceLink>
   );
 }
@@ -38,7 +41,7 @@ export function ShellDestination({ item, pathname, dueCount = 0, compact = false
 type SheetName = "Plan" | "More";
 const railBreakpoint = "(min-width: 64rem)";
 
-function CompactSheet({ name, pathname, open, active, dueCount = 0, setOpen, onProceed, children }: {
+function CompactSheet({ name, pathname, open, active, dueCount = 0, setOpen, onProceed, headerContent, footerContent, children }: {
   name: SheetName;
   pathname: string;
   open: boolean;
@@ -46,6 +49,8 @@ function CompactSheet({ name, pathname, open, active, dueCount = 0, setOpen, onP
   dueCount?: number;
   setOpen: (open: boolean) => void;
   onProceed: (href: string) => void;
+  headerContent?: ReactNode;
+  footerContent?: ReactNode;
   children: (prepare: (href: string) => PrepareNavigation) => ReactNode;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -70,7 +75,7 @@ function CompactSheet({ name, pathname, open, active, dueCount = 0, setOpen, onP
           </>}
         </button>
       </DialogTrigger>
-      <DialogContent className={styles.sheet} aria-modal="true"
+      <DialogContent className={cn("!top-auto !right-0 !bottom-0 !left-0 !translate-x-0 !translate-y-0 !max-w-none md:!max-w-[30rem] md:!mx-auto", styles.sheet)} aria-modal="true"
         onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -80,8 +85,10 @@ function CompactSheet({ name, pathname, open, active, dueCount = 0, setOpen, onP
           if (opener?.getClientRects().length) opener.focus({ preventScroll: true });
           else document.getElementById("main-content")?.focus({ preventScroll: true });
         }}>
+        <div className={styles.sheetHandle} aria-hidden="true" />
         <DialogHeader className={styles.sheetHeader}>
-          <DialogTitle ref={title} tabIndex={-1}>{name}</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1} className={headerContent ? "sr-only" : undefined}>{name}</DialogTitle>
+          {headerContent}
           <DialogDescription className="sr-only">{name === "Plan"
             ? "Go to Tasks, Planner or Focus."
             : "Find more workspace destinations and settings."}</DialogDescription>
@@ -91,16 +98,20 @@ function CompactSheet({ name, pathname, open, active, dueCount = 0, setOpen, onP
           // when Tab returns from Close to the start of a long sheet.
           event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         }}>{children(prepare)}</div>
+        {footerContent && <div className={styles.sheetFooter}>{footerContent}</div>}
       </DialogContent>
     </Dialog>
   );
 }
 
-export function CompactNavigation({ pathname, dueCount, moreSections, ownerAvailable }: {
+export function CompactNavigation({ pathname, dueCount, moreSections, ownerAvailable, userName, userInitial, onSignOut }: {
   pathname: string;
   dueCount: number;
   moreSections: readonly NavSection[];
   ownerAvailable: boolean;
+  userName?: string;
+  userInitial?: string;
+  onSignOut?: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const nav = useRef<HTMLElement>(null);
   const nextFocusPath = useRef<string | null>(null);
@@ -166,16 +177,44 @@ export function CompactNavigation({ pathname, dueCount, moreSections, ownerAvail
       <ShellDestination item={habits} pathname={pathname} compact sectionActive={habitsActive} />
       <ShellDestination item={finance} pathname={pathname} compact />
       <CompactSheet name="More" pathname={pathname} open={selection?.name === "More"} active={moreActive}
-        setOpen={select("More")} onProceed={focusDestination} dueCount={dueCount}>
+        setOpen={select("More")} onProceed={focusDestination} dueCount={dueCount}
+        headerContent={userName ? (
+          <div className={styles.moreIdentity}>
+            <span className={styles.moreAvatar} aria-hidden="true">{userInitial ?? (userName.trim()[0] ?? "D").toUpperCase()}</span>
+            <div className={styles.moreIdentityCopy}>
+              <strong>{userName}</strong>
+              <span className="text-xs text-muted-foreground">Your workspace</span>
+            </div>
+          </div>
+        ) : undefined}
+        footerContent={onSignOut ? (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              className={styles.sheetSignOut}
+              onClick={(event) => {
+                setSelection(null);
+                onSignOut(event);
+              }}
+            >
+              <LogOut aria-hidden="true" />
+              <span>Sign out</span>
+            </Button>
+            <div className={styles.sheetThemeToggle}>
+              <ThemeToggle />
+            </div>
+          </>
+        ) : undefined}>
         {(prepare) => moreSections.map((section) => (
           <div className={styles.sheetGroup} key={section.id}>
             <h3 className={styles.sectionLabel}>{section.label}</h3>
-            <ul className={styles.destinationList}>
+            <ul className={styles.moreGrid}>
               {section.items.map((item) => <li key={item.href}>
-                <ShellDestination item={item} pathname={pathname} dueCount={dueCount} prepareNavigation={prepare(item.href)} />
+                <ShellDestination item={item} pathname={pathname} dueCount={dueCount} tile prepareNavigation={prepare(item.href)} />
               </li>)}
               {section.id === "utilities" && ownerAvailable && <li>
-                <ShellDestination item={ownerDashboard} pathname={pathname} prefetch={false} prepareNavigation={prepare(ownerDashboard.href)} />
+                <ShellDestination item={ownerDashboard} pathname={pathname} tile prefetch={false} prepareNavigation={prepare(ownerDashboard.href)} />
               </li>}
             </ul>
           </div>
