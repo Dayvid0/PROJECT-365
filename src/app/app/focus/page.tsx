@@ -116,6 +116,8 @@ export default function FocusPage() {
   const [selectedPillar, setSelectedPillar] = useState<ConquestPillar>("physical");
   const [pillarTouched, setPillarTouched] = useState(false);
   const [pickerOpen, setPickerOpen] = useState<"none" | "habit" | "task">("none");
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+  const [mobilePickerOpen, setMobilePickerOpen] = useState<"none" | "habit" | "task">("none");
   const [breakTip, setBreakTip] = useState(false);
   const audioRef = useRef<{ ctx: AudioContext; source: AudioBufferSourceNode; gain: GainNode } | null>(null);
 
@@ -350,6 +352,8 @@ export default function FocusPage() {
 
   const linkedHabitName = linkType === "habit" && linkId ? habitById.get(linkId)?.name : undefined;
   const startLabel = label.trim() || linkedHabitName || effectiveLinkValidation.resolvedLabel || null;
+  const focusingLabel =
+    activeHabitForPillar?.name ?? linkedHabitName ?? CONQUEST_PILLAR_META[effectivePillar].label;
 
   async function handleComplete() {
     if (!active) return;
@@ -372,16 +376,386 @@ export default function FocusPage() {
   if (isLoading && !data) {
     return (
       <div className={cn("space-y-6", styles.page)} role="status" aria-label="Loading focus">
-        <PageHeader eyebrow="Focus" title="Focus" description="Protect one block of attention at a time. Sessions never auto-complete linked tasks or goals; reaching a linked timer habit's target logs its check-in." />
-        <Skeleton aria-hidden="true" className="h-28 rounded-xl" />
-        <Skeleton aria-hidden="true" className="h-[30rem] rounded-xl" />
-        <RowsSkeleton rows={3} />
+        <div className="grid min-w-0 w-full max-w-full gap-4 md:hidden">
+          <h1 className="font-serif text-[1.875rem] leading-tight font-medium tracking-tight">Focus</h1>
+          <Skeleton aria-hidden="true" className="h-28 rounded-2xl" />
+          <Skeleton aria-hidden="true" className="h-[26rem] rounded-3xl" />
+          <RowsSkeleton rows={3} />
+        </div>
+        <div className="hidden min-w-0 w-full max-w-full space-y-6 md:block">
+          <PageHeader eyebrow="Focus" title="Focus" description="Protect one block of attention at a time. Sessions never auto-complete linked tasks or goals; reaching a linked timer habit's target logs its check-in." />
+          <Skeleton aria-hidden="true" className="h-28 rounded-xl" />
+          <Skeleton aria-hidden="true" className="h-[30rem] rounded-xl" />
+          <RowsSkeleton rows={3} />
+        </div>
       </div>
     );
   }
 
   return (
     <div className={cn("space-y-6", styles.page)}>
+      {/* Mobile (<768px) 360px-first stack */}
+      <div className="grid min-w-0 w-full max-w-full gap-4 md:hidden">
+        <h1 className="font-serif text-[1.875rem] leading-tight font-medium tracking-tight">Focus</h1>
+
+        {handoffIntent && handoffHref ? (
+          <div className="min-w-0 w-full max-w-full rounded-xl border border-[var(--accent-border)] bg-[var(--accent-wash)] px-4 py-3 text-sm">
+            <p className="font-medium">Focus handoff preserved</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              You opened Focus for {handoffIntent.type} {handoffName ? `“${handoffName}”` : ""}. The current session is still active and was not changed.
+            </p>
+            {effectiveLinkValidation.status === "invalid" ? <p className="mt-2 text-xs text-destructive">{effectiveLinkValidation.message ?? "Linked record is not accessible."}</p> : null}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" className="min-h-11 rounded-xl" asChild><Link href={handoffHref}>Open intended {handoffIntent.type}</Link></Button>
+              <Button variant="ghost" size="sm" className="min-h-11 rounded-xl" onClick={() => { setHandoffIntent(null); setLinkType("none"); setLinkId(""); setLinkValidation({ status: "idle" }); }}>Dismiss</Button>
+            </div>
+          </div>
+        ) : null}
+
+        <section aria-labelledby="mobile-focus-areas-title" className="min-w-0 w-full max-w-full space-y-2">
+          <h2 id="mobile-focus-areas-title" className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Focus areas</h2>
+          <div role="radiogroup" aria-label="Focus area" className="flex flex-nowrap gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {CONQUEST_PILLARS.map((pillar) => {
+              const minutes = Math.round((weeklyMinutesByPillar.get(pillar) ?? 0) / 60);
+              const selected = effectivePillar === pillar && !active;
+              return (
+                <button
+                  key={pillar}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={`${CONQUEST_PILLAR_META[pillar].label}: ${minutes} minutes this week`}
+                  onClick={() => { setSelectedPillar(pillar); setPillarTouched(true); }}
+                  className={cn(
+                    "flex min-w-[7.25rem] shrink-0 flex-col items-start gap-1 rounded-2xl px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]",
+                    selected ? "bg-[#1C1B18] text-white" : "border border-border/70 bg-card text-foreground",
+                  )}
+                >
+                  <span className="text-sm font-semibold">{CONQUEST_PILLAR_META[pillar].label}</span>
+                  <span className={cn("text-xs tabular-nums", selected ? "text-white/70" : "text-muted-foreground")}>{minutes}m</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <div className="flex min-w-0 w-full max-w-full items-center justify-between gap-2">
+          <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+            Focusing on <span className="font-medium text-foreground">{focusingLabel}</span>
+          </p>
+          <button
+            type="button"
+            aria-expanded={mobileOptionsOpen}
+            onClick={() => {
+              if (mobileOptionsOpen) setMobilePickerOpen("none");
+              setMobileOptionsOpen((open) => !open);
+            }}
+            className="min-h-11 shrink-0 rounded-full border border-border/80 bg-card px-3 text-xs font-medium text-foreground"
+          >
+            {linkType === "habit" && linkedHabitName ? `Habit: ${linkedHabitName}` : label.trim() ? "Session options" : "+ Tag a habit"}
+          </button>
+        </div>
+
+        {mobileOptionsOpen ? (
+          <div className="min-w-0 w-full max-w-full space-y-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+            <div className="space-y-1.5">
+              <Label htmlFor="mobile-focus-session-name" className="text-xs">Session name (optional)</Label>
+              <Input id="mobile-focus-session-name" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={linkedHabitName || effectiveLinkValidation.resolvedLabel || "e.g. Deep work, Read chapter 4"} maxLength={120} disabled={Boolean(active)} className="min-h-11 text-base" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mobile-focus-note" className="text-xs">Session note (optional)</Label>
+              <Input id="mobile-focus-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" maxLength={2000} className="min-h-11 text-base" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {timerHabits
+                .filter((habit) => resolvePillarForCategory(habit.category) === effectivePillar)
+                .map((habit) => {
+                  const selected = linkType === "habit" && linkId === habit.id;
+                  return (
+                    <button
+                      key={habit.id}
+                      type="button"
+                      aria-pressed={selected}
+                      className={cn(
+                        "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition-colors",
+                        selected ? "border-transparent bg-[#1C1B18] text-white" : "border-border bg-card text-foreground",
+                      )}
+                      onClick={() => {
+                        if (selected) {
+                          setLinkType("none");
+                          setLinkId("");
+                          setMobilePickerOpen("none");
+                        } else {
+                          setLinkType("habit");
+                          setLinkId(habit.id);
+                          setMobilePickerOpen("none");
+                          if (!label.trim()) setLabel(habit.name);
+                          setHandoffIntent(null);
+                        }
+                      }}
+                    >
+                      {habit.name} · timer habit
+                    </button>
+                  );
+                })}
+              <button
+                type="button"
+                aria-expanded={mobilePickerOpen === "habit"}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition-colors",
+                  linkType === "habit" && !timerHabits.some((h) => h.id === linkId && resolvePillarForCategory(h.category) === effectivePillar)
+                    ? "border-transparent bg-[#1C1B18] text-white"
+                    : "border-dashed border-border text-muted-foreground",
+                )}
+                onClick={() => {
+                  if (mobilePickerOpen === "habit") {
+                    setMobilePickerOpen("none");
+                  } else {
+                    if (linkType !== "habit") {
+                      setLinkType("habit");
+                      setLinkId("");
+                    }
+                    setMobilePickerOpen("habit");
+                    setHandoffIntent(null);
+                  }
+                }}
+              >
+                {linkType === "habit" && linkedHabitName ? `Habit: ${linkedHabitName}` : "+ Tag a habit"}
+              </button>
+              <button
+                type="button"
+                aria-expanded={mobilePickerOpen === "task"}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition-colors",
+                  linkType === "task" ? "border-transparent bg-[#1C1B18] text-white" : "border-dashed border-border text-muted-foreground",
+                )}
+                onClick={() => {
+                  if (mobilePickerOpen === "task") {
+                    setMobilePickerOpen("none");
+                  } else {
+                    if (linkType !== "task") {
+                      setLinkType("task");
+                      setLinkId("");
+                    }
+                    setMobilePickerOpen("task");
+                    setHandoffIntent(null);
+                  }
+                }}
+              >
+                {linkType === "task" && effectiveLinkValidation.resolvedLabel ? `Task: ${effectiveLinkValidation.resolvedLabel}` : "+ Link a task"}
+              </button>
+            </div>
+            {mobilePickerOpen === "habit" ? (
+              <div>
+                <Label htmlFor="focus-linked-record">Tag a habit</Label>
+                <LinkedEntityPicker
+                  userId={userId}
+                  type="habit"
+                  value={linkType === "habit" ? linkId : ""}
+                  resolvedLabel={linkedHabitName ?? effectiveLinkValidation.resolvedLabel}
+                  onChange={(id) => {
+                    if (!id) {
+                      setLinkType("none");
+                      setLinkId("");
+                    } else {
+                      setLinkType("habit");
+                      setLinkId(id);
+                      const picked = habitById.get(id);
+                      if (picked && !label.trim()) setLabel(picked.name);
+                    }
+                    setMobilePickerOpen("none");
+                    setHandoffIntent(null);
+                  }}
+                />
+              </div>
+            ) : null}
+            {mobilePickerOpen === "task" ? (
+              <div>
+                <Label htmlFor="focus-linked-record">Linked task</Label>
+                <LinkedEntityPicker
+                  userId={userId}
+                  type="task"
+                  value={linkType === "task" ? linkId : ""}
+                  resolvedLabel={effectiveLinkValidation.resolvedLabel}
+                  onChange={(id) => {
+                    if (!id) {
+                      setLinkType("none");
+                      setLinkId("");
+                    } else {
+                      setLinkType("task");
+                      setLinkId(id);
+                    }
+                    setMobilePickerOpen("none");
+                    setHandoffIntent(null);
+                  }}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {linkValidityNote(linkType, effectiveLinkValidation)}
+
+        <section aria-label="Focus timer" className="min-w-0 w-full max-w-full space-y-5 rounded-3xl bg-[#171719] p-5 text-[#F5F1E8]">
+          <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-white/70 uppercase">
+            • {active ? (running ? "RUNNING" : "PAUSED") : "READY"}
+          </p>
+
+          <div className="relative mx-auto w-56 max-w-full">
+            <svg viewBox="0 0 240 240" className="h-auto w-full -rotate-90" aria-hidden="true">
+              <circle cx="120" cy="120" r={RING_R} fill="none" stroke="rgb(255 255 255 / 12%)" strokeWidth="5" />
+              <circle
+                cx="120"
+                cy="120"
+                r={RING_R}
+                fill="none"
+                stroke="#F2C744"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={`${Math.round(ringProgress * ringCircumference)} ${Math.round(ringCircumference)}`}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+              <p
+                className={cn(
+                  "font-serif leading-none font-medium tabular-nums",
+                  (active ? fmtClock(activeElapsed) : fmtClock(0)).length >= 7
+                    ? "text-[1.875rem]"
+                    : "text-[2.75rem]",
+                )}
+              >
+                {active ? fmtClock(activeElapsed) : fmtClock(0)}
+              </p>
+              <p className="mt-2 text-xs leading-snug text-white/70">
+                {active
+                  ? `${active.kind === "break" ? "Break" : "Focus"} · ${active.label || focusingLabel}`
+                  : `Focus · ${label.trim() || focusingLabel}`}
+              </p>
+            </div>
+          </div>
+
+          {active ? (
+            <div className="space-y-2">
+              <div className="flex min-w-0 w-full flex-wrap items-center gap-2">
+                {running ? (
+                  <button
+                    type="button"
+                    onClick={() => action.mutate({ id: active.id, action: "pause" })}
+                    disabled={action.isPending}
+                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] disabled:opacity-60"
+                  >
+                    <Pause className="size-4" aria-hidden="true" /> Pause
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => action.mutate({ id: active.id, action: "resume" })}
+                    disabled={action.isPending}
+                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] disabled:opacity-60"
+                  >
+                    <Play className="size-4" aria-hidden="true" /> Resume
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleComplete()}
+                  disabled={action.isPending}
+                  className="flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white/10 px-4 text-base font-semibold text-white transition-colors hover:bg-white/15 disabled:opacity-60"
+                >
+                  <Square className="size-4" aria-hidden="true" /> Complete
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => { if (window.confirm("Cancel this session?")) action.mutate({ id: active.id, action: "cancel", note: note.trim() || null }); }}
+                disabled={action.isPending}
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium text-white/70 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-60"
+              >
+                <XCircle className="size-4" aria-hidden="true" /> Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => startSession({ kind: "focus", label: startLabel, linkedEntityType: linkType === "none" ? null : linkType, linkedEntityId: linkType === "none" ? null : (linkId.trim() || null), note: note.trim() || null, targetMinutes: selectedMinutes })}
+              disabled={start.isPending || (linkType !== "none" && !linkId.trim()) || effectiveLinkValidation.status === "invalid" || effectiveLinkValidation.status === "checking"}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] disabled:opacity-60"
+            >
+              <Play className="size-4" aria-hidden="true" /> Start
+            </button>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {LENGTH_PRESETS.map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                aria-pressed={lengthPreset === minutes}
+                disabled={Boolean(active)}
+                onClick={() => setLengthPreset(minutes)}
+                className={cn(
+                  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-4 text-sm font-medium tabular-nums transition-colors disabled:opacity-45",
+                  lengthPreset === minutes
+                    ? "bg-[#F2C744] text-[#1C1B18]"
+                    : "border border-white/20 text-[#F5F1E8]",
+                )}
+              >
+                {minutes}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section aria-label="Focus summary" className="grid grid-cols-2 gap-3">
+          <div className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+            <p className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Today</p>
+            <p className="mt-1 font-serif text-2xl font-medium tabular-nums">{fmtSeconds(summary?.todaySeconds ?? 0)}</p>
+          </div>
+          <div className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+            <p className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">This week</p>
+            <p className="mt-1 font-serif text-2xl font-medium tabular-nums">{fmtSeconds(summary?.weekSeconds ?? 0)}</p>
+          </div>
+        </section>
+
+        <section aria-label="Recent focus sessions" className="min-w-0 w-full max-w-full space-y-2">
+          <h2 className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Recent sessions</h2>
+          {isLoading ? (
+            <RowsSkeleton rows={3} />
+          ) : isError ? (
+            <p className="text-sm text-destructive">Could not load focus sessions.</p>
+          ) : sessions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No focus sessions yet.</p>
+          ) : (
+            <ul className="min-w-0 w-full max-w-full space-y-2">
+              {sessions.slice(0, 5).map((s) => {
+                const pillar = pillarOfSession(s);
+                const tint = pillar ? PILLAR_TINTS[pillar] : null;
+                const taggedHabit = s.linkedEntityType === "habit" && s.linkedEntityId ? habitById.get(s.linkedEntityId)?.name : undefined;
+                const sessionTitle = s.label || taggedHabit || (s.kind === "break" ? "Break" : "Focus");
+                const detail =
+                  s.linkedEntityType === "habit" && s.linkedEntityId && taggedHabit && taggedHabit !== sessionTitle
+                    ? ` · ${taggedHabit}`
+                    : s.linkedEntityType === "task" || s.linkedEntityType === "goal"
+                      ? ` · ${s.linkedEntityType}`
+                      : "";
+                return (
+                  <li key={s.id} className="flex min-w-0 w-full max-w-full items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm">
+                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tint?.dot ?? "var(--ws-control-outline)" }} aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{sessionTitle}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {new Date(s.startedAt).toLocaleDateString()}{detail} · {s.status}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold tabular-nums">{fmtSeconds(elapsedFocusSeconds(s, now))}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <div className="hidden min-w-0 w-full max-w-full space-y-6 md:block">
       <PageHeader
         eyebrow="Focus"
         title="Focus"
@@ -927,6 +1301,7 @@ export default function FocusPage() {
             <p className="pt-2 text-xs text-muted-foreground">Settings are saved on this device.</p>
           </section>
         </div>
+      </div>
       </div>
     </div>
   );

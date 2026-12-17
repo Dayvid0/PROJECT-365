@@ -5,7 +5,9 @@ export class WorkspaceHttpError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
-    message: string
+    message: string,
+    /** Parsed response body when the server returned structured JSON. */
+    public readonly payload?: unknown
   ) {
     super(message);
     this.name = "WorkspaceHttpError";
@@ -13,7 +15,9 @@ export class WorkspaceHttpError extends Error {
 }
 
 interface ApiErrorPayload {
-  error?: { code?: string; message?: string };
+  error?: { code?: string; message?: string } | string;
+  code?: string;
+  message?: string;
 }
 
 export async function apiFetch<T>(
@@ -40,10 +44,15 @@ export async function apiFetch<T>(
     } catch {
       // Non-JSON errors still become a visible, structured UI error.
     }
+    const nested = typeof payload.error === "object" ? payload.error : undefined;
     throw new WorkspaceHttpError(
       response.status,
-      payload.error?.code ?? "REQUEST_FAILED",
-      payload.error?.message ?? `Request failed (${response.status}).`
+      nested?.code ?? payload.code ?? "REQUEST_FAILED",
+      nested?.message ??
+        (typeof payload.error === "string" ? payload.error : undefined) ??
+        payload.message ??
+        `Request failed (${response.status}).`,
+      payload
     );
   }
 

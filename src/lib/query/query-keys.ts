@@ -30,6 +30,22 @@ export const workspaceKeys = {
     ["workspace", userId, "finance", "calendar", from, to] as const,
   journalRoot: (userId: string) => ["workspace", userId, "journal"] as const,
   journal: (userId: string, filter: string) => ["workspace", userId, "journal", filter] as const,
+  journalSummary: (userId: string, year: number | "current") =>
+    ["workspace", userId, "journal", "summary", year] as const,
+  journalArchive: (userId: string, filterHash: string) =>
+    ["workspace", userId, "journal", "archive", filterHash] as const,
+  journalEntryDetails: (userId: string, entryId: string) =>
+    ["workspace", userId, "journal", "entry", entryId] as const,
+  journalTodaySnapshot: (userId: string, date: string) =>
+    ["workspace", userId, "journal", "today-snapshot", date] as const,
+  journalInsights: (userId: string) =>
+    ["workspace", userId, "journal", "insights"] as const,
+  journalSettings: (userId: string) =>
+    ["workspace", userId, "journal", "settings"] as const,
+  journalLock: (userId: string) =>
+    ["workspace", userId, "journal", "lock"] as const,
+  journalPrompts: (userId: string) =>
+    ["workspace", userId, "journal", "prompts"] as const,
   goals: (userId: string) => ["workspace", userId, "goals"] as const,
   focus: (userId: string) => ["workspace", userId, "focus"] as const,
   insights: (userId: string) => ["workspace", userId, "insights"] as const,

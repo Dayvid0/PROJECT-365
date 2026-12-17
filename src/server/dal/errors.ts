@@ -33,3 +33,17 @@ export class ValidationError extends DalError {
     super(message, "VALIDATION_ERROR", 400);
   }
 }
+
+/**
+ * Optimistic-concurrency conflict for journal updates. The current server
+ * entry is attached so clients can merge or reload without losing work.
+ * Callers must pass an already-redacted entry (locked letters never expose body).
+ */
+export class VersionConflictError extends DalError {
+  readonly serverEntry: unknown;
+
+  constructor(serverEntry: unknown, message = "Journal entry changed on another device.") {
+    super(message, "VERSION_CONFLICT", 409);
+    this.serverEntry = serverEntry;
+  }
+}

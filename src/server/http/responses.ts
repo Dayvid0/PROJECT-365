@@ -1,5 +1,5 @@
 import { ZodError } from "zod";
-import { DalError } from "@/server/dal/errors";
+import { DalError, VersionConflictError } from "@/server/dal/errors";
 import { recordPlatformError } from "@/server/platform-usage/errors";
 
 export function jsonError(status: number, code: string, message: string): Response {
@@ -10,6 +10,16 @@ export function routeErrorResponse(error: unknown): Response {
   if (error instanceof ZodError) {
     const first = error.issues[0];
     return jsonError(400, "VALIDATION_ERROR", first?.message ?? "Invalid input.");
+  }
+  if (error instanceof VersionConflictError) {
+    return Response.json(
+      {
+        error: { code: error.code, message: error.message },
+        code: error.code,
+        serverEntry: error.serverEntry,
+      },
+      { status: 409 },
+    );
   }
   if (error instanceof DalError) {
     return jsonError(error.statusCode, error.code, error.message);

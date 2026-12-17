@@ -75,7 +75,7 @@ function CompactSheet({ name, pathname, open, active, dueCount = 0, setOpen, onP
           </>}
         </button>
       </DialogTrigger>
-      <DialogContent className={cn("!top-auto !right-0 !bottom-0 !left-0 !translate-x-0 !translate-y-0 !max-w-none md:!max-w-[30rem] md:!mx-auto", styles.sheet)} aria-modal="true"
+      <DialogContent className={cn("!top-auto !right-0 !bottom-0 !left-0 !translate-x-0 !translate-y-0 !animate-none !max-w-none md:!max-w-[30rem] md:!mx-auto", styles.sheet)} aria-modal="true"
         onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -207,7 +207,7 @@ export function CompactNavigation({ pathname, dueCount, moreSections, ownerAvail
           </>
         ) : undefined}>
         {(prepare) => moreSections.map((section) => (
-          <div className={styles.sheetGroup} key={section.id}>
+          <div className={cn(styles.sheetGroup, styles.moreSection)} key={section.id}>
             <h3 className={styles.sectionLabel}>{section.label}</h3>
             <ul className={styles.moreGrid}>
               {section.items.map((item) => <li key={item.href}>

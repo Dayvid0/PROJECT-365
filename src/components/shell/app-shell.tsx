@@ -148,7 +148,7 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
             </div>
           </header>
 
-          <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
+          <main id="main-content" tabIndex={-1} className={`${styles.content} ${styles.main}`}>{children}</main>
         </div>
 
         <CompactNavigation

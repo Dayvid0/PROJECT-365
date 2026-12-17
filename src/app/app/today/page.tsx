@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Check,
   ChevronLeft,
@@ -68,6 +68,11 @@ function TodaySchedule({ now }: { now: number }) {
   const editor = useHabitEditor();
   const opener = useRef<HTMLButtonElement>(null);
   const habitHeading = useRef<HTMLHeadingElement>(null);
+  // Desktop and mobile headings are both mounted (one hidden by CSS). Keep the
+  // fallback focus ref on whichever heading is actually visible.
+  const setHeadingRef = useCallback((node: HTMLHeadingElement | null) => {
+    if (node && node.offsetParent !== null) habitHeading.current = node;
+  }, []);
 
   // Account timezone decides which calendar day the overview represents. Until
   // the profile loads, fall back to the browser's UTC calendar date.
@@ -235,11 +240,12 @@ function TodaySchedule({ now }: { now: number }) {
 
   return (
     <div className={styles.page}>
+      <div className="hidden min-w-0 w-full max-w-full md:grid md:gap-7">
       <HabitsSectionNav />
 
       <header className={styles.todayHead}>
         <div>
-          <h1 ref={habitHeading} tabIndex={-1} className={styles.title}>
+          <h1 ref={setHeadingRef} tabIndex={-1} className={styles.title}>
             {date === accountToday ? "Today" : selectedLabel}
           </h1>
           <p className={styles.subtitle}>
@@ -584,6 +590,214 @@ function TodaySchedule({ now }: { now: number }) {
           <InAppReminders />
         </div>
       ) : null}
+      </div>
+
+      {/* Mobile (<768px) 360px-first stack */}
+      <div className="grid min-w-0 w-full max-w-full gap-4 md:hidden">
+        <HabitsSectionNav />
+
+        <header className="flex min-w-0 w-full max-w-full items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 ref={setHeadingRef} tabIndex={-1} className="font-serif text-[1.875rem] leading-tight font-medium tracking-tight">
+              {date === accountToday ? "Today" : selectedLabel}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {date === accountToday ? selectedLabel : "Small steps count. Rest days count too."}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label="Previous day"
+              onClick={() => setManualDate(addDays(date, -1))}
+              className="flex size-11 items-center justify-center rounded-full border border-border/70 bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+            >
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next day"
+              onClick={() => setManualDate(addDays(date, 1))}
+              className="flex size-11 items-center justify-center rounded-full border border-border/70 bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+            >
+              <ChevronRight className="size-5" aria-hidden="true" />
+            </button>
+            {date !== accountToday ? (
+              <button
+                type="button"
+                onClick={() => setManualDate(accountToday)}
+                className="min-h-11 rounded-full px-3 text-sm font-semibold text-[var(--label-accent)]"
+              >
+                Today
+              </button>
+            ) : null}
+          </div>
+        </header>
+
+        <section aria-label="Today's progress" className="min-w-0 w-full max-w-full space-y-2">
+          <p className="font-serif text-[2.5rem] leading-none font-medium tabular-nums">
+            {loading ? "…" : total ? earned : "0"}
+            <span className="ml-2 font-sans text-sm font-normal text-muted-foreground">
+              {total ? `of ${total} opportunities complete` : unavailable ? "" : "opportunities complete"}
+            </span>
+          </p>
+          <div
+            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            aria-label="Daily completion progress"
+          >
+            <div className="h-full rounded-full bg-[#F2C744] transition-[width] duration-200" style={{ width: `${progress * 100}%` }} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {unavailable
+              ? "Schedule or check-ins unavailable for this date"
+              : loading
+                ? "Loading the schedule and check-ins…"
+                : total
+                  ? `${Math.round(progress * 100)}% · ${Math.max(0, total - earned)} still open`
+                  : "Nothing scheduled for this date"}
+          </p>
+        </section>
+
+        {loading ? (
+          <div role="status" aria-label="Loading today's habits">
+            <RowsSkeleton rows={5} />
+          </div>
+        ) : unavailable ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm text-destructive" role="alert">Schedule or check-ins could not be loaded for this date.</p>
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>Retry</Button>
+          </div>
+        ) : todayHabits.length === 0 ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm text-muted-foreground">No habits are scheduled for this date.</p>
+            <Button variant="outline" className="min-h-11 rounded-xl" asChild>
+              <WorkspaceLink href="/app/habits">Manage habits</WorkspaceLink>
+            </Button>
+          </div>
+        ) : (
+          <>
+            {spotlight ? (
+              <section
+                aria-label="Next up"
+                className="flex min-w-0 w-full max-w-full items-center gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#FBF3DE] dark:bg-[#F2C744]/10">
+                  <StreakFlame className="h-6 w-auto" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-[var(--label-accent)] uppercase">Next up</p>
+                  <p className="mt-0.5 truncate text-base font-semibold">{spotlight.habit.name}</p>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">Keeps your {spotlight.days}-day streak going</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setCell({ habit: spotlight.habit, date });
+                  }}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+                >
+                  Check in
+                </button>
+              </section>
+            ) : null}
+
+            <div className="flex min-w-0 w-full max-w-full items-baseline justify-between gap-2">
+              <h2 className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                To check in · {pendingHabits.length}
+              </h2>
+              <span className="shrink-0 text-xs text-muted-foreground">Streaks first</span>
+            </div>
+
+            <ul className="min-w-0 w-full max-w-full space-y-2">
+              {pendingHabits.map(({ habit, occurrences, status, completed }) => {
+                const streakDays = streakByHabit.get(habit.id);
+                return (
+                  <li key={habit.id} className="min-w-0 w-full max-w-full">
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-label={`${habit.name}: ${statusTextFor(occurrences, status, completed)}${streakDays ? `, ${streakDays} day streak` : ""}`}
+                      onClick={(event) => {
+                        opener.current = event.currentTarget;
+                        setCell({ habit, date });
+                      }}
+                      className="flex min-h-16 w-full min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border/70 bg-card px-3 py-3 text-left shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "flex size-11 shrink-0 items-center justify-center rounded-full border-2",
+                          status === 0.5
+                            ? "border-[var(--label-accent)] bg-[linear-gradient(90deg,var(--label-accent)_50%,transparent_50%)]"
+                            : status === 0
+                              ? "border-destructive"
+                              : "border-[var(--ws-control-outline)]",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-base font-medium">{habit.name}</span>
+                      {streakDays ? (
+                        <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-[var(--label-accent)] tabular-nums">
+                          <StreakFlame className="h-4 w-auto" />
+                          {streakDays}d
+                        </span>
+                      ) : status === 0.5 ? (
+                        <span className="shrink-0 text-xs font-semibold text-[var(--label-accent)]">Partial</span>
+                      ) : status === 0 ? (
+                        <span className="shrink-0 text-xs font-semibold text-destructive">Missed</span>
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {doneHabits.length > 0 ? (
+              <div className="min-w-0 w-full max-w-full">
+                <button
+                  type="button"
+                  aria-expanded={showDone}
+                  onClick={() => setShowDone((value) => !value)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 text-left"
+                >
+                  <span className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    Done · {doneHabits.length}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{showDone ? "Hide ▴" : "Show ▾"}</span>
+                </button>
+                {showDone ? (
+                  <ul className="min-w-0 w-full max-w-full space-y-2">
+                    {doneHabits.map(({ habit, occurrences, completed }) => (
+                      <li key={habit.id} className="min-w-0 w-full max-w-full">
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-label={`${habit.name}: Done${occurrences.length > 1 ? `, ${completed} of ${occurrences.length} check-ins` : ""}`}
+                          onClick={(event) => {
+                            opener.current = event.currentTarget;
+                            setCell({ habit, date });
+                          }}
+                          className="flex min-h-16 w-full min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border/70 bg-card px-3 py-3 text-left shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+                        >
+                          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--label-accent)] text-[var(--primary-foreground)]">
+                            <Check className="size-5" strokeWidth={3} />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-base font-medium text-muted-foreground">{habit.name}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground">Complete</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
 
       <GridCheckInDialog
         userId={userId}

@@ -2,6 +2,7 @@
 
 import { WorkspaceLink } from "@/components/pwa/workspace-link";
 import { usePathname } from "next/navigation";
+import { SectionNav, type SectionNavItem } from "@/components/ui/section-nav";
 import {
   ChevronLeft,
   ChevronRight,
@@ -36,14 +37,25 @@ const SECTIONS = [
   { href: "/app/finance/reports", label: "Reports", icon: TrendingUp },
 ] as const;
 
+const MOBILE_SECTIONS: SectionNavItem[] = SECTIONS.map(({ href, label, icon }) => ({
+  href,
+  label,
+  icon,
+  exact: href === "/app/finance",
+}));
+
 export function FinanceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { period, setPeriod, month, setMonth } = useFinancePeriod();
   const online = useOnlineStatus();
+  const monthLabel = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(
+    new Date(`${month}-01T12:00:00`)
+  );
 
   return (
     <div className={styles.page}>
-      <header className={styles.head}>
+      <div className="hidden md:block">
+        <header className={styles.head}>
         <div>
           <span className={styles.eyebrow}>PRIVATE FINANCE</span>
           <h1 className={styles.title}>Your money, clearly</h1>
@@ -102,22 +114,58 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <nav className={styles.sectionNav} aria-label="Finance sections">
-        {SECTIONS.map(({ href, label, icon: Icon }) => {
-          const active = href === "/app/finance" ? pathname === href : pathname.startsWith(href);
-          return (
-            <WorkspaceLink
-              key={href}
-              href={href}
-              className={cn(styles.sectionLink, active && styles.sectionLinkActive)}
-              aria-current={active ? "page" : undefined}
+        <nav className={styles.sectionNav} aria-label="Finance sections">
+          {SECTIONS.map(({ href, label, icon: Icon }) => {
+            const active = href === "/app/finance" ? pathname === href : pathname.startsWith(href);
+            return (
+              <WorkspaceLink
+                key={href}
+                href={href}
+                className={cn(styles.sectionLink, active && styles.sectionLinkActive)}
+                aria-current={active ? "page" : undefined}
+              >
+                <Icon aria-hidden="true" />
+                <span>{label}</span>
+              </WorkspaceLink>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Mobile (<768px) 360px-first header and section pills */}
+      <div className="mb-4 min-w-0 w-full max-w-full space-y-3 md:hidden">
+        <header className="flex min-w-0 w-full max-w-full items-center justify-between gap-3">
+          <h1 className="min-w-0 font-serif text-[1.875rem] leading-tight font-medium tracking-tight">
+            Finance
+          </h1>
+          <div
+            role="group"
+            aria-label="Finance month page"
+            className="flex shrink-0 items-center gap-0.5 rounded-full border border-border/80 bg-card p-0.5 shadow-sm"
+          >
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => setMonth(shiftFinanceMonth(month, -1))}
+              className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
             >
-              <Icon aria-hidden="true" />
-              <span>{label}</span>
-            </WorkspaceLink>
-          );
-        })}
-      </nav>
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </button>
+            <span className="min-w-[4.75rem] px-1 text-center text-sm font-semibold tabular-nums" aria-live="polite">
+              {monthLabel}
+            </span>
+            <button
+              type="button"
+              aria-label="Next month"
+              onClick={() => setMonth(shiftFinanceMonth(month, 1))}
+              className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+            >
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+        <SectionNav items={MOBILE_SECTIONS} label="Finance sections" />
+      </div>
 
       {!online ? <p className={styles.warning} role="status">Offline: saved finance records are read-only. Reconnect to make changes or load other periods.</p> : null}
       <section aria-label="Finance records">{children}</section>

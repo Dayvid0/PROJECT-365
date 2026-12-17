@@ -22,6 +22,7 @@ import {
   TASK_STATUSES,
   TASK_TRANSITION_ACTIONS,
 } from "@/lib/constants";
+import { JOURNAL_INFLUENCES } from "@/domain/journal";
 
 export const monthSchema = z
   .string()
@@ -750,7 +751,6 @@ export type OverviewQueryInput = z.infer<typeof overviewQuerySchema>;
 const journalTitleSchema = z.string().trim().max(160);
 const journalBodySchema = z.string().trim().min(1, "Journal entry cannot be empty.").max(12000);
 const journalTagSchema = z.string().trim().min(1).max(40);
-const journalTagsSchema = z.array(journalTagSchema).max(12).default([]);
 const journalFeelingSchema = z.enum(["calm", "grateful", "tired", "anxious", "hopeful"]);
 
 export const createJournalEntrySchema = z.object({
@@ -759,6 +759,18 @@ export const createJournalEntrySchema = z.object({
   body: journalBodySchema,
   feeling: journalFeelingSchema.nullable().optional(),
   tags: z.array(journalTagSchema).max(12).optional(),
+  feelings: z.array(journalFeelingSchema).max(5).optional(),
+  feelingIntensity: z.number().int().min(1).max(5).nullable().optional(),
+  energy: z.number().int().min(1).max(5).nullable().optional(),
+  influences: z.array(z.enum(JOURNAL_INFLUENCES)).max(5).optional(),
+  linkedGoalId: z.string().trim().min(1).max(128).nullable().optional(),
+  linkedHabitId: z.string().trim().min(1).max(128).nullable().optional(),
+  isStarred: z.boolean().optional(),
+  isOneLine: z.boolean().optional(),
+  isDraft: z.boolean().optional(),
+  unlockAt: z.string().datetime({ offset: true }).nullable().optional(),
+  version: z.number().int().min(1).optional(),
+  markJournalDone: z.boolean().optional(),
 }).strict();
 
 export const updateJournalEntrySchema = z.object({
@@ -767,6 +779,18 @@ export const updateJournalEntrySchema = z.object({
   body: journalBodySchema.optional(),
   feeling: journalFeelingSchema.nullable().optional(),
   tags: z.array(journalTagSchema).max(12).optional(),
+  feelings: z.array(journalFeelingSchema).max(5).optional(),
+  feelingIntensity: z.number().int().min(1).max(5).nullable().optional(),
+  energy: z.number().int().min(1).max(5).nullable().optional(),
+  influences: z.array(z.enum(JOURNAL_INFLUENCES)).max(5).optional(),
+  linkedGoalId: z.string().trim().min(1).max(128).nullable().optional(),
+  linkedHabitId: z.string().trim().min(1).max(128).nullable().optional(),
+  isStarred: z.boolean().optional(),
+  isOneLine: z.boolean().optional(),
+  isDraft: z.boolean().optional(),
+  unlockAt: z.string().datetime({ offset: true }).nullable().optional(),
+  version: z.number().int().min(1).optional(),
+  markJournalDone: z.boolean().optional(),
 }).strict().refine((v) => Object.keys(v).length > 0, "No changes supplied.");
 
 export const importWeeklyJournalSchema = z.object({

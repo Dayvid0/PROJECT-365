@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useSyncExternalStore, useState, type MouseEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useSyncExternalStore, useState } from "react";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -18,8 +17,6 @@ import {
 } from "lucide-react";
 import { useWorkspaceDisplayName, useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { FinanceAccountsLink, FinanceSummaryContent } from "@/components/finance/finance-summary";
-import { GridCheckInDialog } from "@/components/habits/grid-check-in-dialog";
-import { gridDayStatus } from "@/components/habits/grid-check-in";
 import { QuickAddMenu } from "@/components/overview/quick-add-menu";
 import { Button } from "@/components/ui/button";
 import { StreakFlame } from "@/components/brand/streak-flame";
@@ -30,11 +27,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useOverview } from "@/lib/hooks/use-overview";
 import { useDailyQuote } from "@/lib/hooks/use-daily-quote";
 import { useUpdateTask } from "@/lib/hooks/use-tasks";
-import { useHabits, useLogs, useUpsertLogs } from "@/lib/hooks/use-workspace";
-import { workspaceKeys } from "@/lib/query/query-keys";
 import { BookArt } from "@/lib/reading/book-cover";
-import { scheduledOpportunitiesForRange } from "@/domain/schedule";
-import type { Habit, HabitLog, HabitLogEdit } from "@/domain/types";
 import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { quoteSeed } from "@/lib/quotes/seed";
 import { cn } from "@/lib/utils";
@@ -73,6 +66,11 @@ function fmtDate(dateKey: string): string {
   return new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
 }
 
+function fmtMobileDate(dateKey: string): string {
+  const date = new Date(`${dateKey}T12:00:00`);
+  return new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" }).format(date);
+}
+
 function fmtShortDate(dateKey: string): string {
   const date = new Date(`${dateKey}T12:00:00`);
   return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(date);
@@ -99,9 +97,9 @@ function plannerDayHref(date: string): string {
   return `/app/planner?view=day&date=${encodeURIComponent(date)}`;
 }
 
-function PulseTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function PulseTile({ label, value, sub, className }: { label: string; value: string; sub?: string; className?: string }) {
   return (
-    <div className={styles.pulseTile}>
+    <div className={cn(styles.pulseTile, className)}>
       <dt className={styles.pulseLabel}>{label}</dt>
       <dd className={styles.pulseValue}>{value}</dd>
       {sub ? <dd className={styles.pulseSub}>{sub}</dd> : null}
@@ -131,23 +129,10 @@ export default function OverviewPage() {
   const updateTask = useUpdateTask(userId);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
-  const queryClient = useQueryClient();
-  const workspace = useHabits(userId);
-  const todayMonth = today.slice(0, 7);
-  const {
-    logs: todayLogs,
-    isLoading: todayLogsLoading,
-    isError: todayLogsError,
-    refetch: refetchTodayLogs,
-  } = useLogs(userId, todayMonth, Boolean(today));
-  const upsertLogs = useUpsertLogs(userId);
-  const [checkingHabitId, setCheckingHabitId] = useState<string | null>(null);
-  const [checkInCell, setCheckInCell] = useState<{ habit: Habit; date: string } | null>(null);
-  const mobileHabitOpener = useRef<HTMLButtonElement | null>(null);
-  const mobileHeading = useRef<HTMLHeadingElement | null>(null);
 
   const name = displayName?.trim();
   const dateLabel = today ? fmtDate(today) : "Loading date…";
+  const mobileDateLabel = today ? fmtMobileDate(today) : "Loading date…";
 
   // Time-of-day greeting, restored per owner. It is client-only (browser
   // local hour), so it renders after mount: server and first client markup
@@ -212,73 +197,6 @@ export default function OverviewPage() {
   const focusWeekTotal = focusWeek.reduce((sum, day) => sum + day.seconds, 0);
   const focusWeekMax = Math.max(0, ...focusWeek.map((day) => day.seconds));
 
-  // Mobile Overview (<768px) derives its open check-in list from the same
-  // cached workspace queries as Today, so it never fabricates measured values.
-  const mobileStreakByHabit = new Map((pulse?.streaks ?? []).map((streak) => [streak.habitId, streak.currentStreakDays]));
-  const mobileActiveIds = new Set(workspace.habits.filter((habit) => habit.isActive).map((habit) => habit.id));
-  const mobileActiveSchedules = workspace.schedules.filter((schedule) => mobileActiveIds.has(schedule.habitId));
-  const mobileDue = today
-    ? scheduledOpportunitiesForRange(mobileActiveSchedules, workspace.exceptions, today, today)
-    : [];
-  const mobileHabitById = new Map(workspace.habits.map((habit) => [habit.id, habit]));
-  const mobileDueByHabit = new Map<string, number[]>();
-  for (const opportunity of mobileDue) {
-    const list = mobileDueByHabit.get(opportunity.habitId) ?? [];
-    list.push(opportunity.occurrence);
-    mobileDueByHabit.set(opportunity.habitId, list);
-  }
-  const mobileScheduledHabits = [...mobileDueByHabit.entries()]
-    .map(([habitId, occurrences]) => {
-      const habit = mobileHabitById.get(habitId);
-      if (!habit) return null;
-      const habitLogs = todayLogs.filter((log) => log.habitId === habitId && log.date === today);
-      const status = gridDayStatus(occurrences, habitLogs);
-      return {
-        habit,
-        occurrences,
-        status,
-        streakDays: mobileStreakByHabit.get(habitId) ?? 0,
-      };
-    })
-    .filter((item): item is NonNullable<typeof item> => Boolean(item))
-    .sort((a, b) => b.streakDays - a.streakDays || a.habit.order - b.habit.order || a.habit.name.localeCompare(b.habit.name));
-  const mobileOpenHabits = mobileScheduledHabits.filter((item) => item.status !== 1);
-  const mobileHabitsLoading = workspace.isLoading || (Boolean(today) && todayLogsLoading);
-  const mobileHabitsUnavailable = workspace.isError || (Boolean(today) && todayLogsError);
-
-  async function checkInHabit(habit: Habit) {
-    if (!today || checkingHabitId) return;
-    const existing = todayLogs.find(
-      (log) => log.habitId === habit.id && log.date === today && (log.occurrence ?? 1) === 1,
-    );
-    const updatedAt = new Date().toISOString();
-    const edit: HabitLogEdit = {
-      habitId: habit.id,
-      date: today,
-      occurrence: 1,
-      updatedAt,
-      status: 1,
-      ...(existing?.version !== undefined ? { baseVersion: existing.version } : {}),
-    };
-    const log: HabitLog = { ...(existing ?? {}), ...edit, status: 1 };
-    setCheckingHabitId(habit.id);
-    try {
-      await upsertLogs.mutateAsync({ month: today.slice(0, 7), updates: [{ edit, log }] });
-      celebrateCompletion({ emoji: "🔥", label: `${habit.name} complete` });
-      void queryClient.invalidateQueries({ queryKey: workspaceKeys.overview(userId, today) });
-    } catch {
-      // useUpsertLogs surfaces the error toast and rolls back the optimistic update.
-    } finally {
-      setCheckingHabitId(null);
-    }
-  }
-
-  function openHabitCheckIn(event: MouseEvent<HTMLButtonElement>, habit: Habit) {
-    if (!today) return;
-    mobileHabitOpener.current = event.currentTarget;
-    setCheckInCell({ habit, date: today });
-  }
-
   const overdue = tasks ? tasks.overdue.filter((t) => t.status !== "completed" && t.status !== "cancelled") : [];
   const overdueIds = new Set(overdue.map((t) => t.id));
   const dueToday = tasks ? tasks.today.filter((t) => t.status !== "completed" && t.status !== "cancelled" && t.dueOn === today && !overdueIds.has(t.id)) : [];
@@ -323,20 +241,23 @@ export default function OverviewPage() {
 
   return (
     <div className={styles.page}>
-      <div className="grid gap-4 md:hidden">
-        <h1 ref={mobileHeading} className={styles.mobileGreeting}>
-          {greeting ?? "Overview"}
-        </h1>
+      <div className="grid grid-cols-1 gap-4 min-w-0 w-full max-w-full md:hidden">
+        <header className="min-w-0 w-full max-w-full">
+          <p className="text-xs font-medium text-muted-foreground">{mobileDateLabel}</p>
+          <h1 className={cn(styles.mobileGreeting, "mt-0.5")}>
+            {greeting ?? "Overview"}
+          </h1>
+        </header>
 
         {showLoading ? (
-          <div aria-busy="true" aria-label="Loading overview" className="grid gap-3.5">
+          <div aria-busy="true" aria-label="Loading overview" className="grid min-w-0 w-full max-w-full gap-3.5">
             <Skeleton aria-hidden="true" className="h-32 rounded-2xl" />
             <Skeleton aria-hidden="true" className="h-24 rounded-2xl" />
             <Skeleton aria-hidden="true" className="h-20 rounded-2xl" />
             <Skeleton aria-hidden="true" className="h-28 rounded-2xl" />
           </div>
         ) : showFullError ? (
-          <Card className="rounded-2xl border-border/70">
+          <Card className="min-w-0 w-full max-w-full overflow-hidden rounded-2xl border-border/70">
             <CardContent className="space-y-3 p-4">
               <p className="text-sm text-destructive" role="alert">Could not load this overview: {errorMessage(error)}</p>
               <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => void refetch()}>Retry</Button>
@@ -348,7 +269,7 @@ export default function OverviewPage() {
 
             <section
               aria-label="Today's habits"
-              className="space-y-3.5 rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+              className="min-w-0 w-full max-w-full space-y-4 overflow-hidden rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
             >
               <div className="flex items-center gap-3.5">
                 <div
@@ -399,12 +320,21 @@ export default function OverviewPage() {
               >
                 Check in habits
               </Link>
+              {today && dailyQuote ? (
+                <p className="border-t border-border/70 pt-3 text-sm leading-relaxed">
+                  <span className={styles.quoteText}>“{dailyQuote.text}”</span>{" "}
+                  <span className={styles.quoteCredit}>
+                    {dailyQuote.author} ·{" "}
+                    <a href={dailyQuote.attributionUrl} target="_blank" rel="noreferrer" className={styles.inlineLink}>QuoteSlate</a>
+                  </span>
+                </p>
+              ) : null}
             </section>
 
             {reading?.current ? (
               <Link
                 href="/app/reading"
-                className="flex w-full items-center gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+                className="flex min-w-0 w-full max-w-full items-center gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
               >
                 <div className="h-16 w-11 shrink-0 overflow-hidden rounded-md bg-muted">
                   <BookArt
@@ -444,7 +374,7 @@ export default function OverviewPage() {
             {topStreak ? (
               <section
                 aria-label="Current streak"
-                className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-[#FBF8EF] px-4 py-3.5 dark:bg-card"
+                className="flex min-w-0 w-full max-w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border border-border/70 bg-[#FBF8EF] px-4 py-3.5 dark:bg-card"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -462,82 +392,178 @@ export default function OverviewPage() {
               </section>
             ) : null}
 
-            <section aria-labelledby="mobile-to-check-in-heading" className="space-y-2.5">
-              <h2
-                id="mobile-to-check-in-heading"
-                className="px-1 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
-              >
-                TO CHECK IN
-              </h2>
-              {mobileHabitsUnavailable ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm">
-                  <p className="text-sm text-muted-foreground">Habits unavailable right now.</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      void workspace.refetch();
-                      void refetchTodayLogs();
-                    }}
-                  >
-                    Retry
-                  </Button>
+            {pulse ? (
+              <dl className="grid min-w-0 w-full max-w-full grid-cols-2 gap-3">
+                <PulseTile
+                  className="min-w-0 w-full max-w-full overflow-hidden"
+                  label="Tasks today"
+                  value={`${pulse.today.tasksCompleted} done`}
+                  sub={`${pulse.today.tasksDueOpen} open due${pulse.overdueTaskCount > 0 ? ` · ${pulse.overdueTaskCount} overdue` : ""}`}
+                />
+                <PulseTile
+                  className="min-w-0 w-full max-w-full overflow-hidden"
+                  label="Focus today"
+                  value={fmtDuration(pulse.today.focusSeconds)}
+                  sub={`${fmtDuration(pulse.last7Days.focusSeconds)} this week`}
+                />
+                <PulseTile
+                  className="min-w-0 w-full max-w-full overflow-hidden"
+                  label="Habits this week"
+                  value={pulse.last7Days.habitRatePercent != null ? `${pulse.last7Days.habitRatePercent}%` : "—"}
+                  sub={
+                    pulse.last7Days.habitsScheduled > 0
+                      ? `${pulse.last7Days.habitsCompleted} of ${pulse.last7Days.habitsScheduled} completed${
+                          weekRateDelta == null
+                            ? ""
+                            : weekRateDelta > 0
+                              ? ` · up ${weekRateDelta} pts vs prior week`
+                              : weekRateDelta < 0
+                                ? ` · down ${-weekRateDelta} pts vs prior week`
+                                : " · same as prior week"
+                        }`
+                      : "No habits scheduled this week"
+                  }
+                />
+                <PulseTile
+                  className="min-w-0 w-full max-w-full overflow-hidden"
+                  label="Reading this week"
+                  value={`${pulse.last7Days.readingPages} ${pulse.last7Days.readingPages === 1 ? "page" : "pages"}`}
+                  sub={`${pulse.last7Days.readingMinutes} min read`}
+                />
+              </dl>
+            ) : null}
+
+            <section
+              aria-label="Today's schedule and deadlines"
+              className="min-w-0 w-full max-w-full space-y-4 overflow-hidden rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+            >
+              <SectionHeading title="Today's schedule & deadlines" />
+              <div className="min-w-0 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Today&apos;s schedule</h3>
+                  <Link href={plannerDayHref(today)} className={cn(styles.inlineLink, "text-sm")}>
+                    Open {today ? fmtShortDate(today) : "today"} in Planner
+                  </Link>
                 </div>
-              ) : mobileHabitsLoading ? (
-                <div aria-busy="true" aria-label="Loading today's habits" className="space-y-2">
-                  <Skeleton className="h-14 rounded-2xl" />
-                  <Skeleton className="h-14 rounded-2xl" />
-                </div>
-              ) : mobileScheduledHabits.length === 0 ? (
-                <div className="flex min-h-14 items-center rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm">
-                  <p className="text-sm text-muted-foreground">No habits scheduled for today</p>
-                </div>
-              ) : mobileOpenHabits.length === 0 ? (
-                <div className="flex min-h-14 items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-[#F2C744] text-[#1C1B18]"
-                  >
-                    <Check className="size-3.5" strokeWidth={3} />
-                  </span>
-                  <p className="text-sm font-medium">All habits checked in for today</p>
-                </div>
-              ) : (
-                <ul className="space-y-2">
-                  {mobileOpenHabits.map(({ habit, occurrences, streakDays }) => {
-                    const simpleCheckIn = habit.kind === "check_in" && occurrences.length === 1;
-                    return (
-                      <li
-                        key={habit.id}
-                        className="flex min-h-14 items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm"
-                      >
-                        <button
-                          type="button"
-                          aria-haspopup={simpleCheckIn ? undefined : "dialog"}
-                          aria-label={simpleCheckIn ? `Check in ${habit.name}` : `Open check-in for ${habit.name}`}
-                          disabled={simpleCheckIn && checkingHabitId === habit.id}
-                          onClick={(event) => {
-                            if (simpleCheckIn) void checkInHabit(habit);
-                            else openHabitCheckIn(event, habit);
-                          }}
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-60"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="block size-[22px] rounded-full border-2 border-muted-foreground/45"
-                          />
-                        </button>
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{habit.name}</span>
-                        {streakDays > 0 ? (
-                          <span className="shrink-0 text-xs font-semibold text-[#a15c07] tabular-nums dark:text-[#F2C744]">
-                            {streakDays}d
-                          </span>
-                        ) : null}
+                {plannerUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Schedule unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : visibleSchedule.length === 0 ? (
+                  <div className={styles.dashedBox}>
+                    <p>No tasks or events scheduled. Your day is open.</p>
+                  </div>
+                ) : (
+                  <ol className={styles.scheduleList}>
+                    {schedulePreview.map((item) => {
+                      const done = (item.kind === "task" && item.status === "completed") || (item.kind === "habit" && item.status === 1);
+                      const partial = item.kind === "habit" && item.status === 0.5;
+                      const time = item.isAllDay || item.startMinute == null ? "All day" : fmtTime(item.startMinute);
+                      const end = !item.isAllDay && item.endMinute != null ? fmtTime(item.endMinute) : null;
+                      const state = item.kind === "task"
+                        ? (item.status === "completed" ? "Completed" : item.status === "in_progress" ? "In progress" : "Open")
+                        : item.kind === "habit"
+                          ? (item.status === 1 ? "Complete" : item.status === 0.5 ? "Partial" : "Not checked in")
+                          : null;
+                      const meta = item.kind === "task"
+                        ? `Task · ${state}`
+                        : item.kind === "habit"
+                          ? `Habit · ${state}`
+                          : item.location
+                            ? `Event · ${item.location}`
+                            : "Event";
+                      return (
+                        <li key={item.key} className={styles.scheduleRow}>
+                          <div className={styles.timeBlock}>
+                            <p className={styles.timePrimary}>{time}</p>
+                            {end ? <p className={styles.timeSecondary}>{end}</p> : null}
+                          </div>
+                          <div className="min-w-0">
+                            <div className={styles.titleRow}>
+                              <span aria-hidden="true" className={cn(styles.statusMarker, done ? styles.statusDone : partial ? styles.statusPartial : styles.statusOpen)} />
+                              <div className="min-w-0">
+                                <p className={cn(styles.itemTitle, done && styles.itemTitleDone)}>{item.title}</p>
+                                <p className={styles.itemMeta}>
+                                  {meta}
+                                  {item.kind === "task" && (item.priority === "high" || item.priority === "urgent") ? ` · ${item.priority} priority` : ""}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className={styles.actionStack}>
+                            {item.kind === "task" ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`${item.status === "completed" ? "Reopen" : "Complete"} ${item.title}`}
+                                disabled={pendingTaskId === item.id}
+                                onClick={() => void toggleTask(item.id, item.status, item.title)}
+                              >
+                                {item.status === "completed" ? <RotateCcw className="size-4" /> : <Circle className="size-4" />}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+                {scheduleOverflow > 0 ? <p className="text-sm text-muted-foreground">+{scheduleOverflow} more in planner.</p> : null}
+                {planner && allDayHabits.length > 0 ? (
+                  <div className={styles.allDayStrip}>
+                    <span className="text-muted-foreground">
+                      <span className="font-medium text-foreground">{allDayHabits.length}</span> all-day habit{allDayHabits.length === 1 ? "" : "s"} scheduled
+                    </span>
+                    <Link href="/app/today" className={styles.inlineLink}>Check in</Link>
+                  </div>
+                ) : null}
+                {taskError ? <p className="text-sm text-destructive" role="alert">{taskError}</p> : null}
+                {pendingTaskId ? <p className="text-sm text-muted-foreground" role="status">Saving…</p> : null}
+              </div>
+              <div className="min-w-0 space-y-3 border-t border-border/70 pt-4">
+                <h3 className="text-sm font-semibold">Deadlines</h3>
+                {tasksUnavailable ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Tasks unavailable right now.</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+                  </div>
+                ) : overdue.length === 0 && dueToday.length === 0 ? (
+                  <div className={styles.allClear}>
+                    <span className={styles.allClearIcon} aria-hidden="true"><Check className="size-4" strokeWidth={3} /></span>
+                    <div>
+                      <p className={styles.allClearTitle}>All clear</p>
+                      <p className={styles.allClearSub}>No overdue or due-today tasks.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <ul className={styles.deadlineList}>
+                    {overdue.map((task) => (
+                      <li key={task.id} className={styles.deadlineRow}>
+                        <div className="min-w-0">
+                          <Link href={`/app/tasks/${task.id}`} className={cn(styles.itemTitle, "block hover:underline")}>{task.title}</Link>
+                          <p className={cn(styles.deadlineMeta, styles.overdue)}>Overdue · {task.dueOn ?? task.scheduledOn ?? "No date"}</p>
+                        </div>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Complete ${task.title}`} disabled={pendingTaskId === task.id} onClick={() => void toggleTask(task.id, task.status, task.title)}>
+                          <Circle className="size-4" />
+                        </Button>
                       </li>
-                    );
-                  })}
-                </ul>
-              )}
+                    ))}
+                    {dueToday.map((task) => (
+                      <li key={task.id} className={styles.deadlineRow}>
+                        <div className="min-w-0">
+                          <Link href={`/app/tasks/${task.id}`} className={cn(styles.itemTitle, "block hover:underline")}>{task.title}</Link>
+                          <p className={cn(styles.deadlineMeta, styles.dueToday)}>Due today</p>
+                        </div>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Complete ${task.title}`} disabled={pendingTaskId === task.id} onClick={() => void toggleTask(task.id, task.status, task.title)}>
+                          <Circle className="size-4" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </section>
           </>
         )}
@@ -1242,16 +1268,6 @@ export default function OverviewPage() {
         </>
       )}
       </div>
-      <GridCheckInDialog
-        userId={userId}
-        selection={checkInCell}
-        logs={todayLogs}
-        schedules={workspace.schedules}
-        exceptions={workspace.exceptions}
-        opener={mobileHabitOpener}
-        fallbackFocus={mobileHeading}
-        onClose={() => setCheckInCell(null)}
-      />
     </div>
   );
 }

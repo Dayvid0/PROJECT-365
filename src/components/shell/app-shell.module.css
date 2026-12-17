@@ -1,6 +1,9 @@
 .shell {
+  min-width: 0;
+  max-width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
+  overflow-x: clip;
   background-color: var(--ws-canvas);
   /* Owner-restored workspace backdrop (WP11.1 had removed it local-only
      for the zero-backdrop budget; production keeps the dawn-hills image
@@ -210,7 +213,17 @@
   text-align: center;
 }
 
-.column { min-width: 0; }
+.column {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.main {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
 
 .topbar {
   display: flex;
@@ -266,7 +279,9 @@
 .content {
   container-type: inline-size;
   width: 100%;
-  max-width: var(--ws-content-max);
+  min-width: 0;
+  max-width: min(100%, var(--ws-content-max));
+  overflow-x: clip;
   margin-inline: auto;
   /* Occupied bar space (measured, incl. float gap) + 2rem ≈ 104px total so the
      last row of any list clears the floating translucent bar. */
@@ -281,15 +296,18 @@
 
 .compactNav {
   position: fixed;
-  bottom: calc(.625rem + env(safe-area-inset-bottom));
-  inset-inline: max(.75rem, env(safe-area-inset-left)) max(.75rem, env(safe-area-inset-right));
+  bottom: max(0.875rem, calc(0.625rem + env(safe-area-inset-bottom)));
+  left: 0.75rem;
+  right: 0.75rem;
+  width: auto;
+  max-width: 32rem;
+  margin-inline: auto;
+  box-sizing: border-box;
   z-index: var(--ws-z-chrome);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: stretch;
   gap: .25rem;
-  max-inline-size: 32rem;
-  margin-inline: auto;
   min-height: var(--ws-control-touch);
   padding: .375rem;
   border: 1px solid rgb(255 255 255 / 45%);
@@ -364,10 +382,11 @@
   left: 0;
   right: 0;
   inset-inline: 0;
-  translate: none;
-  transform: none;
+  translate: none !important;
+  transform: none !important;
   width: 100%;
   margin-inline: auto;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -376,7 +395,7 @@
      otherwise snap taps in the minimum viewport gutter into the header. */
   max-height: calc(var(--ws-dialog-height) - 1.5rem);
   padding: 0;
-  animation: none;
+  animation: none !important;
 }
 
 .sheetHandle {
@@ -406,7 +425,8 @@
   border-top: 1px solid var(--ws-divider);
 }
 
-.sheetGroup .sectionLabel {
+.sheetGroup .sectionLabel,
+.moreSection .sectionLabel {
   margin-block: 0 .5rem;
   padding-inline: .125rem;
 }
@@ -454,11 +474,19 @@
   padding: 0;
 }
 
+.moreGrid > li {
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
 .moreTile {
   display: flex;
   position: relative;
   width: 100%;
+  min-width: 0;
   min-height: 3.25rem;
+  box-sizing: border-box;
   align-items: center;
   gap: .625rem;
   padding: .625rem .75rem;
@@ -472,7 +500,16 @@
   text-align: start;
   text-decoration: none;
   overflow-wrap: anywhere;
+  overflow: hidden;
   transition: background-color .12s ease, border-color .12s ease;
+}
+
+.moreTile > span:first-of-type {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .moreTile svg {
@@ -637,19 +674,24 @@
   }
 
   .sheet {
+    position: fixed;
     top: auto;
     left: 0;
     right: 0;
     inset-inline: 0;
     bottom: 0;
-    translate: none;
-    transform: none;
+    translate: none !important;
+    transform: none !important;
     width: 100%;
     max-width: 100%;
-    margin-inline: 0;
+    margin: 0;
+    box-sizing: border-box;
+    padding-inline: 1rem;
+    overflow-x: hidden;
     border-radius: 1.5rem 1.5rem 0 0;
     border-bottom: 0;
     padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    animation: none !important;
   }
 
   .sheetHandle {

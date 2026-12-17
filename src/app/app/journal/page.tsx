@@ -1,487 +1,1275 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, Trash2 } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Download, Ellipsis, Focus, Lock, Mail, Mic, Plus, Search, Trash2 } from "lucide-react";
+import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useWorkspaceNavigation } from "@/components/providers/workspace-navigation";
-import { Button } from "@/components/ui/button";
-import { RowsSkeleton } from "@/components/ui/page-skeletons";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  JournalComposer,
+  JournalComposerSheet,
+  type JournalComposerController,
+} from "@/components/journal/journal-composer";
+import { JournalArchive } from "@/components/journal/journal-archive";
+import {
+  DesktopSearchFiltersCard,
+  MobileSearchFiltersSheet,
+  createDefaultJournalFilters,
+  hasActiveJournalFilters,
+  toArchiveFilters,
+  type JournalFilterState,
+} from "@/components/journal/journal-search-filters";
+import { JournalHeatmap } from "@/components/journal/journal-heatmap";
+import { JournalWeeklyMood } from "@/components/journal/journal-weekly-mood";
+import {
+  JournalEntryViewer,
+  JournalExportDialog,
+  JournalInsightsCard,
+  JournalOnThisDayCard,
+  JournalPinUnlockScreen,
+  JournalPrivacySettingsDialog,
+} from "@/components/journal/journal-panels";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { useCreateJournalEntry, useDeleteJournalEntry, useImportWeeklyJournal, useJournal, useUpdateJournalEntry } from "@/lib/hooks/use-journal";
-import { useHabits, useUpdatePreferences } from "@/lib/hooks/use-workspace";
+import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Switch } from "@/components/ui/switch";
-import { celebrateCompletion } from "@/lib/rewards/celebrate";
-import { JOURNAL_FEELINGS, type JournalEntry, type JournalFeeling } from "@/domain/journal";
-import { errorMessage } from "@/lib/api";
-import { isDirtyJournal, journalEditor, type JournalFields } from "@/lib/journal-editor";
+import {
+  JOURNAL_FEELINGS,
+  JOURNAL_INFLUENCES,
+  type JournalArchiveResult,
+  type JournalEntry,
+  type JournalFeeling,
+  type JournalInfluence,
+  type JournalLockStatus,
+  type JournalSettings,
+  type JournalYearSummary,
+} from "@/domain/journal";
+import { WorkspaceHttpError, errorMessage } from "@/lib/api";
+import {
+  useDeleteJournalEntry,
+  useImportWeeklyJournal,
+  useJournal,
+  useJournalArchive,
+  useJournalLockStatus,
+  useJournalSettings,
+  useJournalSummary,
+  useLockJournal,
+  useUpdateJournalSettings,
+} from "@/lib/hooks/use-journal";
+import { workspaceKeys } from "@/lib/query/query-keys";
 import { cn } from "@/lib/utils";
 import styles from "@/components/tracking/tracking.module.css";
-import { GrowSectionNav } from "@/components/grow/grow-section-nav";
-import { PageHeader } from "@/components/ui/page-header";
 import { useJournalBrowserExit } from "./use-journal-browser-exit";
 
-function localDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-function parseTags(v: string): string[] { return v.split(",").map(s => s.trim()).filter(Boolean); }
+/* -------------------------------------------------------------------------- */
+/*                                  Helpers                                   */
+/* -------------------------------------------------------------------------- */
 
-function fmtEntryDate(dateKey: string): string {
-  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(
-    new Date(`${dateKey.slice(0, 10)}T12:00:00`)
+function localDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/** Match the <768px breakpoint; safely false in environments without matchMedia. */
+function useIsMobile(): boolean {
+  const subscribe = useCallback((onChange: () => void) => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+    const mql = window.matchMedia("(max-width: 47.99rem)");
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  const getSnapshot = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 47.99rem)").matches;
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
+}
+
+function isJournalLockedError(error: unknown): boolean {
+  return (
+    error instanceof WorkspaceHttpError &&
+    (error.status === 423 || error.code === "JOURNAL_LOCKED")
   );
 }
 
-const JOURNAL_PROMPT = "What gave you energy today?";
+function isSummaryShape(value: unknown): value is JournalYearSummary {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.year === "number" &&
+    Array.isArray(record.days) &&
+    Array.isArray(record.months) &&
+    Array.isArray(record.weeklyMood) &&
+    Array.isArray(record.availableYears)
+  );
+}
+
+function isArchiveShape(value: unknown): value is JournalArchiveResult {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return Array.isArray(record.items) && typeof record.facets === "object" && record.facets !== null;
+}
+
+function asLockStatus(value: unknown): JournalLockStatus | null {
+  return value && typeof value === "object" && "locked" in value
+    ? (value as JournalLockStatus)
+    : null;
+}
+
+function asSettings(value: unknown): JournalSettings | null {
+  return value && typeof value === "object" && "hasPin" in value
+    ? (value as JournalSettings)
+    : null;
+}
+
+function splitList(value: string | null): string[] {
+  if (!value) return [];
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function formatEntryDate(dateKey: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(`${dateKey.slice(0, 10)}T12:00:00`));
+}
 
 function entryDateParts(dateKey: string): { month: string; day: number } {
-  const d = new Date(`${dateKey.slice(0, 10)}T12:00:00`);
-  return { month: d.toLocaleString(undefined, { month: "short" }).toUpperCase(), day: d.getDate() };
+  const date = new Date(`${dateKey.slice(0, 10)}T12:00:00`);
+  return {
+    month: date.toLocaleString(undefined, { month: "short" }).toUpperCase(),
+    day: date.getDate(),
+  };
 }
 
 function journalDayStreak(dates: Iterable<string>): number {
   const set = new Set(dates);
   const cursor = new Date(`${localDate()}T12:00:00`);
-  const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  if (!set.has(key(cursor))) cursor.setDate(cursor.getDate() - 1);
+  const keyOf = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  if (!set.has(keyOf(cursor))) cursor.setDate(cursor.getDate() - 1);
   let streak = 0;
-  while (set.has(key(cursor))) {
+  while (set.has(keyOf(cursor))) {
     streak += 1;
     cursor.setDate(cursor.getDate() - 1);
   }
   return streak;
 }
 
+const ACTION_BUTTON =
+  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const ACTION_BUTTON_ACTIVE =
+  "border-[#E2B72A] bg-[#FBEFC0] text-[#1C1B18] dark:border-[#F2C744] dark:bg-[#F2C744]/20 dark:text-[#F5F1E8]";
+const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
+
+/* -------------------------------------------------------------------------- */
+/*                             Legacy entry list                              */
+/* -------------------------------------------------------------------------- */
+
+function LegacyEntryList({
+  entries,
+  isLoading,
+  isError,
+  query,
+  tag,
+  selectedEntryId,
+  blurPreviews,
+  onSelect,
+  onDelete,
+  deleting,
+}: {
+  entries: JournalEntry[];
+  isLoading: boolean;
+  isError: boolean;
+  query: string;
+  tag: string;
+  selectedEntryId: string | null;
+  blurPreviews: boolean;
+  onSelect: (entry: JournalEntry) => void;
+  onDelete: (entry: JournalEntry) => void;
+  deleting: boolean;
+}) {
+  if (isLoading) return <RowsSkeleton rows={4} />;
+  if (isError) {
+    return <p className="text-sm text-destructive">Could not load journal entries.</p>;
+  }
+  if (entries.length === 0) {
+    return (
+      <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+        {query || tag
+          ? "No entries match this filter."
+          : "No journal entries yet. Start with the page on the left."}
+      </p>
+    );
+  }
+  return (
+    <ul className="min-w-0 space-y-2">
+      {entries.map((entry) => {
+        const isActive = selectedEntryId === entry.id;
+        const parts = entryDateParts(entry.entryDate);
+        return (
+          <li
+            key={entry.id}
+            className={cn(
+              "flex min-w-0 items-start gap-1 rounded-2xl border shadow-sm",
+              isActive
+                ? "border-[var(--label-accent)]/50 bg-[var(--accent-wash)]"
+                : "border-border/70 bg-card",
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => onSelect(entry)}
+              className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <span className="flex w-11 shrink-0 flex-col items-center rounded-xl bg-[var(--accent-wash)] px-1 py-1.5 text-center">
+                <span className="text-[0.625rem] font-bold tracking-[0.12em] text-[var(--label-accent)]">
+                  {parts.month}
+                </span>
+                <span className="font-serif text-xl leading-none font-medium">{parts.day}</span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span
+                  className={cn(
+                    "block truncate text-sm font-semibold",
+                    blurPreviews && BLUR_CLASS,
+                  )}
+                >
+                  {entry.title || "Untitled entry"}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  {formatEntryDate(entry.entryDate)}
+                  {entry.feeling ? ` · ${entry.feeling}` : ""}
+                </span>
+                <span
+                  className={cn(
+                    "mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground",
+                    blurPreviews && BLUR_CLASS,
+                  )}
+                >
+                  {entry.body}
+                </span>
+                {entry.tags.length ? (
+                  <span className="mt-1 block truncate text-xs text-[var(--label-accent)]">
+                    {entry.tags.map((tagName) => `#${tagName}`).join(" ")}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={`Delete ${entry.title || "entry"}`}
+              disabled={deleting}
+              onClick={() => onDelete(entry)}
+              className="mr-1.5 mt-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                   Page                                     */
+/* -------------------------------------------------------------------------- */
+
 export default function JournalPage() {
   const userId = useWorkspaceUserId();
   const navigation = useWorkspaceNavigation();
-  const [q, setQ] = useState(() => navigation?.getJournalDraft()?.query ?? "");
-  const [tag, setTag] = useState(() => navigation?.getJournalDraft()?.tag ?? "");
-  const { data, isLoading, isError } = useJournal(userId, { q: q.trim() || undefined, tag: tag.trim() || undefined });
-  const create = useCreateJournalEntry(userId);
-  const update = useUpdateJournalEntry(userId);
-  const { habits: journalHabits, user: profile } = useHabits(userId);
-  const updatePreferences = useUpdatePreferences(userId);
-  const linkedJournalHabitId = profile?.journalHabitId ?? null;
-  const remove = useDeleteJournalEntry(userId);
-  const importWeekly = useImportWeeklyJournal(userId);
+  const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
 
-  const [editor, setEditor] = useState(() => navigation?.getJournalDraft()?.editor ?? journalEditor(localDate()));
-  const [importWeek, setImportWeek] = useState(() => navigation?.getJournalDraft()?.importWeek ?? localDate());
-  const [pending, setPending] = useState<{ proceed: () => void; opener?: HTMLElement; focusAfter?: () => HTMLElement | null } | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [decisionError, setDecisionError] = useState<string | null>(null);
-  const [saveFailure, setSaveFailure] = useState(0);
-  const inFlight = useRef(false);
-  const leaving = useRef(false);
-  const editorLabel = useRef<HTMLParagraphElement>(null);
-  const saveButton = useRef<HTMLButtonElement>(null);
-  const newEntryButton = useRef<HTMLButtonElement>(null);
-  const decisionFocus = useRef<HTMLElement | null>(null);
-  const keepEditingButton = useRef<HTMLButtonElement>(null);
+  const [filters, setFilters] = useState<JournalFilterState>(() => createDefaultJournalFilters());
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+  const [urlReady, setUrlReady] = useState(false);
 
-  const entries = data?.entries ?? [];
-  const { entryId, fields: { entryDate, title, body, feeling, tags } } = editor;
-  const dayStreak = q.trim() || tag.trim() ? 0 : journalDayStreak(entries.map((e) => e.entryDate));
-  const activeJournalHabits = useMemo(
-    () => [...journalHabits].filter((h) => h.isActive).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)),
-    [journalHabits],
-  );
-  const promptUsed = body.includes(JOURNAL_PROMPT);
-  const dirty = isDirtyJournal(editor);
-  const canSave = dirty && Boolean(entryDate && body.trim());
-  const wordCount = useMemo(() => (body.trim() ? body.trim().split(/\s+/).length : 0), [body]);
-  const saving = create.isPending || update.isPending;
-  const busy = saving || remove.isPending;
+  const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null);
+  const [futureLetterMode, setFutureLetterMode] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [composerDirty, setComposerDirty] = useState(false);
+  const [viewerEntryId, setViewerEntryId] = useState<string | null>(null);
 
-  const requestChange = useCallback((proceed: () => void, opener?: HTMLElement, focusAfter?: () => HTMLElement | null) => {
-    if (inFlight.current) return;
-    if (!dirty) { proceed(); focusAfter?.()?.focus(); return; }
-    setDecisionError(null);
-    setPending((current) => current ?? { proceed, opener, focusAfter });
-  }, [dirty]);
+  const [mobileView, setMobileView] = useState<"home" | "archive" | "insights">("home");
+  const [mobileComposerOpen, setMobileComposerOpen] = useState(false);
+  const [mobileComposerOneLine, setMobileComposerOneLine] = useState(false);
+  const [mobileComposerVoice, setMobileComposerVoice] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const requestExit = useCallback((proceed: () => void, opener?: HTMLElement) => {
-    requestChange(() => {
-      leaving.current = true;
-      navigation?.retainJournalDraft(null);
-      proceed();
-    }, opener);
-  }, [navigation, requestChange]);
-  const isLeaving = useCallback(() => leaving.current, []);
-  useJournalBrowserExit(dirty, isLeaving, requestExit);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importWeek, setImportWeek] = useState(() => localDate());
+  const [importError, setImportError] = useState<string | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
-  useLayoutEffect(() => {
-    navigation?.retainJournalDraft(dirty ? { editor, query: q, tag, importWeek } : null);
-  }, [dirty, editor, importWeek, navigation, q, tag]);
+  const [manualLocked, setManualLocked] = useState(false);
+  const [lockScreenOpen, setLockScreenOpen] = useState(false);
 
-  useLayoutEffect(() => {
-    if (dirty) return navigation?.register((proceed, opener) => requestExit(proceed, opener));
-  }, [dirty, navigation, requestExit]);
+  const composerController = useRef<JournalComposerController | null>(null);
+  const leavingRef = useRef(false);
+  const lastActivityRef = useRef(0);
 
-  // After a failed save, return focus to a stable control (the dialog's
-  // Keep editing button, or the editor's Save button) instead of <body>.
+  /* ------------------------------ URL state ------------------------------ */
+
   useEffect(() => {
-    if (!saveFailure) return;
-    (pending ? keepEditingButton : saveButton).current?.focus();
-  }, [saveFailure, pending]);
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const feelings = splitList(params.get("feelings")).filter((value): value is JournalFeeling =>
+      (JOURNAL_FEELINGS as readonly string[]).includes(value),
+    );
+    const influences = splitList(params.get("influences")).filter(
+      (value): value is JournalInfluence =>
+        (JOURNAL_INFLUENCES as readonly string[]).includes(value),
+    );
+    const from = params.get("from") ?? "";
+    const to = params.get("to") ?? "";
+    const date = params.get("date");
+    const starred = params.get("starred");
+    const month = params.get("month");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrates filter state from the URL once on mount
+    setFilters({
+      ...createDefaultJournalFilters(),
+      q: params.get("q") ?? "",
+      feelings,
+      tags: splitList(params.get("tags")),
+      influences,
+      datePreset: from || to || date ? "custom" : "all",
+      from: from || date || "",
+      to: to || date || "",
+      starredOnly: starred === "1" || starred === "true",
+      month: month || null,
+    });
+    setSelectedDate(date);
+    setUrlReady(true);
+  }, []);
 
-  function changeField(field: keyof JournalFields, value: string) {
-    leaving.current = false;
-    setEditor((current) => ({ ...current, fields: { ...current.fields, [field]: value } }));
-    setSaveError(null);
-  }
+  useEffect(() => {
+    if (!urlReady || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const setOrDelete = (key: string, value: string | null) => {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    };
+    setOrDelete("q", filters.q.trim() || null);
+    setOrDelete("feelings", filters.feelings.length ? filters.feelings.join(",") : null);
+    setOrDelete("tags", filters.tags.length ? filters.tags.join(",") : null);
+    setOrDelete("influences", filters.influences.length ? filters.influences.join(",") : null);
+    setOrDelete("from", filters.datePreset === "custom" ? filters.from || null : null);
+    setOrDelete("to", filters.datePreset === "custom" ? filters.to || null : null);
+    setOrDelete("starred", filters.starredOnly ? "1" : null);
+    setOrDelete("month", filters.month);
+    setOrDelete("date", selectedDate);
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [filters, selectedDate, urlReady]);
 
-  function showEditor(entry?: JournalEntry) {
-    setEditor(journalEditor(localDate(), entry));
-    setSaveError(null);
-  }
+  /* ------------------------------ Queries -------------------------------- */
 
-  function keepEditing() {
-    if (inFlight.current) return;
-    decisionFocus.current = pending?.opener ?? editorLabel.current;
-    setPending(null);
-  }
+  const lockStatusQuery = useJournalLockStatus(userId);
+  const lockStatus = asLockStatus(lockStatusQuery.data);
+  const lockStatusResolved = !lockStatusQuery.isLoading;
+  const baseLocked = manualLocked || lockStatus?.locked === true;
+  const queriesEnabled = lockStatusResolved && !baseLocked;
 
-  async function submit(afterSave?: () => void) {
-    if (!canSave || inFlight.current) return;
-    inFlight.current = true;
-    setSaveError(null);
-    setDecisionError(null);
-    try {
-      const payload = { entryDate, title: title.trim() || null, body: body.trim(), feeling: (feeling || null) as JournalFeeling | null, tags: parseTags(tags) };
-      const { entry } = entryId
-        ? await update.mutateAsync({ id: entryId, ...payload })
-        : await create.mutateAsync(payload);
-      // Use the stored values (including normalized tags) as the new baseline.
-      setEditor(journalEditor(localDate(), entry));
-      navigation?.retainJournalDraft(null);
-      if (linkedJournalHabitId) {
-        celebrateCompletion({ emoji: "📖", label: "Journal saved — habit checked in" });
+  const settingsQuery = useJournalSettings(userId);
+  const settings = asSettings(settingsQuery.data);
+  const blurPreviews = settings?.blurPreviews ?? false;
+
+  const summaryQuery = useJournalSummary(userId, selectedYear, { enabled: queriesEnabled });
+  const summary = isSummaryShape(summaryQuery.data) ? summaryQuery.data : undefined;
+  const summarySettled = summaryQuery.isSuccess || summaryQuery.isError;
+  const legacyMode = summarySettled && !summary;
+
+  const archiveFilters = useMemo(() => toArchiveFilters(filters), [filters]);
+  const archiveQuery = useJournalArchive(userId, archiveFilters, { enabled: queriesEnabled });
+  const archiveResult = isArchiveShape(archiveQuery.data) ? archiveQuery.data : null;
+  const facets = archiveResult?.facets;
+
+  const journalQuery = useJournal(userId, {
+    q: filters.q.trim() || undefined,
+    tag: filters.tags[0] || undefined,
+    enabled: queriesEnabled,
+  });
+  const entries = Array.isArray(journalQuery.data?.entries) ? journalQuery.data.entries : [];
+
+  const removeEntry = useDeleteJournalEntry(userId);
+  const importWeekly = useImportWeeklyJournal(userId);
+  const updateSettings = useUpdateJournalSettings(userId);
+  const { mutate: lockNow } = useLockJournal(userId);
+
+  const lockedByError =
+    isJournalLockedError(summaryQuery.error) ||
+    isJournalLockedError(archiveQuery.error) ||
+    isJournalLockedError(journalQuery.error) ||
+    isJournalLockedError(settingsQuery.error);
+  const lockedGate = baseLocked || lockedByError;
+
+  /* -------------------------- Inactivity auto-lock ----------------------- */
+
+  const autoLockMinutes =
+    lockStatus?.lockTimeoutMinutes ?? settings?.lockTimeoutMinutes ?? 5;
+  const activePinSession = Boolean(lockStatus?.hasPin && !lockedGate);
+
+  useEffect(() => {
+    if (!activePinSession) return;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(
+        () => {
+          setManualLocked(true);
+          setLockScreenOpen(true);
+          lockNow();
+        },
+        Math.max(1, autoLockMinutes) * 60_000,
+      );
+    };
+    schedule();
+    const onActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityRef.current < 1000) return;
+      lastActivityRef.current = now;
+      schedule();
+    };
+    const events: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "keydown",
+      "mousemove",
+      "touchstart",
+      "scroll",
+    ];
+    for (const name of events) window.addEventListener(name, onActivity, { passive: true });
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      for (const name of events) window.removeEventListener(name, onActivity);
+    };
+  }, [activePinSession, autoLockMinutes, lockNow]);
+
+  useEffect(() => {
+    if (!lockedGate) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the server lock screen as soon as the journal is locked
+    setLockScreenOpen(true);
+  }, [lockedGate]);
+
+  /* ---------------------------- Leave guards ----------------------------- */
+
+  const isLeaving = useCallback(() => leavingRef.current, []);
+
+  const handleComposerDirtyChange = useCallback((next: boolean) => {
+    setComposerDirty(next);
+    if (next) leavingRef.current = false;
+  }, []);
+
+  const requestExit = useCallback((proceed: () => void) => {
+    const controller = composerController.current;
+    if (!controller) {
+      leavingRef.current = true;
+      proceed();
+      return;
+    }
+    controller.requestChange(() => {
+      leavingRef.current = true;
+      proceed();
+    });
+  }, []);
+
+  useJournalBrowserExit(composerDirty, isLeaving, requestExit);
+
+  useLayoutEffect(() => {
+    if (!composerDirty || !navigation) return;
+    return navigation.register((proceed) => requestExit(proceed));
+  }, [composerDirty, navigation, requestExit]);
+
+  /* ------------------------------ Actions -------------------------------- */
+
+  const changeEntry = useCallback((next: JournalEntry | null) => {
+    const apply = () => {
+      setSelectedEntry(next);
+      setFutureLetterMode(false);
+    };
+    const controller = composerController.current;
+    if (controller) controller.requestChange(apply);
+    else apply();
+  }, []);
+
+  const startNewEntry = useCallback(() => {
+    changeEntry(null);
+  }, [changeEntry]);
+
+  const handleComposerClose = useCallback(() => {
+    setSelectedEntry(null);
+    setFutureLetterMode(false);
+  }, []);
+
+  const handleComposerSaved = useCallback((saved: JournalEntry) => {
+    setSelectedEntry(saved);
+  }, []);
+
+  const handleFocusModeChange = useCallback((next: boolean) => {
+    setFocusMode(next);
+  }, []);
+
+  const handleJournalLocked = useCallback(() => {
+    setManualLocked(true);
+    setLockScreenOpen(true);
+  }, []);
+
+  const openFutureLetter = useCallback(() => {
+    const apply = () => {
+      setSelectedEntry(null);
+      setFutureLetterMode(true);
+      if (isMobile) setMobileComposerOpen(true);
+    };
+    if (isMobile) {
+      apply();
+      return;
+    }
+    const controller = composerController.current;
+    if (controller) controller.requestChange(apply);
+    else apply();
+  }, [isMobile]);
+
+  const openMobileComposer = useCallback((entry: JournalEntry | null) => {
+    setSelectedEntry(entry);
+    setFutureLetterMode(false);
+    setMobileComposerOneLine(false);
+    setMobileComposerVoice(false);
+    setMobileComposerOpen(true);
+  }, []);
+
+  const openMobileOneLine = useCallback(() => {
+    setSelectedEntry(null);
+    setFutureLetterMode(false);
+    setMobileComposerOneLine(true);
+    setMobileComposerVoice(false);
+    setMobileComposerOpen(true);
+  }, []);
+
+  const openMobileVoice = useCallback(() => {
+    setSelectedEntry(null);
+    setFutureLetterMode(false);
+    setMobileComposerOneLine(false);
+    setMobileComposerVoice(true);
+    setMobileComposerOpen(true);
+  }, []);
+
+  const handleViewerEdit = useCallback(
+    (entry: JournalEntry) => {
+      setViewerEntryId(null);
+      if (isMobile) {
+        setSelectedEntry(entry);
+        setFutureLetterMode(false);
+        setMobileComposerOpen(true);
+        return;
       }
-    } catch (error) {
-      if (afterSave) setDecisionError(errorMessage(error));
-      else setSaveError(errorMessage(error));
-      // The Save button is disabled while in flight, which drops focus to
-      // <body> in browsers. Signal the effect below to restore it.
-      setSaveFailure((count) => count + 1);
+      changeEntry(entry);
+    },
+    [changeEntry, isMobile],
+  );
+
+  const handleSelectDate = useCallback(
+    (date: string) => {
+      setSelectedDate(date);
+      setFilters((previous) => ({
+        ...previous,
+        month: null,
+        datePreset: "custom",
+        from: date,
+        to: date,
+      }));
+      if (isMobile) setMobileView("archive");
+    },
+    [isMobile],
+  );
+
+  const handleSelectMonth = useCallback(
+    (month: string) => {
+      setSelectedDate(null);
+      setFilters((previous) => ({ ...previous, month }));
+      if (isMobile) setMobileView("archive");
+    },
+    [isMobile],
+  );
+
+  const handleToggleBlur = useCallback(() => {
+    updateSettings.mutate({ blurPreviews: !blurPreviews });
+  }, [blurPreviews, updateSettings]);
+
+  const handleLockNow = useCallback(() => {
+    if (!lockStatus?.hasPin) {
+      setSettingsOpen(true);
       return;
-    } finally {
-      inFlight.current = false;
     }
-    afterSave?.();
-  }
+    setManualLocked(true);
+    setLockScreenOpen(true);
+    setViewerEntryId(null);
+    setMobileComposerOpen(false);
+    lockNow();
+  }, [lockNow, lockStatus?.hasPin]);
 
-  function completeDecision() {
-    if (!pending) return;
-    decisionFocus.current = pending.focusAfter?.() ?? null;
-    setPending(null);
-    pending.proceed();
-  }
+  const handleUnlocked = useCallback(() => {
+    setManualLocked(false);
+    setLockScreenOpen(false);
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
+  }, [queryClient, userId]);
 
-  function discardChanges() {
-    if (!pending || inFlight.current) return;
-    setEditor((current) => ({ ...current, fields: current.baseline }));
-    setSaveError(null);
-    navigation?.retainJournalDraft(null);
-    completeDecision();
-  }
+  const handleImport = useCallback(() => {
+    setImportError(null);
+    importWeekly.mutate(importWeek, {
+      onSuccess: () => {
+        setImportOpen(false);
+      },
+      onError: (error) => {
+        setImportError(errorMessage(error));
+      },
+    });
+  }, [importWeek, importWeekly]);
 
-  function removeEntry(entry: JournalEntry) {
-    if (entryId === entry.id && dirty) {
-      setSaveError("Save or close this entry before deleting it.");
-      editorLabel.current?.focus();
-      return;
-    }
-    if (inFlight.current || !window.confirm("Delete this journal entry?")) return;
-    if (entryId !== entry.id) { remove.mutate(entry.id); return; }
-    inFlight.current = true;
-    void remove.mutateAsync(entry.id).then(() => {
-      showEditor();
-      newEntryButton.current?.focus();
-    }).catch((error: unknown) => {
-      setSaveError(errorMessage(error));
-    }).finally(() => { inFlight.current = false; });
-  }
+  const handleDeleteLegacy = useCallback(
+    (entry: JournalEntry) => {
+      if (!window.confirm("Delete this journal entry?")) return;
+      removeEntry.mutate(entry.id, {
+        onSuccess: () => {
+          if (selectedEntry?.id === entry.id) setSelectedEntry(null);
+        },
+      });
+    },
+    [removeEntry, selectedEntry?.id],
+  );
 
-  return (
-    <div className={cn("space-y-6", styles.page)}>
-      <GrowSectionNav />
-      <PageHeader
-        eyebrow="Grow"
-        title="Journal"
-        description="A private place to think. Nothing here is shared."
-        actions={<Button ref={newEntryButton} disabled={busy} onClick={(event) => requestChange(() => showEditor(), event.currentTarget, () => editorLabel.current)}><Plus className="size-4" /> New entry</Button>}
-      />
+  /* ------------------------------ Lock gate ------------------------------ */
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        {/* Writing surface. */}
-        <Card className="self-start">
-          <CardHeader className="gap-3">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <p ref={editorLabel} tabIndex={-1} className="scroll-mt-20 text-[0.6875rem] font-semibold tracking-[0.16em] text-[var(--label-accent)] uppercase">
-                {entryId ? "Editing entry" : "New entry"}
-              </p>
-              <div className="flex flex-col items-end gap-1">
-                <div className="flex flex-wrap items-center justify-end gap-1.5">
-                  {dayStreak > 0 ? (
-                    <span className="rounded-full border border-[var(--label-accent)] bg-[var(--accent-wash)] px-2.5 py-0.5 text-xs font-semibold text-[var(--label-accent)]">
-                      {dayStreak}-day streak
-                    </span>
-                  ) : null}
-                  <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">Private</span>
-                </div>
-                <p role="status" className="text-xs text-muted-foreground">
-                  {saving ? "Saving…" : dirty ? "Unsaved changes" : entryId ? "Saved" : null}
-                </p>
-              </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
-              <Input
-                aria-label="Entry title"
-                value={title}
-                onChange={(e) => changeField("title", e.target.value)}
-                readOnly={busy}
-                placeholder="Title (optional)"
-                maxLength={160}
-                className="h-auto border-0 bg-transparent px-0 font-serif text-2xl font-medium tracking-tight shadow-none focus-visible:ring-0"
-              />
-              <div className="grid gap-1">
-                <Label htmlFor="journal-date" className="text-xs">Date</Label>
-                <Input id="journal-date" type="date" value={entryDate} readOnly={busy} onChange={(e) => changeField("entryDate", e.target.value)} />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Feeling">
-              <span className="mr-1 text-sm text-muted-foreground">Feeling</span>
-              {JOURNAL_FEELINGS.map((f) => {
-                const selected = feeling === f;
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    disabled={busy}
-                    aria-pressed={selected}
-                    onClick={() => changeField("feeling", selected ? "" : f)}
-                    className={cn(
-                      "rounded-full border px-3 py-1 text-sm capitalize transition-colors disabled:opacity-50",
-                      selected
-                        ? "border-[var(--label-accent)] bg-[var(--accent-wash)] font-semibold text-foreground"
-                        : "border-border text-muted-foreground hover:border-[var(--label-accent)] hover:text-foreground",
-                    )}
-                  >
-                    {f}
-                  </button>
-                );
-              })}
-              <span className="rounded-full bg-[var(--accent-wash)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--label-accent)]">New</span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[color-mix(in_oklab,var(--label-accent)_35%,var(--border))] bg-[var(--accent-wash)]/60 px-3 py-2">
-              <p className="text-sm text-foreground">
-                <strong>Prompt</strong> · {JOURNAL_PROMPT}
-              </p>
-              <button
-                type="button"
-                disabled={busy || promptUsed}
-                onClick={() => changeField("body", body.trim() ? `${JOURNAL_PROMPT}\n\n${body}` : `${JOURNAL_PROMPT}\n\n`)}
-                className="text-sm font-semibold text-[var(--label-accent)] underline underline-offset-4 disabled:no-underline disabled:opacity-60"
-              >
-                {promptUsed ? "Added" : "Use prompt"}
-              </button>
-            </div>
-            <Textarea
-              aria-label="Journal entry"
-              value={body}
-              onChange={(e) => changeField("body", e.target.value)}
-              readOnly={busy}
-              placeholder="Start writing…"
-              maxLength={12000}
-              className={cn("min-h-[44vh] resize-y border-0 bg-transparent px-0 text-base leading-[1.75rem] shadow-none focus-visible:ring-0", styles.journalBody)}
-            />
-            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-              <div className="grid min-w-56 flex-1 gap-1.5">
-                <Label htmlFor="journal-tags" className="text-xs">Tags (comma separated)</Label>
-                <Input id="journal-tags" value={tags} readOnly={busy} onChange={(e) => changeField("tags", e.target.value)} placeholder="reflection, work" />
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="grid gap-0.5">
-                  <Label htmlFor="journal-habit-link" className="text-sm font-medium">Mark Journal done when I save</Label>
-                  <p className="text-xs text-muted-foreground">
-                    {activeJournalHabits.length === 0
-                      ? "No habits yet — saving won't check anything in."
-                      : "Counts for that entry's date."}
-                  </p>
-                </div>
-                <Switch
-                  id="journal-habit-link"
-                  checked={Boolean(linkedJournalHabitId)}
-                  disabled={busy || updatePreferences.isPending || activeJournalHabits.length === 0}
-                  onCheckedChange={(checked) => {
-                    if (!checked) {
-                      updatePreferences.mutate({ journalHabitId: null });
-                      return;
-                    }
-                    const pick =
-                      activeJournalHabits.find((h) => /journal/i.test(h.name)) ?? activeJournalHabits[0];
-                    if (pick) updatePreferences.mutate({ journalHabitId: pick.id });
-                  }}
-                  aria-label="Mark Journal habit done when I save"
-                />
-              </div>
-            </div>
-            {saveError ? <p role="alert" className="text-sm text-destructive">{saveError}</p> : null}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
-              <p className="text-xs text-muted-foreground tabular-nums">{wordCount} {wordCount === 1 ? "word" : "words"}</p>
-              <div className="flex gap-2">
-                {entryId ? (
-                  <Button variant="ghost" disabled={busy} onClick={(event) => requestChange(() => showEditor(), event.currentTarget, () => newEntryButton.current)}>Close</Button>
-                ) : null}
-                <Button ref={saveButton} onClick={() => void submit()} disabled={busy || !canSave}>
-                  {entryId ? "Save changes" : "Save entry"}
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* History rail. */}
-        <aside className="space-y-4">
-          <div className="grid gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                aria-label="Search journal"
-                placeholder="Search entries"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Input aria-label="Filter by tag" placeholder="Filter by tag" value={tag} onChange={(e) => setTag(e.target.value)} />
-          </div>
-
-          <Card size="sm">
-            <CardHeader className="gap-1">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="font-serif text-lg font-medium">Entries</h3>
-                <span className="text-xs text-muted-foreground">{entries.length} {entries.length === 1 ? "entry" : "entries"}</span>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-1">
-              {isLoading ? (
-                <RowsSkeleton rows={4} />
-              ) : isError ? (
-                <p className="text-sm text-destructive">Could not load journal entries.</p>
-              ) : entries.length === 0 ? (
-                <p className="py-4 text-sm text-muted-foreground">
-                  {q || tag ? "No entries match this filter." : "No journal entries yet. Start with the page on the left."}
-                </p>
-              ) : (
-                entries.map((entry) => {
-                  const isActive = entryId === entry.id;
-                  return (
-                    <div
-                      key={entry.id}
-                      className={cn(
-                        "group flex items-start gap-1 rounded-lg transition-colors",
-                        isActive ? "bg-[var(--accent-wash)]" : "hover:bg-muted/50"
-                      )}
-                    >
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={(event) => {
-                          if (isActive) editorLabel.current?.focus();
-                          else requestChange(() => showEditor(entry), event.currentTarget, () => editorLabel.current);
-                        }}
-                        className="min-w-0 flex-1 px-2.5 py-2 text-left"
-                      >
-                        <span className="flex items-start gap-3">
-                          <span className="w-9 shrink-0 text-center">
-                            <span className="block text-[0.625rem] font-bold tracking-[0.14em] text-[var(--label-accent)]">{entryDateParts(entry.entryDate).month}</span>
-                            <span className="block font-serif text-2xl leading-none font-medium">{entryDateParts(entry.entryDate).day}</span>
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium">{entry.title || "Untitled entry"}</span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">{fmtEntryDate(entry.entryDate)}{entry.feeling ? ` · ${entry.feeling}` : ""}</span>
-                            <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">{entry.body}</span>
-                            {entry.tags.length ? (
-                              <span className="mt-1 block truncate text-xs text-[var(--label-accent)]">{entry.tags.map((t) => `#${t}`).join(" ")}</span>
-                            ) : null}
-                          </span>
-                        </span>
-                      </button>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className={cn("mt-1.5 mr-1", styles.deleteEntryBtn)}
-                        aria-label={`Delete ${entry.title || "entry"}`}
-                        disabled={busy}
-                        onClick={() => removeEntry(entry)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  );
-                })
-              )}
-            </CardContent>
-          </Card>
-
-          <details className="rounded-xl border border-border/70 px-4 py-3">
-            <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
-              Import from weekly review
-            </summary>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Creates a private entry from an existing weekly reflection. Explicit, no auto-sync.
-            </p>
-            <div className="mt-3 flex flex-wrap items-end gap-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="import-week" className="text-xs">Week date</Label>
-                <Input id="import-week" type="date" value={importWeek} onChange={(e) => setImportWeek(e.target.value)} />
-              </div>
-              <Button variant="outline" onClick={() => importWeekly.mutate(importWeek)} disabled={importWeekly.isPending}>
-                Import
-              </Button>
-            </div>
-          </details>
-        </aside>
+  if (!lockStatusResolved) {
+    return (
+      <div className={cn("space-y-6", styles.page)} aria-busy="true">
+        <GrowSectionNav />
+        <RowsSkeleton rows={5} />
       </div>
+    );
+  }
 
-      <Dialog open={pending !== null} onOpenChange={(open) => { if (!open) keepEditing(); }}>
-        <DialogContent
-          className="max-h-[calc(100dvh-1rem)] overflow-y-auto"
-          showCloseButton={false}
-          onOpenAutoFocus={(event) => { event.preventDefault(); keepEditingButton.current?.focus(); }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const target = decisionFocus.current;
-            decisionFocus.current = null;
-            if (target) (target.isConnected ? target : editorLabel.current)?.focus();
-          }}
-        >
+  if (lockedGate) {
+    return (
+      <div className={cn("space-y-6", styles.page)}>
+        <GrowSectionNav />
+        <div className="mx-auto flex min-h-[60vh] w-full max-w-md flex-col items-center justify-center gap-3 rounded-2xl border border-border/70 bg-card p-6 text-center shadow-sm">
+          <Lock className="size-6 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
+          <h1 className="font-serif text-2xl font-medium">Journal locked</h1>
+          <p className="text-sm text-muted-foreground">
+            Enter your PIN to unlock this private journal.
+          </p>
+          <button
+            type="button"
+            onClick={() => setLockScreenOpen(true)}
+            className="min-h-11 rounded-xl bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAB308]"
+          >
+            Unlock journal
+          </button>
+        </div>
+        <JournalPinUnlockScreen
+          userId={userId}
+          open={lockScreenOpen}
+          onOpenChange={setLockScreenOpen}
+          onUnlocked={handleUnlocked}
+        />
+      </div>
+    );
+  }
+
+  /* ----------------------------- Shared modal ---------------------------- */
+
+  const sharedDialogs = (
+    <>
+      <JournalEntryViewer
+        userId={userId}
+        entryId={viewerEntryId}
+        open={viewerEntryId !== null}
+        onOpenChange={(open) => {
+          if (!open) setViewerEntryId(null);
+        }}
+        onEdit={handleViewerEdit}
+        onDeleted={(deletedId) => {
+          if (selectedEntry?.id === deletedId) setSelectedEntry(null);
+        }}
+        mode={isMobile ? "mobile" : "desktop"}
+      />
+      {isMobile ? (
+        <>
+          <JournalComposerSheet
+            userId={userId}
+            open={mobileComposerOpen}
+            onOpenChange={(open) => {
+              setMobileComposerOpen(open);
+              if (!open) {
+                setSelectedEntry(null);
+                setFutureLetterMode(false);
+                setMobileComposerOneLine(false);
+                setMobileComposerVoice(false);
+              }
+            }}
+            entry={selectedEntry}
+            initialDate={localDate()}
+            initialOneLine={mobileComposerOneLine}
+            initialVoice={mobileComposerVoice}
+            initialLock={futureLetterMode}
+            onSaved={(saved) => {
+              setSelectedEntry(saved);
+              setMobileComposerOpen(false);
+              setMobileComposerOneLine(false);
+              setMobileComposerVoice(false);
+            }}
+            onJournalLocked={handleJournalLocked}
+          />
+          <MobileSearchFiltersSheet
+            userId={userId}
+            open={mobileFiltersOpen}
+            onOpenChange={setMobileFiltersOpen}
+            filters={filters}
+            onChange={setFilters}
+            facets={facets}
+            totalMatching={archiveResult?.totalMatching ?? entries.length}
+            onShowResults={() => setMobileView("archive")}
+          />
+        </>
+      ) : null}
+      <JournalPrivacySettingsDialog
+        userId={userId}
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        onLocked={handleJournalLocked}
+      />
+      <JournalExportDialog userId={userId} open={exportOpen} onOpenChange={setExportOpen} />
+      <Dialog
+        open={importOpen}
+        onOpenChange={(open) => {
+          setImportOpen(open);
+          if (!open) setImportError(null);
+        }}
+      >
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Unsaved journal changes</DialogTitle>
+            <DialogTitle>Import from weekly review</DialogTitle>
             <DialogDescription>
-              Save your changes before continuing, discard them, or keep editing this entry.
-              {!canSave ? " Add a date and some writing before saving." : ""}
+              Creates a private entry from an existing weekly reflection. Explicit, no auto-sync.
             </DialogDescription>
           </DialogHeader>
-          {decisionError ? <p role="alert" className="text-sm text-destructive">{decisionError}</p> : null}
-          <DialogFooter className="sm:flex-wrap">
-            <Button ref={keepEditingButton} variant="outline" disabled={busy} onClick={keepEditing}>Keep editing</Button>
-            <Button variant="ghost" disabled={busy} onClick={discardChanges}>Discard</Button>
-            <Button disabled={busy || !canSave} onClick={() => void submit(completeDecision)}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
+          <div className="grid gap-1.5">
+            <Label htmlFor="import-week" className="text-xs">
+              Week date
+            </Label>
+            <Input
+              id="import-week"
+              type="date"
+              value={importWeek}
+              onChange={(event) => setImportWeek(event.target.value)}
+              className="min-h-11"
+            />
+          </div>
+          {importError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {importError}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setImportOpen(false)}
+              className="min-h-11 rounded-xl border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleImport}
+              disabled={importWeekly.isPending}
+              className="min-h-11 rounded-xl bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAB308] disabled:opacity-50"
+            >
+              {importWeekly.isPending ? "Importing…" : "Import"}
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </>
+  );
+
+  /* --------------------------- Mobile layout ----------------------------- */
+
+  if (isMobile) {
+    const mobileStreak = summary?.currentStreak ?? journalDayStreak(entries.map((entry) => entry.entryDate));
+    const mobileLongest = summary?.longestStreak ?? mobileStreak;
+    const mobileFreezes = summary?.freezesRemaining ?? 0;
+    return (
+      <div className={cn("grid min-w-0 w-full max-w-full gap-4", styles.page)}>
+        <GrowSectionNav />
+        <header className="flex min-w-0 items-center justify-between gap-3">
+          <h1 className="font-serif text-[1.875rem] leading-tight font-medium tracking-tight">Journal</h1>
+          <button
+            type="button"
+            onClick={() => openMobileComposer(null)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18]"
+          >
+            <Plus className="size-4" aria-hidden="true" /> New entry
+          </button>
+        </header>
+        <nav
+          aria-label="Journal views"
+          className="grid grid-cols-3 gap-1 rounded-full border border-border/70 bg-card p-1"
+        >
+          {(["home", "archive", "insights"] as const).map((view) => (
+            <button
+              key={view}
+              type="button"
+              aria-pressed={mobileView === view}
+              onClick={() => setMobileView(view)}
+              className={cn(
+                "min-h-11 rounded-full px-3 text-xs font-semibold capitalize transition-colors",
+                mobileView === view
+                  ? "bg-[#F2C744] text-[#1C1B18]"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {view}
+            </button>
+          ))}
+        </nav>
+
+        {mobileView === "home" ? (
+          <div className="grid min-w-0 gap-4">
+            <section
+              aria-label="Streak and write"
+              className="grid min-w-0 gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+            >
+              <div className="min-w-0">
+                <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                  Current streak
+                </p>
+                <p className="font-serif leading-none font-medium">
+                  <span className="text-4xl text-[#E2B72A] dark:text-[#F2C744]">
+                    {mobileStreak}
+                  </span>{" "}
+                  <span className="text-base font-normal text-muted-foreground">day streak</span>
+                </p>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Longest {mobileLongest} · {mobileFreezes} freezes left
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openMobileComposer(null)}
+                className="min-h-12 w-full rounded-xl bg-[#F2C744] text-[#1C1B18] font-semibold transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+              >
+                Write today&apos;s entry
+              </button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={openMobileOneLine}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  One line
+                </button>
+                <button
+                  type="button"
+                  onClick={openMobileVoice}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <Mic className="size-4" aria-hidden="true" />
+                  Voice
+                </button>
+              </div>
+            </section>
+            {summary ? (
+              <>
+                <JournalHeatmap
+                  summary={summary}
+                  selectedYear={selectedYear}
+                  onYearChange={setSelectedYear}
+                  onSelectDate={handleSelectDate}
+                  onSelectMonth={handleSelectMonth}
+                  mode="mobile"
+                />
+                <JournalWeeklyMood bars={summary.weeklyMood} count={16} compact />
+                <JournalOnThisDayCard
+                  userId={userId}
+                  preview={summary.onThisDay}
+                  onOpenEntry={(entryId) => setViewerEntryId(entryId)}
+                  blurPreviews={blurPreviews}
+                />
+              </>
+            ) : legacyMode ? (
+              <LegacyEntryList
+                entries={entries}
+                isLoading={journalQuery.isLoading}
+                isError={journalQuery.isError}
+                query={filters.q}
+                tag={filters.tags[0] ?? ""}
+                selectedEntryId={selectedEntry?.id ?? null}
+                blurPreviews={blurPreviews}
+                onSelect={(entry) => openMobileComposer(entry)}
+                onDelete={handleDeleteLegacy}
+                deleting={removeEntry.isPending}
+              />
+            ) : (
+              <RowsSkeleton rows={4} />
+            )}
+          </div>
+        ) : null}
+
+        {mobileView === "archive" ? (
+          <div className="grid min-w-0 gap-3">
+            <div className="relative min-w-0">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                aria-label="Search journal"
+                placeholder="Search entries"
+                value={filters.q}
+                onChange={(event) =>
+                  setFilters((previous) => ({ ...previous, q: event.target.value }))
+                }
+                className="min-h-11 min-w-0 pl-9 text-base"
+              />
+            </div>
+            <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Feeling filters">
+              {JOURNAL_FEELINGS.map((feeling) => {
+                const selected = filters.feelings.includes(feeling);
+                return (
+                  <button
+                    key={feeling}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() =>
+                      setFilters((previous) => ({
+                        ...previous,
+                        feelings: selected
+                          ? previous.feelings.filter((item) => item !== feeling)
+                          : [...previous.feelings, feeling],
+                      }))
+                    }
+                    className={cn(
+                      "inline-flex min-h-11 shrink-0 items-center rounded-full border px-3 text-xs font-medium capitalize transition-colors",
+                      selected
+                        ? "border-[#E2B72A] bg-[#FBEFC0] text-[#1C1B18] dark:border-[#F2C744] dark:bg-[#F2C744]/20 dark:text-[#F5F1E8]"
+                        : "border-border bg-card text-muted-foreground",
+                    )}
+                  >
+                    {feeling}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen(true)}
+              className={cn(
+                "inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium",
+                hasActiveJournalFilters(filters) && "border-[#E2B72A]",
+              )}
+            >
+              Filters and date range
+              {hasActiveJournalFilters(filters) ? (
+                <span className="size-2 rounded-full bg-[#E2B72A]" aria-hidden="true" />
+              ) : null}
+            </button>
+            {summary ? (
+              <JournalArchive
+                userId={userId}
+                months={summary.months}
+                filters={filters}
+                onSelectEntry={(entryId) => setViewerEntryId(entryId)}
+                blurPreviews={blurPreviews}
+              />
+            ) : legacyMode ? (
+              <LegacyEntryList
+                entries={entries}
+                isLoading={journalQuery.isLoading}
+                isError={journalQuery.isError}
+                query={filters.q}
+                tag={filters.tags[0] ?? ""}
+                selectedEntryId={selectedEntry?.id ?? null}
+                blurPreviews={blurPreviews}
+                onSelect={(entry) => openMobileComposer(entry)}
+                onDelete={handleDeleteLegacy}
+                deleting={removeEntry.isPending}
+              />
+            ) : (
+              <RowsSkeleton rows={4} />
+            )}
+          </div>
+        ) : null}
+
+        {mobileView === "insights" ? (
+          <div className="grid min-w-0 gap-4">
+            <JournalInsightsCard userId={userId} />
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={openFutureLetter}
+                className="flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-border/70 bg-card p-4 text-left text-sm font-medium shadow-sm"
+              >
+                <Mail className="size-5 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
+                Letters to future self
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportOpen(true)}
+                className="flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-border/70 bg-card p-4 text-left text-sm font-medium shadow-sm"
+              >
+                <Download className="size-5 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
+                Export
+              </button>
+              <button
+                type="button"
+                onClick={handleLockNow}
+                className="flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-border/70 bg-card p-4 text-left text-sm font-medium shadow-sm"
+              >
+                <Lock className="size-5 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
+                Lock with PIN
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-border/70 bg-card p-4 text-left text-sm font-medium shadow-sm"
+              >
+                <Plus className="size-5 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
+                Import from weekly review
+              </button>
+            </div>
+            <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-4 py-2 shadow-sm">
+              <span className="text-sm font-medium">Blur previews</span>
+              <Switch
+                checked={blurPreviews}
+                onCheckedChange={handleToggleBlur}
+                aria-label="Blur previews"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-medium hover:bg-muted"
+            >
+              Privacy &amp; PIN settings
+            </button>
+          </div>
+        ) : null}
+
+        {sharedDialogs}
+      </div>
+    );
+  }
+
+  /* --------------------------- Desktop layout ---------------------------- */
+
+  return (
+    <div className={cn("min-w-0 w-full max-w-full space-y-6", styles.page)}>
+      <GrowSectionNav />
+
+      <header className="flex min-w-0 flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-[var(--label-accent)] uppercase">
+            Grow
+          </p>
+          <h1 className="font-serif text-[2.25rem] leading-tight font-medium tracking-tight">
+            Journal
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            A private place to think. Nothing here is shared.
+          </p>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            aria-pressed={focusMode}
+            onClick={() => composerController.current?.toggleFocusMode()}
+            className={cn(ACTION_BUTTON, focusMode && ACTION_BUTTON_ACTIVE)}
+          >
+            <Focus className="size-3.5" aria-hidden="true" />
+            Focus mode
+          </button>
+          <button type="button" onClick={openFutureLetter} className={ACTION_BUTTON}>
+            <Mail className="size-3.5" aria-hidden="true" />
+            Letters to future self
+          </button>
+          <button type="button" onClick={() => setExportOpen(true)} className={ACTION_BUTTON}>
+            <Download className="size-3.5" aria-hidden="true" />
+            Export
+          </button>
+          <button type="button" onClick={handleLockNow} className={ACTION_BUTTON}>
+            <Lock className="size-3.5" aria-hidden="true" />
+            Lock with PIN
+          </button>
+          <button
+            type="button"
+            aria-pressed={blurPreviews}
+            onClick={handleToggleBlur}
+            className={cn(ACTION_BUTTON, blurPreviews && ACTION_BUTTON_ACTIVE)}
+          >
+            Blur previews
+          </button>
+          <button
+            type="button"
+            onClick={startNewEntry}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            New entry
+          </button>
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="More journal actions"
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              onClick={() => setMoreMenuOpen((open) => !open)}
+              className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Ellipsis className="size-4" aria-hidden="true" />
+            </button>
+            {moreMenuOpen ? (
+              <div
+                role="menu"
+                aria-label="More journal actions"
+                className="absolute right-0 z-30 mt-1 grid w-60 gap-0.5 rounded-xl border border-border bg-card p-1 shadow-lg"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                  className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-muted"
+                >
+                  PIN &amp; privacy settings
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setImportOpen(true);
+                  }}
+                  className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-muted"
+                >
+                  Import from weekly review
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {summary ? (
+        <JournalHeatmap
+          summary={summary}
+          selectedYear={selectedYear}
+          onYearChange={setSelectedYear}
+          onSelectDate={handleSelectDate}
+          onSelectMonth={handleSelectMonth}
+          mode="desktop"
+        />
+      ) : null}
+
+      <div
+        className={cn(
+          "grid min-w-0 items-start gap-6",
+          focusMode
+            ? "grid-cols-1"
+            : "grid-cols-1 lg:grid-cols-[minmax(0,470px)_minmax(0,1fr)]",
+        )}
+      >
+        <div className="min-w-0 space-y-4">
+          <JournalComposer
+            userId={userId}
+            entry={selectedEntry}
+            initialDate={localDate()}
+            initialLock={futureLetterMode}
+            controllerRef={composerController}
+            onSaved={handleComposerSaved}
+            onClose={handleComposerClose}
+            onDirtyChange={handleComposerDirtyChange}
+            onFocusModeChange={handleFocusModeChange}
+            onJournalLocked={handleJournalLocked}
+            variant="card"
+          />
+        </div>
+
+        {!focusMode ? (
+          <div className="min-w-0 space-y-4">
+            <DesktopSearchFiltersCard
+              filters={filters}
+              onChange={setFilters}
+              facets={facets}
+              totalMatching={archiveResult?.totalMatching}
+            />
+            {summary ? (
+              <>
+                <JournalOnThisDayCard
+                  userId={userId}
+                  preview={summary.onThisDay}
+                  onOpenEntry={(entryId) => setViewerEntryId(entryId)}
+                  blurPreviews={blurPreviews}
+                />
+                <JournalWeeklyMood bars={summary.weeklyMood} count={24} />
+                <JournalInsightsCard userId={userId} />
+                <JournalArchive
+                  userId={userId}
+                  months={summary.months}
+                  filters={filters}
+                  onSelectEntry={(entryId) => setViewerEntryId(entryId)}
+                  blurPreviews={blurPreviews}
+                />
+              </>
+            ) : legacyMode ? (
+              <LegacyEntryList
+                entries={entries}
+                isLoading={journalQuery.isLoading}
+                isError={journalQuery.isError}
+                query={filters.q}
+                tag={filters.tags[0] ?? ""}
+                selectedEntryId={selectedEntry?.id ?? null}
+                blurPreviews={blurPreviews}
+                onSelect={(entry) => changeEntry(entry)}
+                onDelete={handleDeleteLegacy}
+                deleting={removeEntry.isPending}
+              />
+            ) : (
+              <RowsSkeleton rows={4} />
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      {sharedDialogs}
     </div>
   );
 }
