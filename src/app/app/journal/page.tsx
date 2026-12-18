@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Ellipsis, Focus, Lock, Mail, Mic, Plus, Search, Trash2 } from "lucide-react";
@@ -180,9 +181,27 @@ function journalDayStreak(dates: Iterable<string>): number {
 
 const ACTION_BUTTON =
   "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-const ACTION_BUTTON_ACTIVE =
-  "border-[#E2B72A] bg-[#FBEFC0] text-[#1C1B18] dark:border-[#F2C744] dark:bg-[#F2C744]/20 dark:text-[#F5F1E8]";
+const MENU_ITEM_BUTTON =
+  "min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-muted";
 const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
+const BROWSE_PANEL_STYLE: CSSProperties = {
+  top: "0",
+  bottom: "0",
+  left: "auto",
+  right: "0",
+  width: "min(36rem, 100vw)",
+  maxWidth: "100vw",
+  height: "100dvh",
+  maxHeight: "100dvh",
+  transform: "none",
+  translate: "none",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0",
+  padding: "0",
+  borderRadius: "1rem 0 0 1rem",
+  overflow: "hidden",
+};
 
 /* -------------------------------------------------------------------------- */
 /*                             Legacy entry list                              */
@@ -327,6 +346,8 @@ export default function JournalPage() {
   const [importWeek, setImportWeek] = useState(() => localDate());
   const [importError, setImportError] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const [yearExpanded, setYearExpanded] = useState(false);
 
   const [manualLocked, setManualLocked] = useState(false);
   const [lockScreenOpen, setLockScreenOpen] = useState(false);
@@ -1106,34 +1127,9 @@ export default function JournalPage() {
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            aria-pressed={focusMode}
-            onClick={() => composerController.current?.toggleFocusMode()}
-            className={cn(ACTION_BUTTON, focusMode && ACTION_BUTTON_ACTIVE)}
-          >
-            <Focus className="size-3.5" aria-hidden="true" />
-            Focus mode
-          </button>
-          <button type="button" onClick={openFutureLetter} className={ACTION_BUTTON}>
-            <Mail className="size-3.5" aria-hidden="true" />
-            Letters to future self
-          </button>
-          <button type="button" onClick={() => setExportOpen(true)} className={ACTION_BUTTON}>
-            <Download className="size-3.5" aria-hidden="true" />
-            Export
-          </button>
-          <button type="button" onClick={handleLockNow} className={ACTION_BUTTON}>
-            <Lock className="size-3.5" aria-hidden="true" />
-            Lock with PIN
-          </button>
-          <button
-            type="button"
-            aria-pressed={blurPreviews}
-            onClick={handleToggleBlur}
-            className={cn(ACTION_BUTTON, blurPreviews && ACTION_BUTTON_ACTIVE)}
-          >
-            Blur previews
+          <button type="button" onClick={() => setBrowseOpen(true)} className={ACTION_BUTTON}>
+            <Search className="size-3.5" aria-hidden="true" />
+            Browse entries
           </button>
           <button
             type="button"
@@ -1162,12 +1158,77 @@ export default function JournalPage() {
               >
                 <button
                   type="button"
+                  aria-pressed={focusMode}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    composerController.current?.toggleFocusMode();
+                  }}
+                  className={MENU_ITEM_BUTTON}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Focus className="size-3.5" aria-hidden="true" />
+                    Focus mode
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    openFutureLetter();
+                  }}
+                  className={MENU_ITEM_BUTTON}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="size-3.5" aria-hidden="true" />
+                    Letters to future self
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setExportOpen(true);
+                  }}
+                  className={MENU_ITEM_BUTTON}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Download className="size-3.5" aria-hidden="true" />
+                    Export
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    handleLockNow();
+                  }}
+                  className={MENU_ITEM_BUTTON}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="size-3.5" aria-hidden="true" />
+                    Lock with PIN
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={blurPreviews}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    handleToggleBlur();
+                  }}
+                  className={MENU_ITEM_BUTTON}
+                >
+                  Blur previews
+                </button>
+                <div aria-hidden="true" className="my-1 border-t border-border/70" />
+                <button
+                  type="button"
                   role="menuitem"
                   onClick={() => {
                     setMoreMenuOpen(false);
                     setSettingsOpen(true);
                   }}
-                  className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-muted"
+                  className={MENU_ITEM_BUTTON}
                 >
                   PIN &amp; privacy settings
                 </button>
@@ -1178,7 +1239,7 @@ export default function JournalPage() {
                     setMoreMenuOpen(false);
                     setImportOpen(true);
                   }}
-                  className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-muted"
+                  className={MENU_ITEM_BUTTON}
                 >
                   Import from weekly review
                 </button>
@@ -1189,42 +1250,80 @@ export default function JournalPage() {
       </header>
 
       {summary ? (
-        <JournalHeatmap
-          summary={summary}
-          selectedYear={selectedYear}
-          onYearChange={setSelectedYear}
-          onSelectDate={handleSelectDate}
-          onSelectMonth={handleSelectMonth}
-          mode="desktop"
-        />
+        <>
+          <section
+            aria-label="Year summary"
+            className="min-w-0 w-full max-w-full rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm sm:px-5"
+          >
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 text-sm text-muted-foreground">
+                {summary.year} · {summary.totalEntries}{" "}
+                {summary.totalEntries === 1 ? "entry" : "entries"} · Current streak{" "}
+                {summary.currentStreak} {summary.currentStreak === 1 ? "day" : "days"} · Longest{" "}
+                {summary.longestStreak} · {summary.freezesRemaining}{" "}
+                {summary.freezesRemaining === 1 ? "freeze" : "freezes"} left
+              </p>
+              <button
+                type="button"
+                aria-expanded={yearExpanded}
+                aria-controls="journal-year-heatmap"
+                onClick={() => setYearExpanded((open) => !open)}
+                className={ACTION_BUTTON}
+              >
+                {yearExpanded ? "Hide year ▴" : "Show year ▾"}
+              </button>
+            </div>
+            {!yearExpanded && summary.recentFreezeNotice ? (
+              <p className="mt-2 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 px-3 py-2 text-xs leading-relaxed text-[#7A5C0E] dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10 dark:text-[#F2C744]">
+                {summary.recentFreezeNotice}
+              </p>
+            ) : null}
+          </section>
+          {yearExpanded ? (
+            <div id="journal-year-heatmap" className="min-w-0">
+              <JournalHeatmap
+                summary={summary}
+                selectedYear={selectedYear}
+                onYearChange={setSelectedYear}
+                onSelectDate={handleSelectDate}
+                onSelectMonth={handleSelectMonth}
+                mode="desktop"
+              />
+            </div>
+          ) : null}
+        </>
       ) : null}
 
-      <div
-        className={cn(
-          "grid min-w-0 items-start gap-6",
-          focusMode
-            ? "grid-cols-1"
-            : "grid-cols-1 lg:grid-cols-[minmax(0,470px)_minmax(0,1fr)]",
-        )}
-      >
-        <div className="min-w-0 space-y-4">
-          <JournalComposer
-            userId={userId}
-            entry={selectedEntry}
-            initialDate={localDate()}
-            initialLock={futureLetterMode}
-            controllerRef={composerController}
-            onSaved={handleComposerSaved}
-            onClose={handleComposerClose}
-            onDirtyChange={handleComposerDirtyChange}
-            onFocusModeChange={handleFocusModeChange}
-            onJournalLocked={handleJournalLocked}
-            variant="card"
-          />
-        </div>
+      <div className="mx-auto w-full min-w-0 max-w-[720px]">
+        <JournalComposer
+          userId={userId}
+          entry={selectedEntry}
+          initialDate={localDate()}
+          initialLock={futureLetterMode}
+          controllerRef={composerController}
+          onSaved={handleComposerSaved}
+          onClose={handleComposerClose}
+          onDirtyChange={handleComposerDirtyChange}
+          onFocusModeChange={handleFocusModeChange}
+          onJournalLocked={handleJournalLocked}
+          variant="card"
+        />
+      </div>
 
-        {!focusMode ? (
-          <div className="min-w-0 space-y-4">
+      <Dialog open={browseOpen} onOpenChange={setBrowseOpen}>
+        <DialogContent
+          className="fixed z-50 bg-card text-sm/relaxed text-card-foreground shadow-2xl"
+          style={BROWSE_PANEL_STYLE}
+        >
+          <div className="shrink-0 px-4 pt-5 pr-14 pb-3 sm:px-5">
+            <DialogHeader>
+              <DialogTitle>Browse entries</DialogTitle>
+              <DialogDescription className="sr-only">
+                Search, filter and browse your journal entries.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+          <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-5">
             <DesktopSearchFiltersCard
               filters={filters}
               onChange={setFilters}
@@ -1236,7 +1335,10 @@ export default function JournalPage() {
                 <JournalOnThisDayCard
                   userId={userId}
                   preview={summary.onThisDay}
-                  onOpenEntry={(entryId) => setViewerEntryId(entryId)}
+                  onOpenEntry={(entryId) => {
+                    setBrowseOpen(false);
+                    setViewerEntryId(entryId);
+                  }}
                   blurPreviews={blurPreviews}
                 />
                 <JournalWeeklyMood bars={summary.weeklyMood} count={24} />
@@ -1245,7 +1347,10 @@ export default function JournalPage() {
                   userId={userId}
                   months={summary.months}
                   filters={filters}
-                  onSelectEntry={(entryId) => setViewerEntryId(entryId)}
+                  onSelectEntry={(entryId) => {
+                    setBrowseOpen(false);
+                    setViewerEntryId(entryId);
+                  }}
                   blurPreviews={blurPreviews}
                 />
               </>
@@ -1258,7 +1363,10 @@ export default function JournalPage() {
                 tag={filters.tags[0] ?? ""}
                 selectedEntryId={selectedEntry?.id ?? null}
                 blurPreviews={blurPreviews}
-                onSelect={(entry) => changeEntry(entry)}
+                onSelect={(entry) => {
+                  setBrowseOpen(false);
+                  changeEntry(entry);
+                }}
                 onDelete={handleDeleteLegacy}
                 deleting={removeEntry.isPending}
               />
@@ -1266,8 +1374,8 @@ export default function JournalPage() {
               <RowsSkeleton rows={4} />
             )}
           </div>
-        ) : null}
-      </div>
+        </DialogContent>
+      </Dialog>
 
       {sharedDialogs}
     </div>

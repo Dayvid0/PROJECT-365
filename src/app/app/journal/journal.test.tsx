@@ -41,13 +41,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function showJournal() {
+async function showJournal() {
   render(
     <WorkspaceProvider userId={entry.userId}>
       <QueryClientProvider client={client}><JournalPage /></QueryClientProvider>
     </WorkspaceProvider>,
   );
+  // Saved entries now live in the Browse entries slide-over on desktop.
+  fireEvent.click(await screen.findByRole("button", { name: "Browse entries" }));
   return screen.findByText("A saved entry").then((titleEl) => titleEl.closest("button")!);
+}
+
+function openSavedEntryFromBrowse() {
+  if (!screen.queryByText("A saved entry")) {
+    fireEvent.click(screen.getByRole("button", { name: "Browse entries" }));
+  }
+  fireEvent.click(screen.getByText("A saved entry").closest("button")!);
 }
 
 function field(name: string) { return screen.getByLabelText(name, { exact: true }); }
@@ -78,7 +87,8 @@ it("retains every field and history filter on Keep editing or save failure, then
   for (const [name, value] of Object.entries(draft)) fill(name, value);
   fill("Search journal", "saved");
   await screen.findByText("A saved entry");
-  const openHistory = () => fireEvent.click(screen.getByText("A saved entry").closest("button")!);
+  await waitFor(() => expect(window.location.search).toContain("q=saved"));
+  const openHistory = () => openSavedEntryFromBrowse();
   const prompt = () => within(screen.getByRole("dialog", { name: "Unsaved journal changes" }));
   openHistory();
   fireEvent.click(prompt().getByRole("button", { name: "Keep editing" }));
@@ -92,9 +102,12 @@ it("retains every field and history filter on Keep editing or save failure, then
   expect(await prompt().findByRole("alert")).toHaveTextContent("Try again when connected.");
   expect(prompt().getByRole("button", { name: "Keep editing" })).toHaveFocus();
   for (const [name, value] of Object.entries(draft)) expect(field(name)).toHaveValue(value);
+  fireEvent.click(prompt().getByRole("button", { name: "Keep editing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Browse entries" }));
   expect(field("Search journal")).toHaveValue("saved");
 
   failWrite = false;
+  fireEvent.click(screen.getByText("A saved entry").closest("button")!);
   fireEvent.click(prompt().getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(field("Entry title")).toHaveValue(entry.title);
@@ -106,6 +119,8 @@ it("retains every field and history filter on Keep editing or save failure, then
 
 it("protects title-only drafts on New entry and saved-entry edits on Close until explicit discard", async () => {
   const history = await showJournal();
+  fireEvent.click(history);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   fill("Entry title", "No body yet");
   fireEvent.click(screen.getByRole("button", { name: "New entry" }));
   const prompt = () => within(screen.getByRole("dialog", { name: "Unsaved journal changes" }));
@@ -113,7 +128,7 @@ it("protects title-only drafts on New entry and saved-entry edits on Close until
   fireEvent.click(prompt().getByRole("button", { name: "Discard" }));
   expect(field("Entry title")).toHaveValue("");
 
-  fireEvent.click(history);
+  openSavedEntryFromBrowse();
   fill("Tags (comma separated)", "private edit");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   fireEvent.click(prompt().getByRole("button", { name: "Keep editing" }));

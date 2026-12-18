@@ -56,6 +56,15 @@ function fmtClock(total: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+function timerTextFontSize(total: number): string {
+  const formatted = fmtClock(total);
+  const length = formatted.length;
+  if (length <= 5) return "text-[2.75rem]"; // MM:SS — keep current large size
+  if (length === 7) return "text-[1.875rem]"; // H:MM:SS (e.g. 1:21:07)
+  if (length === 8) return "text-[1.5rem]"; // H:MM:SS (e.g. 10:21:07)
+  return "text-[1.25rem]"; // HH:MM:SS (e.g. 100:00:00) or longer
+}
+
 function fmtMinutesLabel(totalSeconds: number): string {
   const minutes = Math.round(totalSeconds / 60);
   if (minutes < 60) return `${minutes}m`;
@@ -618,9 +627,7 @@ export default function FocusPage() {
               <p
                 className={cn(
                   "font-serif leading-none font-medium tabular-nums",
-                  (active ? fmtClock(activeElapsed) : fmtClock(0)).length >= 7
-                    ? "text-[1.875rem]"
-                    : "text-[2.75rem]",
+                  timerTextFontSize(active ? activeElapsed : 0),
                 )}
               >
                 {active ? fmtClock(activeElapsed) : fmtClock(0)}
@@ -964,7 +971,7 @@ export default function FocusPage() {
                   />
                 </svg>
                 <div className={focusStyles.ringCenter}>
-                  <p className={focusStyles.timerTime}>{active ? fmtClock(activeElapsed) : fmtClock(0)}</p>
+                  <p className={cn(focusStyles.timerTime, timerTextFontSize(active ? activeElapsed : 0))}></p>
                   <p className={focusStyles.timerSub}>
                     {active
                       ? `${active.kind === "break" ? "Break" : "Focus"}${active.label ? ` · ${active.label}` : ""}`

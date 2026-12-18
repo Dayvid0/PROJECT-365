@@ -721,6 +721,15 @@ function JournalComposerInner({
     onFocusModeChange?.(focusMode);
   }, [focusMode, onFocusModeChange]);
 
+  useEffect(() => {
+    if (!focusMode) return;
+    const handleKeyDown = (event: WindowEventMap["keydown"]) => {
+      if (event.key === "Escape") setFocusMode(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [focusMode]);
+
   function updateState(patch: Partial<ComposerState>) {
     setState((previous) => ({ ...previous, ...patch }));
     setDraftSaved(false);
@@ -1427,11 +1436,17 @@ function JournalComposerInner({
           </div>
         </div>
 
-        {todayChips.length > 0 && !focusMode ? (
-          <section
-            aria-label="Today so far"
-            className="min-w-0 rounded-xl border border-border/70 bg-muted/30 p-3"
-          >
+        {!focusMode ? (
+          <details className="min-w-0">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              + Add context
+            </summary>
+            <div className="grid min-w-0 gap-4 pt-3">
+              {todayChips.length > 0 ? (
+                <section
+                  aria-label="Today so far"
+                  className="min-w-0 rounded-xl border border-border/70 bg-muted/30 p-3"
+                >
             <p className="mb-2 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
               Today so far
             </p>
@@ -1449,16 +1464,15 @@ function JournalComposerInner({
                 </button>
               ))}
             </div>
-          </section>
-        ) : null}
+                </section>
+              ) : null}
 
-        {!focusMode ? (
-          <div className="grid min-w-0 gap-2">
-            <div
-              role="group"
-              aria-label="Templates"
-              className="flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
+              <div className="grid min-w-0 gap-2">
+                <div
+                  role="group"
+                  aria-label="Templates"
+                  className="flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
               {sortedTemplates.map((template) => (
                 <button
                   key={template.id}
@@ -1503,17 +1517,16 @@ function JournalComposerInner({
                   className="min-h-11 rounded-full px-3 font-medium text-muted-foreground"
                 >
                   Cancel
-                </button>
+                  </button>
+                </div>
+              ) : null}
               </div>
-            ) : null}
-          </div>
-        ) : null}
 
-        {!focusMode && currentPrompt ? (
-          <section
-            aria-label="Writing prompt"
-            className="min-w-0 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 p-3 dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10"
-          >
+              {currentPrompt ? (
+                <section
+                  aria-label="Writing prompt"
+                  className="min-w-0 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 p-3 dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10"
+                >
             <div className="flex min-w-0 items-start justify-between gap-2">
               <p className="flex min-w-0 flex-1 items-start gap-2 text-sm text-foreground">
                 <Sparkles className="mt-0.5 size-4 shrink-0 text-[#C88224]" aria-hidden="true" />
@@ -1582,7 +1595,124 @@ function JournalComposerInner({
                 Shuffle
               </button>
             </div>
-          </section>
+                </section>
+              ) : null}
+
+              <div className="grid min-w-0 gap-2">
+                <p className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  What influenced this
+                </p>
+                <div role="group" aria-label="Influences" className="flex min-w-0 flex-wrap gap-2">
+                  {JOURNAL_INFLUENCES.map((influence) => {
+                    const selected = state.influences.includes(influence);
+                    return (
+                      <button
+                        key={influence}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={busy}
+                        onClick={() => toggleInfluence(influence)}
+                        className={cn(
+                          CHIP_BASE,
+                          "capitalize",
+                          selected ? CHIP_SELECTED : CHIP_IDLE,
+                        )}
+                      >
+                        {influence}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-1.5">
+                  <Label htmlFor={`${fieldId}-goal`} className="text-xs">
+                    Linked goal
+                  </Label>
+                  <select
+                    id={`${fieldId}-goal`}
+                    value={state.linkedGoalId}
+                    disabled={busy}
+                    onChange={(event) => selectLinkedGoal(event.target.value)}
+                    className="h-11 w-full min-w-0 rounded-xl border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50"
+                  >
+                    <option value="">No goal</option>
+                    {activeGoals.map((goal) => (
+                      <option key={goal.id} value={goal.id}>
+                        {goal.title}
+                      </option>
+                    ))}
+                    {state.linkedGoalId &&
+                    !activeGoals.some((goal) => goal.id === state.linkedGoalId) ? (
+                      <option value={state.linkedGoalId}>Linked goal</option>
+                    ) : null}
+                  </select>
+                </div>
+                <div className="grid min-w-0 gap-1.5">
+                  <Label htmlFor={`${fieldId}-habit`} className="text-xs">
+                    Linked habit
+                  </Label>
+                  <select
+                    id={`${fieldId}-habit`}
+                    value={state.linkedHabitId}
+                    disabled={busy}
+                    onChange={(event) => selectLinkedHabit(event.target.value)}
+                    className="h-11 w-full min-w-0 rounded-xl border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50"
+                  >
+                    <option value="">No habit</option>
+                    {activeHabits.map((habit) => (
+                      <option key={habit.id} value={habit.id}>
+                        {habit.name}
+                      </option>
+                    ))}
+                    {state.linkedHabitId &&
+                    !activeHabits.some((habit) => habit.id === state.linkedHabitId) ? (
+                      <option value={state.linkedHabitId}>Linked habit</option>
+                    ) : null}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid min-w-0 gap-2">
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label htmlFor={`${fieldId}-lock`} className="text-sm font-medium">
+                      Lock until a date
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Hidden from previews until it unlocks
+                    </p>
+                  </div>
+                  <Switch
+                    id={`${fieldId}-lock`}
+                    checked={lockEnabled}
+                    disabled={busy}
+                    onCheckedChange={toggleLock}
+                  />
+                </div>
+                {lockEnabled ? (
+                  <div className="grid min-w-0 gap-1">
+                    <Label htmlFor={`${fieldId}-unlock`} className="text-xs">
+                      Unlock date
+                    </Label>
+                    <Input
+                      id={`${fieldId}-unlock`}
+                      type="date"
+                      min={shiftDateKey(todayKey, 1)}
+                      value={state.unlockAt}
+                      disabled={busy}
+                      onChange={(event) => updateState({ unlockAt: event.target.value })}
+                      className="min-h-11 min-w-0"
+                    />
+                    {!unlockValid ? (
+                      <p className="text-xs text-destructive">Choose a future date to lock this letter.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </details>
         ) : null}
 
         <div
@@ -1718,35 +1848,6 @@ function JournalComposerInner({
 
         {!focusMode ? (
           <div className="grid min-w-0 gap-2">
-            <p className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-              What influenced this
-            </p>
-            <div role="group" aria-label="Influences" className="flex min-w-0 flex-wrap gap-2">
-              {JOURNAL_INFLUENCES.map((influence) => {
-                const selected = state.influences.includes(influence);
-                return (
-                  <button
-                    key={influence}
-                    type="button"
-                    aria-pressed={selected}
-                    disabled={busy}
-                    onClick={() => toggleInfluence(influence)}
-                    className={cn(
-                      CHIP_BASE,
-                      "capitalize",
-                      selected ? CHIP_SELECTED : CHIP_IDLE,
-                    )}
-                  >
-                    {influence}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
-
-        {!focusMode ? (
-          <div className="grid min-w-0 gap-2">
             <Label htmlFor={tagsId} className="text-xs">
               Tags (comma separated)
             </Label>
@@ -1787,97 +1888,6 @@ function JournalComposerInner({
                     </button>
                   </span>
                 ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {!focusMode ? (
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            <div className="grid min-w-0 gap-1.5">
-              <Label htmlFor={`${fieldId}-goal`} className="text-xs">
-                Linked goal
-              </Label>
-              <select
-                id={`${fieldId}-goal`}
-                value={state.linkedGoalId}
-                disabled={busy}
-                onChange={(event) => selectLinkedGoal(event.target.value)}
-                className="h-11 w-full min-w-0 rounded-xl border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50"
-              >
-                <option value="">No goal</option>
-                {activeGoals.map((goal) => (
-                  <option key={goal.id} value={goal.id}>
-                    {goal.title}
-                  </option>
-                ))}
-                {state.linkedGoalId &&
-                !activeGoals.some((goal) => goal.id === state.linkedGoalId) ? (
-                  <option value={state.linkedGoalId}>Linked goal</option>
-                ) : null}
-              </select>
-            </div>
-            <div className="grid min-w-0 gap-1.5">
-              <Label htmlFor={`${fieldId}-habit`} className="text-xs">
-                Linked habit
-              </Label>
-              <select
-                id={`${fieldId}-habit`}
-                value={state.linkedHabitId}
-                disabled={busy}
-                onChange={(event) => selectLinkedHabit(event.target.value)}
-                className="h-11 w-full min-w-0 rounded-xl border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50"
-              >
-                <option value="">No habit</option>
-                {activeHabits.map((habit) => (
-                  <option key={habit.id} value={habit.id}>
-                    {habit.name}
-                  </option>
-                ))}
-                {state.linkedHabitId &&
-                !activeHabits.some((habit) => habit.id === state.linkedHabitId) ? (
-                  <option value={state.linkedHabitId}>Linked habit</option>
-                ) : null}
-              </select>
-            </div>
-          </div>
-        ) : null}
-
-        {!focusMode ? (
-          <div className="grid min-w-0 gap-2">
-            <div className="flex min-w-0 items-center justify-between gap-3">
-              <div className="min-w-0">
-                <Label htmlFor={`${fieldId}-lock`} className="text-sm font-medium">
-                  Lock until a date
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Hidden from previews until it unlocks
-                </p>
-              </div>
-              <Switch
-                id={`${fieldId}-lock`}
-                checked={lockEnabled}
-                disabled={busy}
-                onCheckedChange={toggleLock}
-              />
-            </div>
-            {lockEnabled ? (
-              <div className="grid min-w-0 gap-1">
-                <Label htmlFor={`${fieldId}-unlock`} className="text-xs">
-                  Unlock date
-                </Label>
-                <Input
-                  id={`${fieldId}-unlock`}
-                  type="date"
-                  min={shiftDateKey(todayKey, 1)}
-                  value={state.unlockAt}
-                  disabled={busy}
-                  onChange={(event) => updateState({ unlockAt: event.target.value })}
-                  className="min-h-11 min-w-0"
-                />
-                {!unlockValid ? (
-                  <p className="text-xs text-destructive">Choose a future date to lock this letter.</p>
-                ) : null}
               </div>
             ) : null}
           </div>
