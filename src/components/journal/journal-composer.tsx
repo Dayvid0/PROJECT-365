@@ -14,8 +14,13 @@ import {
   AlertTriangle,
   Bell,
   Bold,
-  Focus,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Heart,
+  Italic,
   List,
+  Lock,
   Mic,
   Pin,
   PinOff,
@@ -85,6 +90,13 @@ function shiftDateKey(key: string, days: number): string {
 function isoDatePart(value: string | null | undefined): string {
   if (!value) return "";
   return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
+}
+
+/** Format a `YYYY-MM-DD` key as a short display date such as `12/18/2026`. */
+function formatDisplayDate(dateKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateKey);
+  if (!match) return "";
+  return `${match[2]}/${match[3]}/${match[1]}`;
 }
 
 function unlockDateToIso(dateKey: string): string {
@@ -363,6 +375,7 @@ export interface JournalComposerController {
   setOneLine: (enabled: boolean) => void;
   setLockEnabled: (enabled: boolean) => void;
   startVoice: () => void;
+  appendPrompt: (text: string) => void;
 }
 
 export interface JournalComposerProps {
@@ -432,6 +445,8 @@ const CHIP_BASE =
   "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E2B72A] disabled:pointer-events-none disabled:opacity-50";
 const CHIP_SELECTED = "border-[#E2B72A] bg-[#FBEFC0] text-[#1C1B18] dark:border-[#F2C744]/60 dark:bg-[#F2C744]/15 dark:text-[#F7E7B0]";
 const CHIP_IDLE = "border-border bg-card text-muted-foreground hover:bg-muted/60";
+const TOOL_ICON_BUTTON =
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /* -------------------------------------------------------------------------- */
 /*                                 Composer                                   */
@@ -778,7 +793,7 @@ function JournalComposerInner({
     focusBodyAt(before.length + insertion.length);
   }
 
-  function transformSelection(kind: "bold" | "list" | "quote") {
+  function transformSelection(kind: "bold" | "italic" | "list" | "quote") {
     const textarea = bodyRef.current;
     const current = state;
     const start =
@@ -797,6 +812,10 @@ function JournalComposerInner({
       const inner = selected || "bold";
       replacement = `**${inner}**`;
       caret = start + replacement.length - 2;
+    } else if (kind === "italic") {
+      const inner = selected || "italic";
+      replacement = `*${inner}*`;
+      caret = start + replacement.length - 1;
     } else if (kind === "list") {
       const lines = selected ? selected.split("\n") : [""];
       replacement = lines.map((line) => `- ${line}`).join("\n");
@@ -867,12 +886,16 @@ function JournalComposerInner({
 
   function useCurrentPrompt() {
     if (!currentPrompt) return;
-    const quoted = currentPrompt.text
+    appendPromptText(currentPrompt.text);
+  }
+
+  function appendPromptText(text: string) {
+    const quoted = text
       .split("\n")
       .map((line) => `> ${line}`)
       .join("\n");
     const current = state.body;
-    const nextBody = current.trim() ? `${quoted}\n\n${current}` : `${quoted}\n\n`;
+    const nextBody = current.trim() ? `${current.trimEnd()}\n\n${quoted}\n\n` : `${quoted}\n\n`;
     setBody(nextBody);
     focusBodyAt(quoted.length + 2);
   }
@@ -1235,6 +1258,7 @@ function JournalComposerInner({
       startVoice: () => {
         if (!listening) toggleSpeech();
       },
+      appendPrompt: (text) => appendPromptText(text),
     };
     controllerRef.current = controller;
     return () => {
@@ -1274,20 +1298,39 @@ function JournalComposerInner({
         }}
         className={cn(
           "flex min-w-0 flex-col gap-4",
-          variant === "card" && "rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5",
+          variant === "card" &&
+            "rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-6",
         )}
       >
         <header className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-          <h2 className="min-w-0 font-serif text-[1.75rem] leading-tight font-medium tracking-tight">
-            {isEdit ? "Edit entry" : "New entry"}
-          </h2>
-          <div className="flex min-w-0 shrink-0 items-center gap-2">
-            <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
-              {statusText}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+              {isEdit ? "Edit entry" : "New entry"}
             </p>
-            <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full border border-border/70 px-2 py-0.5 text-[0.625rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+              <Lock className="size-3" aria-hidden="true" />
               Private
             </span>
+          </div>
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-xs text-muted-foreground"
+            >
+              {dirty ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="size-1.5 rounded-full bg-[#E2B72A] dark:bg-[#F2C744]"
+                    aria-hidden="true"
+                  />
+                  <span>Draft in progress</span>
+                  <span className="sr-only">{` · ${statusText ?? ""}`}</span>
+                </span>
+              ) : (
+                statusText
+              )}
+            </p>
             {variant === "sheet" || entry || onRequestClose ? (
               <button
                 ref={closeButtonRef}
@@ -1326,7 +1369,7 @@ function JournalComposerInner({
           </div>
         ) : null}
 
-        <div className="grid min-w-0 gap-3">
+        <div className="grid min-w-0 gap-2">
           <div className="min-w-0">
             <Label htmlFor={titleId} className="sr-only">
               Entry title
@@ -1336,134 +1379,404 @@ function JournalComposerInner({
               value={state.title}
               onChange={(event) => updateState({ title: event.target.value.slice(0, 120) })}
               readOnly={busy}
-              placeholder="Title (optional)"
+              placeholder="Give today a title... (optional)"
               maxLength={120}
-              className="h-auto min-h-11 min-w-0 border-0 bg-transparent px-0 font-serif text-2xl font-medium tracking-tight shadow-none focus-visible:ring-0"
+              className="h-auto min-h-12 min-w-0 border-0 bg-transparent px-0 font-serif text-2xl font-medium tracking-tight shadow-none focus-visible:ring-0 sm:text-[1.9rem]"
             />
           </div>
-          <div className="grid min-w-0 gap-1 sm:max-w-[14rem]">
-            <Label htmlFor={dateId} className="text-xs">
-              Date
-            </Label>
-            <Input
-              id={dateId}
-              type="date"
-              value={state.entryDate}
-              max={todayKey}
-              readOnly={busy}
-              onChange={(event) => updateState({ entryDate: event.target.value })}
-              className="min-h-11 min-w-0"
-            />
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <div className="relative inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 text-sm text-foreground transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
+              <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Label htmlFor={dateId} className="sr-only">
+                Date
+              </Label>
+              <span className="tabular-nums">
+                {formatDisplayDate(state.entryDate) || "Choose date"}
+              </span>
+              <Input
+                id={dateId}
+                type="date"
+                value={state.entryDate}
+                max={todayKey}
+                readOnly={busy}
+                onChange={(event) => updateState({ entryDate: event.target.value })}
+                className="absolute inset-0 h-full w-full cursor-pointer border-0 p-0 opacity-0"
+              />
+            </div>
             {!dateValid ? (
               <p className="text-xs text-destructive">Choose today or an earlier date.</p>
             ) : null}
           </div>
         </div>
 
-        <div className="grid min-w-0 gap-3">
-          <div role="group" aria-label="Feelings" className="flex min-w-0 flex-wrap gap-2">
-            {JOURNAL_FEELINGS.map((feeling) => {
-              const selected = state.feelings.includes(feeling);
-              return (
-                <button
-                  key={feeling}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={busy}
-                  onClick={() => toggleFeeling(feeling)}
-                  className={cn(
-                    CHIP_BASE,
-                    "capitalize",
-                    selected ? CHIP_SELECTED : CHIP_IDLE,
-                  )}
-                >
-                  {feeling}
-                </button>
-              );
-            })}
-          </div>
-
-          {state.feelings.length > 0 ? (
-            <div className="grid min-w-0 gap-1">
-              <div className="flex min-w-0 items-center justify-between gap-2">
-                <Label htmlFor={intensityId} className="text-xs">
-                  Feeling intensity
-                </Label>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {state.feelingIntensity ?? 3} / 5
-                </span>
-              </div>
-              <input
-                id={intensityId}
-                type="range"
-                min={1}
-                max={5}
-                step={1}
-                value={state.feelingIntensity ?? 3}
-                disabled={busy}
-                onChange={(event) =>
-                  updateState({ feelingIntensity: Number(event.target.value) })
-                }
-                className="h-11 w-full min-w-0 accent-[#77974A]"
+        {!focusMode ? (
+          <details className="group min-w-0">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-border/70 bg-muted/20 px-3 text-sm text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+              <Heart className="size-4 shrink-0 text-[#C88224] dark:text-[#F2C744]" aria-hidden="true" />
+              <span className="min-w-0 flex-1 font-medium">Add mood &amp; energy</span>
+              <span className="rounded-full border border-border/70 px-2 py-0.5 text-[0.625rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                Optional
+              </span>
+              <ChevronDown
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                aria-hidden="true"
               />
-            </div>
-          ) : null}
+            </summary>
+            <div className="grid min-w-0 gap-3 pt-3">
+              <div role="group" aria-label="Feelings" className="flex min-w-0 flex-wrap gap-2">
+                {JOURNAL_FEELINGS.map((feeling) => {
+                  const selected = state.feelings.includes(feeling);
+                  return (
+                    <button
+                      key={feeling}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={busy}
+                      onClick={() => toggleFeeling(feeling)}
+                      className={cn(
+                        CHIP_BASE,
+                        "capitalize",
+                        selected ? CHIP_SELECTED : CHIP_IDLE,
+                      )}
+                    >
+                      {feeling}
+                    </button>
+                  );
+                })}
+              </div>
 
-          <div className="grid min-w-0 gap-1.5">
-            <span className="text-xs font-medium">Energy</span>
-            <div role="group" aria-label="Energy" className="flex min-w-0 flex-wrap gap-2">
-              {[1, 2, 3, 4, 5].map((value) => {
-                const selected = state.energy === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-label={`Energy ${value}`}
+              {state.feelings.length > 0 ? (
+                <div className="grid min-w-0 gap-1">
+                  <div className="flex min-w-0 items-center justify-between gap-2">
+                    <Label htmlFor={intensityId} className="text-xs">
+                      Feeling intensity
+                    </Label>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {state.feelingIntensity ?? 3} / 5
+                    </span>
+                  </div>
+                  <input
+                    id={intensityId}
+                    type="range"
+                    min={1}
+                    max={5}
+                    step={1}
+                    value={state.feelingIntensity ?? 3}
                     disabled={busy}
-                    onClick={() => toggleEnergy(value)}
-                    className={cn(
-                      CHIP_BASE,
-                      "size-11 px-0",
-                      selected ? CHIP_SELECTED : CHIP_IDLE,
-                    )}
-                  >
-                    {value}
-                  </button>
-                );
-              })}
+                    onChange={(event) =>
+                      updateState({ feelingIntensity: Number(event.target.value) })
+                    }
+                    className="h-11 w-full min-w-0 accent-[#77974A]"
+                  />
+                </div>
+              ) : null}
+
+              <div className="grid min-w-0 gap-1.5">
+                <span className="text-xs font-medium">Energy</span>
+                <div role="group" aria-label="Energy" className="flex min-w-0 flex-wrap gap-2">
+                  {[1, 2, 3, 4, 5].map((value) => {
+                    const selected = state.energy === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={selected}
+                        aria-label={`Energy ${value}`}
+                        disabled={busy}
+                        onClick={() => toggleEnergy(value)}
+                        className={cn(
+                          CHIP_BASE,
+                          "size-11 px-0",
+                          selected ? CHIP_SELECTED : CHIP_IDLE,
+                        )}
+                      >
+                        {value}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
+          </details>
+        ) : null}
+
+        <div
+          role="toolbar"
+          aria-label="Formatting"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-label="Bold"
+              disabled={busy}
+              onClick={() => transformSelection("bold")}
+              className={TOOL_ICON_BUTTON}
+            >
+              <Bold className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Italic"
+              disabled={busy}
+              onClick={() => transformSelection("italic")}
+              className={TOOL_ICON_BUTTON}
+            >
+              <Italic className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Bulleted list"
+              disabled={busy}
+              onClick={() => transformSelection("list")}
+              className={TOOL_ICON_BUTTON}
+            >
+              <List className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Quote"
+              disabled={busy}
+              onClick={() => transformSelection("quote")}
+              className={TOOL_ICON_BUTTON}
+            >
+              <Quote className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-label="Focus mode"
+              aria-pressed={focusMode}
+              disabled={busy}
+              onClick={() => setFocusMode((value) => !value)}
+              className={cn(
+                "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:opacity-50",
+                focusMode
+                  ? "border-[#F2C744]/50 bg-[#F2C744]/15 text-[#7A5C0E] dark:text-[#F2C744]"
+                  : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              Focus
+            </button>
+            {speechSupported ? (
+              <button
+                type="button"
+                aria-label={listening ? "Stop voice dictation" : "Voice dictation"}
+                aria-pressed={listening}
+                disabled={busy}
+                onClick={toggleSpeech}
+                className={cn(
+                  "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:opacity-50",
+                  listening
+                    ? "border-[#F2C744]/50 bg-[#F2C744]/15 text-[#7A5C0E] dark:text-[#F2C744]"
+                    : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Mic className="size-3.5" aria-hidden="true" />
+                {listening ? "Stop" : "Dictate"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          <p className="mb-2 text-[0.6875rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+            Your reflection
+          </p>
+          <Label htmlFor={bodyId} className="sr-only">
+            Journal entry
+          </Label>
+          <textarea
+            ref={bodyRef}
+            id={bodyId}
+            value={state.body}
+            onChange={(event) => setBody(event.target.value)}
+            onKeyDown={handleBodyKeyDown}
+            readOnly={busy}
+            placeholder={
+              state.isOneLine
+                ? "One line for today…"
+                : "Start writing... What felt meaningful today? What did you learn about yourself?"
+            }
+            maxLength={12000}
+            rows={state.isOneLine ? 1 : undefined}
+            className={cn(
+              "w-full min-w-0 resize-none rounded-xl border border-border/70 bg-[var(--field)] px-3.5 py-3 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30",
+              state.isOneLine ? "min-h-11" : "min-h-[220px]",
+              !state.isOneLine && styles.journalBody,
+            )}
+          />
+        </div>
+
+        {saveError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {saveError}
+          </p>
+        ) : null}
+
+        {conflict ? (
+          <section
+            role="alert"
+            className="min-w-0 space-y-2 rounded-xl border border-[#E2B72A] bg-[#FBEFC0]/70 p-3 text-sm dark:border-[#F2C744]/50 dark:bg-[#F2C744]/10"
+          >
+            <div className="flex min-w-0 items-start gap-2">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#C88224]" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-semibold">Version conflict</p>
+                <p className="text-xs text-muted-foreground">{conflict.message}</p>
+                {conflict.serverEntry ? (
+                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                    Server version:{" "}
+                    {conflict.serverEntry.title ||
+                      conflict.serverEntry.body.replace(/\s+/g, " ").slice(0, 80) ||
+                      "Empty entry"}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={keepMine}
+                className="min-h-11 rounded-full bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] disabled:opacity-50"
+              >
+                Keep mine
+              </button>
+              <button
+                type="button"
+                disabled={busy || !conflict.serverEntry}
+                onClick={useServerVersion}
+                className={cn(CHIP_BASE, CHIP_IDLE)}
+              >
+                Use server version
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-2 border-t border-border/70 pt-3",
+            variant === "sheet"
+              ? "sticky bottom-0 z-10 -mx-4 mt-1 bg-card px-4 sm:flex-row sm:items-center sm:justify-between"
+              : "sm:flex-row sm:items-center sm:justify-between",
+          )}
+          style={
+            variant === "sheet"
+              ? { paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }
+              : undefined
+          }
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="tabular-nums">{wordCount} words</span>
+            <span>Private draft</span>
+            <span className="inline-flex items-center rounded-md border border-border/70 px-1.5 py-0.5 text-[0.5625rem] font-semibold tracking-[0.14em] uppercase">
+              Preview only
+            </span>
+            {reminderLabel ? (
+              <span className="inline-flex items-center gap-1">
+                <Bell className="size-3.5" aria-hidden="true" />
+                Reminder · {reminderLabel}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex min-w-0 items-center justify-end gap-2">
+            <button
+              type="submit"
+              disabled={!canSave}
+              className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F2C744] px-5 text-sm font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-50 sm:flex-none"
+            >
+              {busy ? "Saving…" : isEdit ? "Save changes" : "Save entry"}
+              {!busy ? <Check className="size-4" aria-hidden="true" /> : null}
+            </button>
           </div>
         </div>
 
         {!focusMode ? (
-          <details className="min-w-0">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              + Add context
+          <div className="grid min-w-0 gap-2">
+            <Label
+              htmlFor={tagsId}
+              className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+            >
+              Tags (comma separated)
+            </Label>
+            <Input
+              id={tagsId}
+              value={state.tags}
+              list={listId}
+              readOnly={busy}
+              onChange={(event) => updateState({ tags: event.target.value })}
+              placeholder="reflection, work"
+              className="min-h-11 min-w-0 text-base"
+            />
+            <datalist id={listId}>
+              {tagOptions.map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
+            {parseTags(state.tags).length > 0 ? (
+              <div className="flex min-w-0 flex-wrap gap-2">
+                {parseTags(state.tags).map((tag, index) => (
+                  <span
+                    key={`${tag}-${index}`}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-muted/40 pr-0 pl-3 text-xs"
+                  >
+                    #{tag}
+                    <button
+                      type="button"
+                      aria-label={`Remove tag ${tag}`}
+                      disabled={busy}
+                      onClick={() => {
+                        const next = parseTags(state.tags);
+                        next.splice(index, 1);
+                        updateState({ tags: next.join(", ") });
+                      }}
+                      className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted disabled:opacity-50"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {!focusMode ? (
+          <details className="group min-w-0 rounded-xl border border-border/70 bg-muted/20">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 flex-1">Entry settings</span>
+              <ChevronDown
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
             </summary>
-            <div className="grid min-w-0 gap-4 pt-3">
+            <div className="grid min-w-0 gap-4 border-t border-border/70 px-3 py-3">
               {todayChips.length > 0 ? (
                 <section
                   aria-label="Today so far"
                   className="min-w-0 rounded-xl border border-border/70 bg-muted/30 p-3"
                 >
-            <p className="mb-2 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-              Today so far
-            </p>
-            <div className="flex min-w-0 flex-wrap gap-2">
-              {todayChips.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => insertPlainLine(chip)}
-                  aria-label={`Insert ${chip}`}
-                  className={cn(CHIP_BASE, CHIP_IDLE)}
-                >
-                  + {chip}
-                </button>
-              ))}
-            </div>
+                  <p className="mb-2 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    Today so far
+                  </p>
+                  <div className="flex min-w-0 flex-wrap gap-2">
+                    {todayChips.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => insertPlainLine(chip)}
+                        aria-label={`Insert ${chip}`}
+                        className={cn(CHIP_BASE, CHIP_IDLE)}
+                      >
+                        + {chip}
+                      </button>
+                    ))}
+                  </div>
                 </section>
               ) : null}
 
@@ -1473,53 +1786,53 @@ function JournalComposerInner({
                   aria-label="Templates"
                   className="flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
-              {sortedTemplates.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={pendingTemplateId === template.id}
-                  onClick={() => chooseTemplate(template)}
-                  className={cn(
-                    CHIP_BASE,
-                    pendingTemplateId === template.id ? CHIP_SELECTED : CHIP_IDLE,
-                  )}
-                >
-                  {templateLabels[template.id] ?? template.name}
-                </button>
-              ))}
-            </div>
-            {pendingTemplate ? (
-              <div
-                role="group"
-                aria-label={`Apply ${templateLabels[pendingTemplate.id] ?? pendingTemplate.name} template`}
-                className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/30 p-2 text-xs"
-              >
-                <span className="min-w-0 flex-1">Replace or append to your current text?</span>
-                <button
-                  type="button"
-                  onClick={() => applyTemplate(pendingTemplate, "replace")}
-                  className="min-h-11 rounded-full border border-border bg-card px-3 font-medium"
-                >
-                  Replace
-                </button>
-                <button
-                  type="button"
-                  disabled={!pendingTemplate.body.trim()}
-                  onClick={() => applyTemplate(pendingTemplate, "append")}
-                  className="min-h-11 rounded-full border border-border bg-card px-3 font-medium disabled:opacity-50"
-                >
-                  Append
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPendingTemplateId(null)}
-                  className="min-h-11 rounded-full px-3 font-medium text-muted-foreground"
-                >
-                  Cancel
-                  </button>
+                  {sortedTemplates.map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={pendingTemplateId === template.id}
+                      onClick={() => chooseTemplate(template)}
+                      className={cn(
+                        CHIP_BASE,
+                        pendingTemplateId === template.id ? CHIP_SELECTED : CHIP_IDLE,
+                      )}
+                    >
+                      {templateLabels[template.id] ?? template.name}
+                    </button>
+                  ))}
                 </div>
-              ) : null}
+                {pendingTemplate ? (
+                  <div
+                    role="group"
+                    aria-label={`Apply ${templateLabels[pendingTemplate.id] ?? pendingTemplate.name} template`}
+                    className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/30 p-2 text-xs"
+                  >
+                    <span className="min-w-0 flex-1">Replace or append to your current text?</span>
+                    <button
+                      type="button"
+                      onClick={() => applyTemplate(pendingTemplate, "replace")}
+                      className="min-h-11 rounded-full border border-border bg-card px-3 font-medium"
+                    >
+                      Replace
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!pendingTemplate.body.trim()}
+                      onClick={() => applyTemplate(pendingTemplate, "append")}
+                      className="min-h-11 rounded-full border border-border bg-card px-3 font-medium disabled:opacity-50"
+                    >
+                      Append
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingTemplateId(null)}
+                      className="min-h-11 rounded-full px-3 font-medium text-muted-foreground"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               {currentPrompt ? (
@@ -1527,74 +1840,74 @@ function JournalComposerInner({
                   aria-label="Writing prompt"
                   className="min-w-0 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 p-3 dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10"
                 >
-            <div className="flex min-w-0 items-start justify-between gap-2">
-              <p className="flex min-w-0 flex-1 items-start gap-2 text-sm text-foreground">
-                <Sparkles className="mt-0.5 size-4 shrink-0 text-[#C88224]" aria-hidden="true" />
-                <span className="min-w-0 flex-1">{currentPrompt.text}</span>
-              </p>
-              <button
-                type="button"
-                aria-label={pinnedPromptIds.includes(currentPrompt.id) ? "Unpin prompt" : "Pin prompt"}
-                aria-pressed={pinnedPromptIds.includes(currentPrompt.id)}
-                disabled={busy || togglePinPrompt.isPending}
-                onClick={togglePinCurrentPrompt}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted disabled:opacity-50"
-              >
-                {pinnedPromptIds.includes(currentPrompt.id) ? (
-                  <PinOff className="size-4" aria-hidden="true" />
-                ) : (
-                  <Pin className="size-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-            <div
-              role="group"
-              aria-label="Prompt categories"
-              className="mt-2 flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              <button
-                type="button"
-                aria-pressed={promptCategory === "all"}
-                onClick={() => setPromptCategory("all")}
-                className={cn(CHIP_BASE, promptCategory === "all" ? CHIP_SELECTED : CHIP_IDLE)}
-              >
-                All
-              </button>
-              {JOURNAL_PROMPT_CATEGORIES.map((category) => (
-                <button
-                  key={category}
-                  type="button"
-                  aria-pressed={promptCategory === category}
-                  onClick={() => setPromptCategory(category)}
-                  className={cn(
-                    CHIP_BASE,
-                    "capitalize",
-                    promptCategory === category ? CHIP_SELECTED : CHIP_IDLE,
-                  )}
-                >
-                  {category}
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 flex min-w-0 flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={useCurrentPrompt}
-                className="min-h-11 rounded-full bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-50"
-              >
-                Use prompt
-              </button>
-              <button
-                type="button"
-                disabled={busy || visiblePrompts.length <= 1}
-                onClick={shufflePrompt}
-                className={cn(CHIP_BASE, CHIP_IDLE)}
-              >
-                <Shuffle className="mr-1 size-3.5" aria-hidden="true" />
-                Shuffle
-              </button>
-            </div>
+                  <div className="flex min-w-0 items-start justify-between gap-2">
+                    <p className="flex min-w-0 flex-1 items-start gap-2 text-sm text-foreground">
+                      <Sparkles className="mt-0.5 size-4 shrink-0 text-[#C88224]" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">{currentPrompt.text}</span>
+                    </p>
+                    <button
+                      type="button"
+                      aria-label={pinnedPromptIds.includes(currentPrompt.id) ? "Unpin prompt" : "Pin prompt"}
+                      aria-pressed={pinnedPromptIds.includes(currentPrompt.id)}
+                      disabled={busy || togglePinPrompt.isPending}
+                      onClick={togglePinCurrentPrompt}
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted disabled:opacity-50"
+                    >
+                      {pinnedPromptIds.includes(currentPrompt.id) ? (
+                        <PinOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Pin className="size-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Prompt categories"
+                    className="mt-2 flex min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={promptCategory === "all"}
+                      onClick={() => setPromptCategory("all")}
+                      className={cn(CHIP_BASE, promptCategory === "all" ? CHIP_SELECTED : CHIP_IDLE)}
+                    >
+                      All
+                    </button>
+                    {JOURNAL_PROMPT_CATEGORIES.map((category) => (
+                      <button
+                        key={category}
+                        type="button"
+                        aria-pressed={promptCategory === category}
+                        onClick={() => setPromptCategory(category)}
+                        className={cn(
+                          CHIP_BASE,
+                          "capitalize",
+                          promptCategory === category ? CHIP_SELECTED : CHIP_IDLE,
+                        )}
+                      >
+                        {category}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex min-w-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={useCurrentPrompt}
+                      className="min-h-11 rounded-full bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-50"
+                    >
+                      Use prompt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || visiblePrompts.length <= 1}
+                      onClick={shufflePrompt}
+                      className={cn(CHIP_BASE, CHIP_IDLE)}
+                    >
+                      <Shuffle className="mr-1 size-3.5" aria-hidden="true" />
+                      Shuffle
+                    </button>
+                  </div>
                 </section>
               ) : null}
 
@@ -1711,251 +2024,40 @@ function JournalComposerInner({
                   </div>
                 ) : null}
               </div>
+
+              <div className="grid min-w-0 gap-2">
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label htmlFor={`${fieldId}-oneline`} className="text-sm font-medium">
+                      One-line mode
+                    </Label>
+                    <p className="text-xs text-muted-foreground">Counts for the streak on hard days</p>
+                  </div>
+                  <Switch
+                    id={`${fieldId}-oneline`}
+                    checked={state.isOneLine}
+                    disabled={busy}
+                    onCheckedChange={toggleOneLine}
+                  />
+                </div>
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label htmlFor={`${fieldId}-markdone`} className="text-sm font-medium">
+                      Mark Journal done
+                    </Label>
+                    <p className="text-xs text-muted-foreground">Counts for that entry&apos;s date</p>
+                  </div>
+                  <Switch
+                    id={`${fieldId}-markdone`}
+                    checked={markJournalDone}
+                    disabled={busy}
+                    onCheckedChange={toggleTodo}
+                  />
+                </div>
+              </div>
             </div>
           </details>
         ) : null}
-
-        <div
-          role="toolbar"
-          aria-label="Formatting"
-          className="flex min-w-0 flex-wrap items-center gap-2"
-        >
-          <button
-            type="button"
-            aria-label="Bold"
-            disabled={busy}
-            onClick={() => transformSelection("bold")}
-            className={cn(CHIP_BASE, CHIP_IDLE)}
-          >
-            <Bold className="size-3.5" aria-hidden="true" />
-            <span className="sr-only">Bold</span>
-            <span aria-hidden="true" className="ml-1">B</span>
-          </button>
-          <button
-            type="button"
-            aria-label="Bulleted list"
-            disabled={busy}
-            onClick={() => transformSelection("list")}
-            className={cn(CHIP_BASE, CHIP_IDLE)}
-          >
-            <List className="mr-1 size-3.5" aria-hidden="true" />
-            List
-          </button>
-          <button
-            type="button"
-            aria-label="Quote"
-            disabled={busy}
-            onClick={() => transformSelection("quote")}
-            className={cn(CHIP_BASE, CHIP_IDLE)}
-          >
-            <Quote className="mr-1 size-3.5" aria-hidden="true" />
-            Quote
-          </button>
-          <button
-            type="button"
-            aria-label="Focus mode"
-            aria-pressed={focusMode}
-            disabled={busy}
-            onClick={() => setFocusMode((value) => !value)}
-            className={cn(CHIP_BASE, focusMode ? CHIP_SELECTED : CHIP_IDLE)}
-          >
-            <Focus className="mr-1 size-3.5" aria-hidden="true" />
-            Focus
-          </button>
-          {speechSupported ? (
-            <button
-              type="button"
-              aria-label={listening ? "Stop voice dictation" : "Voice dictation"}
-              aria-pressed={listening}
-              disabled={busy}
-              onClick={toggleSpeech}
-              className={cn(CHIP_BASE, listening ? CHIP_SELECTED : CHIP_IDLE)}
-            >
-              <Mic className="mr-1 size-3.5" aria-hidden="true" />
-              {listening ? "Stop" : "Mic"}
-            </button>
-          ) : null}
-        </div>
-
-        <div className="min-w-0">
-          <Label htmlFor={bodyId} className="sr-only">
-            Journal entry
-          </Label>
-          <textarea
-            ref={bodyRef}
-            id={bodyId}
-            value={state.body}
-            onChange={(event) => setBody(event.target.value)}
-            onKeyDown={handleBodyKeyDown}
-            readOnly={busy}
-            placeholder={state.isOneLine ? "One line for today…" : "Start writing…"}
-            maxLength={12000}
-            rows={state.isOneLine ? 1 : undefined}
-            className={cn(
-              "w-full min-w-0 resize-none rounded-xl border border-border/70 bg-card px-3 py-2 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30",
-              state.isOneLine ? "min-h-11" : "min-h-[180px]",
-              !state.isOneLine && styles.journalBody,
-            )}
-          />
-        </div>
-
-        {saveError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {saveError}
-          </p>
-        ) : null}
-
-        {conflict ? (
-          <section
-            role="alert"
-            className="min-w-0 space-y-2 rounded-xl border border-[#E2B72A] bg-[#FBEFC0]/70 p-3 text-sm dark:border-[#F2C744]/50 dark:bg-[#F2C744]/10"
-          >
-            <div className="flex min-w-0 items-start gap-2">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#C88224]" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="font-semibold">Version conflict</p>
-                <p className="text-xs text-muted-foreground">{conflict.message}</p>
-                {conflict.serverEntry ? (
-                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                    Server version:{" "}
-                    {conflict.serverEntry.title ||
-                      conflict.serverEntry.body.replace(/\s+/g, " ").slice(0, 80) ||
-                      "Empty entry"}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex min-w-0 flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={keepMine}
-                className="min-h-11 rounded-full bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] disabled:opacity-50"
-              >
-                Keep mine
-              </button>
-              <button
-                type="button"
-                disabled={busy || !conflict.serverEntry}
-                onClick={useServerVersion}
-                className={cn(CHIP_BASE, CHIP_IDLE)}
-              >
-                Use server version
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {!focusMode ? (
-          <div className="grid min-w-0 gap-2">
-            <Label htmlFor={tagsId} className="text-xs">
-              Tags (comma separated)
-            </Label>
-            <Input
-              id={tagsId}
-              value={state.tags}
-              list={listId}
-              readOnly={busy}
-              onChange={(event) => updateState({ tags: event.target.value })}
-              placeholder="reflection, work"
-              className="min-h-11 min-w-0 text-base"
-            />
-            <datalist id={listId}>
-              {tagOptions.map((tag) => (
-                <option key={tag} value={tag} />
-              ))}
-            </datalist>
-            {parseTags(state.tags).length > 0 ? (
-              <div className="flex min-w-0 flex-wrap gap-2">
-                {parseTags(state.tags).map((tag, index) => (
-                  <span
-                    key={`${tag}-${index}`}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-muted/40 pr-0 pl-3 text-xs"
-                  >
-                    #{tag}
-                    <button
-                      type="button"
-                      aria-label={`Remove tag ${tag}`}
-                      disabled={busy}
-                      onClick={() => {
-                        const next = parseTags(state.tags);
-                        next.splice(index, 1);
-                        updateState({ tags: next.join(", ") });
-                      }}
-                      className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted disabled:opacity-50"
-                    >
-                      <X className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div className="grid min-w-0 gap-2">
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <div className="min-w-0">
-              <Label htmlFor={`${fieldId}-oneline`} className="text-sm font-medium">
-                One-line mode
-              </Label>
-              <p className="text-xs text-muted-foreground">Counts for the streak on hard days</p>
-            </div>
-            <Switch
-              id={`${fieldId}-oneline`}
-              checked={state.isOneLine}
-              disabled={busy}
-              onCheckedChange={toggleOneLine}
-            />
-          </div>
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <div className="min-w-0">
-              <Label htmlFor={`${fieldId}-markdone`} className="text-sm font-medium">
-                Mark Journal done
-              </Label>
-              <p className="text-xs text-muted-foreground">Counts for that entry&apos;s date</p>
-            </div>
-            <Switch
-              id={`${fieldId}-markdone`}
-              checked={markJournalDone}
-              disabled={busy}
-              onCheckedChange={toggleTodo}
-            />
-          </div>
-        </div>
-
-        <div
-          className={cn(
-            "flex min-w-0 flex-col gap-2 border-t border-border/70 pt-3",
-            variant === "sheet"
-              ? "sticky bottom-0 z-10 -mx-4 mt-1 bg-card px-4 sm:flex-row sm:items-center sm:justify-between"
-              : "sm:flex-row sm:items-center sm:justify-between",
-          )}
-          style={
-            variant === "sheet"
-              ? { paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }
-              : undefined
-          }
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="tabular-nums">{wordCount} words</span>
-            {reminderLabel ? (
-              <span className="inline-flex items-center gap-1">
-                <Bell className="size-3.5" aria-hidden="true" />
-                Reminder · {reminderLabel}
-              </span>
-            ) : null}
-          </div>
-          <div className="flex min-w-0 items-center justify-end gap-2">
-            <button
-              type="submit"
-              disabled={!canSave}
-              className="min-h-11 min-w-0 flex-1 rounded-xl bg-[#F2C744] px-5 text-sm font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-50 sm:flex-none"
-            >
-              {busy ? "Saving…" : isEdit ? "Save changes" : "Save entry"}
-            </button>
-          </div>
-        </div>
       </form>
 
       <Dialog

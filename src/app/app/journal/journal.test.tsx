@@ -117,6 +117,25 @@ it("retains every field and history filter on Keep editing or save failure, then
   expect(history).toHaveTextContent(entry.title!);
 });
 
+it("renders the redesigned desktop header, prompt card and tool rail", async () => {
+  render(
+    <WorkspaceProvider userId={entry.userId}>
+      <QueryClientProvider client={client}><JournalPage /></QueryClientProvider>
+    </WorkspaceProvider>,
+  );
+  expect(await screen.findByText("Your private space")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Journal" })).toBeInTheDocument();
+  expect(screen.getByText("A prompt for today")).toBeInTheDocument();
+  expect(screen.getByText("Journal tools")).toBeInTheDocument();
+  expect(screen.getByText("Your words stay yours.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Browse entries" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "New entry" })).toBeInTheDocument();
+  const body = field("Journal entry") as HTMLTextAreaElement;
+  expect(body.value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Use this prompt" }));
+  expect(body.value).toContain("> ");
+});
+
 it("protects title-only drafts on New entry and saved-entry edits on Close until explicit discard", async () => {
   const history = await showJournal();
   fireEvent.click(history);

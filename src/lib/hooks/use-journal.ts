@@ -372,7 +372,7 @@ export function useRecoverJournalPin(userId: string) {
   });
 }
 
-export function useJournalPrompts(userId: string) {
+export function useJournalPrompts(userId: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: workspaceKeys.journalPrompts(userId),
     queryFn: () =>
@@ -381,6 +381,7 @@ export function useJournalPrompts(userId: string) {
         scopedRequest(userId),
       ),
     networkMode: "always",
+    ...options,
   });
 }
 

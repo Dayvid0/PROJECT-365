@@ -11,7 +11,22 @@ import {
   type CSSProperties,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Ellipsis, Focus, Lock, Mail, Mic, Plus, Search, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  Download,
+  EyeOff,
+  Flame,
+  Lock,
+  Mail,
+  Mic,
+  Plus,
+  Search,
+  Settings,
+  Shield,
+  Sparkles,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { GrowSectionNav } from "@/components/grow/grow-section-nav";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
 import { useWorkspaceNavigation } from "@/components/providers/workspace-navigation";
@@ -52,6 +67,7 @@ import { Label } from "@/components/ui/label";
 import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Switch } from "@/components/ui/switch";
 import {
+  JOURNAL_DEFAULT_PROMPTS,
   JOURNAL_FEELINGS,
   JOURNAL_INFLUENCES,
   type JournalArchiveResult,
@@ -69,6 +85,7 @@ import {
   useJournal,
   useJournalArchive,
   useJournalLockStatus,
+  useJournalPrompts,
   useJournalSettings,
   useJournalSummary,
   useLockJournal,
@@ -181,8 +198,6 @@ function journalDayStreak(dates: Iterable<string>): number {
 
 const ACTION_BUTTON =
   "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-const MENU_ITEM_BUTTON =
-  "min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-muted";
 const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
 const BROWSE_PANEL_STYLE: CSSProperties = {
   top: "0",
@@ -345,7 +360,6 @@ export default function JournalPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [importWeek, setImportWeek] = useState(() => localDate());
   const [importError, setImportError] = useState<string | null>(null);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [yearExpanded, setYearExpanded] = useState(false);
 
@@ -439,6 +453,17 @@ export default function JournalPage() {
     enabled: queriesEnabled,
   });
   const entries = Array.isArray(journalQuery.data?.entries) ? journalQuery.data.entries : [];
+
+  const promptsQuery = useJournalPrompts(userId, { enabled: queriesEnabled });
+  const promptList =
+    promptsQuery.data &&
+    Array.isArray(promptsQuery.data.prompts) &&
+    promptsQuery.data.prompts.length > 0
+      ? promptsQuery.data.prompts
+      : JOURNAL_DEFAULT_PROMPTS;
+  const todayPromptText =
+    promptList[new Date().getDate() % promptList.length]?.text ??
+    "Make space for the honest answer.";
 
   const removeEntry = useDeleteJournalEntry(userId);
   const importWeekly = useImportWeeklyJournal(userId);
@@ -1110,142 +1135,51 @@ export default function JournalPage() {
 
   /* --------------------------- Desktop layout ---------------------------- */
 
+  const statLabel =
+    "text-[0.6875rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase";
+  const statValue =
+    "mt-1 flex min-w-0 items-baseline gap-1.5 font-serif text-2xl leading-none font-medium tabular-nums text-foreground";
+  const toolRow =
+    "group flex min-h-11 w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  const toolIcon =
+    "inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground transition-colors group-hover:text-foreground";
+  const toolGroupLabel =
+    "text-[0.625rem] font-semibold tracking-[0.16em] text-muted-foreground/80 uppercase";
+
   return (
-    <div className={cn("min-w-0 w-full max-w-full space-y-6", styles.page)}>
+    <div className="mx-auto min-w-0 w-full max-w-[74rem] space-y-6">
       <GrowSectionNav />
 
       <header className="flex min-w-0 flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-[var(--label-accent)] uppercase">
-            Grow
+          <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+            <span className="size-1.5 rounded-full bg-[#F2C744]" aria-hidden="true" />
+            Your private space
           </p>
-          <h1 className="font-serif text-[2.25rem] leading-tight font-medium tracking-tight">
+          <h1 className="mt-2 font-serif text-[2.25rem] leading-tight font-medium tracking-tight">
             Journal
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             A private place to think. Nothing here is shared.
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <button type="button" onClick={() => setBrowseOpen(true)} className={ACTION_BUTTON}>
+          <button
+            type="button"
+            onClick={() => setBrowseOpen(true)}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
             <Search className="size-3.5" aria-hidden="true" />
             Browse entries
           </button>
           <button
             type="button"
             onClick={startNewEntry}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
           >
             <Plus className="size-4" aria-hidden="true" />
             New entry
           </button>
-          <div className="relative">
-            <button
-              type="button"
-              aria-label="More journal actions"
-              aria-haspopup="menu"
-              aria-expanded={moreMenuOpen}
-              onClick={() => setMoreMenuOpen((open) => !open)}
-              className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Ellipsis className="size-4" aria-hidden="true" />
-            </button>
-            {moreMenuOpen ? (
-              <div
-                role="menu"
-                aria-label="More journal actions"
-                className="absolute right-0 z-30 mt-1 grid w-60 gap-0.5 rounded-xl border border-border bg-card p-1 shadow-lg"
-              >
-                <button
-                  type="button"
-                  aria-pressed={focusMode}
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    composerController.current?.toggleFocusMode();
-                  }}
-                  className={MENU_ITEM_BUTTON}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Focus className="size-3.5" aria-hidden="true" />
-                    Focus mode
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    openFutureLetter();
-                  }}
-                  className={MENU_ITEM_BUTTON}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Mail className="size-3.5" aria-hidden="true" />
-                    Letters to future self
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setExportOpen(true);
-                  }}
-                  className={MENU_ITEM_BUTTON}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Download className="size-3.5" aria-hidden="true" />
-                    Export
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    handleLockNow();
-                  }}
-                  className={MENU_ITEM_BUTTON}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Lock className="size-3.5" aria-hidden="true" />
-                    Lock with PIN
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={blurPreviews}
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    handleToggleBlur();
-                  }}
-                  className={MENU_ITEM_BUTTON}
-                >
-                  Blur previews
-                </button>
-                <div aria-hidden="true" className="my-1 border-t border-border/70" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setSettingsOpen(true);
-                  }}
-                  className={MENU_ITEM_BUTTON}
-                >
-                  PIN &amp; privacy settings
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setImportOpen(true);
-                  }}
-                  className={MENU_ITEM_BUTTON}
-                >
-                  Import from weekly review
-                </button>
-              </div>
-            ) : null}
-          </div>
         </div>
       </header>
 
@@ -1253,29 +1187,67 @@ export default function JournalPage() {
         <>
           <section
             aria-label="Year summary"
-            className="min-w-0 w-full max-w-full rounded-2xl border border-border/70 bg-card px-4 py-3 shadow-sm sm:px-5"
+            className="min-w-0 w-full max-w-full rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5"
           >
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 text-sm text-muted-foreground">
-                {summary.year} · {summary.totalEntries}{" "}
-                {summary.totalEntries === 1 ? "entry" : "entries"} · Current streak{" "}
-                {summary.currentStreak} {summary.currentStreak === 1 ? "day" : "days"} · Longest{" "}
-                {summary.longestStreak} · {summary.freezesRemaining}{" "}
-                {summary.freezesRemaining === 1 ? "freeze" : "freezes"} left
-              </p>
-              <button
-                type="button"
-                aria-expanded={yearExpanded}
-                aria-controls="journal-year-heatmap"
-                onClick={() => setYearExpanded((open) => !open)}
-                className={ACTION_BUTTON}
-              >
-                {yearExpanded ? "Hide year ▴" : "Show year ▾"}
-              </button>
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-5">
+              <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-border/60">
+                <div className="min-w-0 sm:pr-4">
+                  <p className={statLabel}>This year</p>
+                  <p className={statValue}>
+                    <span>{summary.totalEntries}</span>
+                    <span className="font-sans text-xs font-normal text-muted-foreground">
+                      {summary.totalEntries === 1 ? "entry" : "entries"}
+                    </span>
+                  </p>
+                </div>
+                <div className="min-w-0 sm:px-4">
+                  <p className={statLabel}>Current streak</p>
+                  <p className={statValue}>
+                    <Flame
+                      className="size-4 shrink-0 self-center text-[#C88224] dark:text-[#F2C744]"
+                      aria-hidden="true"
+                    />
+                    <span>{summary.currentStreak}</span>
+                    <span className="font-sans text-xs font-normal text-muted-foreground">
+                      {summary.currentStreak === 1 ? "day" : "days"}
+                    </span>
+                  </p>
+                </div>
+                <div className="min-w-0 sm:px-4">
+                  <p className={statLabel}>Longest</p>
+                  <p className={statValue}>
+                    <span>{summary.longestStreak}</span>
+                    <span className="font-sans text-xs font-normal text-muted-foreground">
+                      {summary.longestStreak === 1 ? "day" : "days"}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center gap-4">
+                <div className="min-w-0">
+                  <p className={statLabel}>Streak freezes</p>
+                  <p className={statValue}>
+                    <span>{summary.freezesRemaining}</span>
+                    <span className="font-sans text-xs font-normal text-muted-foreground">
+                      left
+                    </span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={yearExpanded}
+                  aria-controls="journal-year-heatmap"
+                  onClick={() => setYearExpanded((open) => !open)}
+                  className={ACTION_BUTTON}
+                >
+                  {yearExpanded ? "Hide year ▴" : "Show year ▾"}
+                </button>
+              </div>
             </div>
-            {!yearExpanded && summary.recentFreezeNotice ? (
-              <p className="mt-2 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 px-3 py-2 text-xs leading-relaxed text-[#7A5C0E] dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10 dark:text-[#F2C744]">
-                {summary.recentFreezeNotice}
+            {summary.recentFreezeNotice ? (
+              <p className="mt-4 flex min-w-0 items-start gap-2 rounded-xl border border-[#F2C744]/25 bg-[#F2C744]/10 px-3 py-2.5 text-xs leading-relaxed text-[#7A5C0E] dark:text-[#F6D77A]">
+                <Sparkles className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">{summary.recentFreezeNotice}</span>
               </p>
             ) : null}
           </section>
@@ -1294,21 +1266,198 @@ export default function JournalPage() {
         </>
       ) : null}
 
-      <div className="mx-auto w-full min-w-0 max-w-[720px]">
-        <JournalComposer
-          userId={userId}
-          entry={selectedEntry}
-          initialDate={localDate()}
-          initialLock={futureLetterMode}
-          controllerRef={composerController}
-          onSaved={handleComposerSaved}
-          onClose={handleComposerClose}
-          onDirtyChange={handleComposerDirtyChange}
-          onFocusModeChange={handleFocusModeChange}
-          onJournalLocked={handleJournalLocked}
-          variant="card"
-        />
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
+          <JournalComposer
+            userId={userId}
+            entry={selectedEntry}
+            initialDate={localDate()}
+            initialLock={futureLetterMode}
+            controllerRef={composerController}
+            onSaved={handleComposerSaved}
+            onClose={handleComposerClose}
+            onDirtyChange={handleComposerDirtyChange}
+            onFocusModeChange={handleFocusModeChange}
+            onJournalLocked={handleJournalLocked}
+            variant="card"
+          />
+        </div>
+
+        <aside aria-label="Journal sidebar" className="grid min-w-0 content-start gap-5">
+          <section
+            aria-label="Prompt for today"
+            className="min-w-0 rounded-2xl border border-border/70 bg-card p-5 shadow-sm"
+          >
+            <p className={statLabel}>A prompt for today</p>
+            <div className="mt-3 flex min-w-0 items-start gap-3">
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#F2C744]/15 text-[#7A5C0E] dark:text-[#F2C744]">
+                <Sparkles className="size-4" aria-hidden="true" />
+              </span>
+              <p className="min-w-0 flex-1 font-serif text-lg leading-snug font-medium text-foreground">
+                {todayPromptText}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => composerController.current?.appendPrompt(todayPromptText)}
+              className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+            >
+              Use this prompt
+              <span aria-hidden="true">↗</span>
+            </button>
+          </section>
+
+          <section
+            aria-label="Journal tools"
+            className="min-w-0 rounded-2xl border border-border/70 bg-card p-5 shadow-sm"
+          >
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <p className={statLabel}>Journal tools</p>
+              <span className="inline-flex items-center gap-1.5 text-[0.625rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                <span className="size-1.5 rounded-full bg-[#2E9E5B]" aria-hidden="true" />
+                Ready
+              </span>
+            </div>
+
+            <div className="mt-4 grid min-w-0 gap-4">
+              <div className="grid min-w-0 gap-1">
+                <p className={toolGroupLabel}>Writing</p>
+                <button
+                  type="button"
+                  aria-pressed={focusMode}
+                  onClick={() => composerController.current?.toggleFocusMode()}
+                  className={toolRow}
+                >
+                  <span className={toolIcon}>
+                    <Sparkles className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">Focus mode</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Clear the page and write
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={openFutureLetter} className={toolRow}>
+                  <span className={toolIcon}>
+                    <Mail className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">
+                      Letter to future self
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      Leave a note for later
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="grid min-w-0 gap-1">
+                <p className={toolGroupLabel}>Privacy</p>
+                <button type="button" onClick={handleLockNow} className={toolRow}>
+                  <span className={toolIcon}>
+                    <Lock className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">Lock with PIN</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Add another layer of privacy
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+                <div className="flex min-h-11 w-full items-center gap-3 px-1 py-2">
+                  <span className={toolIcon}>
+                    <EyeOff className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <label
+                      htmlFor="journal-tool-blur-previews"
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      Blur previews
+                    </label>
+                    <span id="journal-tool-blur-previews-hint" className="block text-xs text-muted-foreground">
+                      Hide entry previews
+                    </span>
+                  </span>
+                  <Switch
+                    id="journal-tool-blur-previews"
+                    aria-label="Blur previews"
+                    aria-describedby="journal-tool-blur-previews-hint"
+                    checked={blurPreviews}
+                    onCheckedChange={handleToggleBlur}
+                  />
+                </div>
+                <button type="button" onClick={() => setSettingsOpen(true)} className={toolRow}>
+                  <span className={toolIcon}>
+                    <Settings className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">
+                      Privacy settings
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      Manage your journal privacy
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="grid min-w-0 gap-1">
+                <p className={toolGroupLabel}>Review &amp; data</p>
+                <button type="button" onClick={() => setImportOpen(true)} className={toolRow}>
+                  <span className={toolIcon}>
+                    <Upload className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">
+                      Import weekly review
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      Bring a reflection into Journal
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={() => setExportOpen(true)} className={toolRow}>
+                  <span className={toolIcon}>
+                    <Download className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">Export entry</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Download your draft as text
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className="flex min-w-0 items-start gap-3 rounded-2xl border border-border/70 bg-card p-5 shadow-sm">
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#FBEAE7] text-[#B42318] dark:bg-[#E5534B]/15 dark:text-[#F08A84]">
+              <Shield className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">Your words stay yours.</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Entries are private by default. Share only when you choose.
+              </p>
+            </div>
+          </section>
+        </aside>
       </div>
+
+      <footer className="flex min-w-0 flex-col gap-2 text-[0.625rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase sm:flex-row sm:items-center sm:justify-between">
+        <span>— Reflect · Reset · Return</span>
+        <span>Ethos Journal · {new Date().getFullYear()}</span>
+      </footer>
 
       <Dialog open={browseOpen} onOpenChange={setBrowseOpen}>
         <DialogContent
