@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowRight,
   ChevronLeft,
   Download,
   History,
   Lock,
+  Notebook,
   Pencil,
   RotateCcw,
   Star,
@@ -909,19 +911,19 @@ function formatCountdown(totalSeconds: number): string {
   return `${minutes}:${pad2(seconds)}`;
 }
 
-export interface JournalPinUnlockScreenProps {
+export interface JournalUnlockCardProps {
   userId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onUnlocked?: () => void;
+  onVerified?: () => void;
+  titleId?: string;
+  descriptionId?: string;
 }
 
-export function JournalPinUnlockScreen({
+export function JournalUnlockCard({
   userId,
-  open,
-  onOpenChange,
-  onUnlocked,
-}: JournalPinUnlockScreenProps) {
+  onVerified,
+  titleId = "journal-unlock-title",
+  descriptionId = "journal-unlock-description",
+}: JournalUnlockCardProps) {
   const lockStatusQuery = useJournalLockStatus(userId);
   const unlock = useUnlockJournal(userId);
   const recover = useRecoverJournalPin(userId);
@@ -939,23 +941,16 @@ export function JournalPinUnlockScreen({
   const [password, setPassword] = useState("");
   const [confirmRecover, setConfirmRecover] = useState(false);
   const [recoverError, setRecoverError] = useState<string | null>(null);
+  const [verified, setVerified] = useState(false);
+  const pinInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets lock-screen state when reopened
-    setError(null);
-    setRecoverError(null);
-    setMode("pin");
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     const fromStatus = status?.retryAfterSeconds
       ? status.retryAfterSeconds
       : secondsFromUntil(status?.pinLockedUntil);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- syncs countdown from server lockout status
     if (fromStatus > 0) setSecondsLeft(fromStatus);
-  }, [open, status?.pinLockedUntil, status?.retryAfterSeconds]);
+  }, [status?.pinLockedUntil, status?.retryAfterSeconds]);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -966,17 +961,19 @@ export function JournalPinUnlockScreen({
   }, [secondsLeft]);
 
   const lockedOut = secondsLeft > 0;
+  const pending = unlock.isPending || recover.isPending;
+  const busy = pending || verified;
   const pinValid = /^\d{4,8}$/.test(pin);
+  const activeIndex = Math.min(Math.max(pin.length - 1, 0), 7);
 
   async function handleUnlock(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pinValid || lockedOut || unlock.isPending) return;
+    if (!pinValid || lockedOut || busy) return;
     setError(null);
     try {
       await unlock.mutateAsync(pin);
-      setPin("");
-      onOpenChange(false);
-      onUnlocked?.();
+      setVerified(true);
+      onVerified?.();
     } catch (caught) {
       if (caught instanceof WorkspaceHttpError) {
         const payload = (caught.payload ?? {}) as {
@@ -993,6 +990,7 @@ export function JournalPinUnlockScreen({
             payload.retryAfterSeconds ?? secondsFromUntil(payload.lockedUntil);
           if (remaining > 0) setSecondsLeft(remaining);
           setError("Too many attempts. Try again when the countdown ends.");
+          setPin("");
           return;
         }
         if (code === "INVALID_PIN" || payload.reason === "INVALID_PIN") {
@@ -1011,154 +1009,256 @@ export function JournalPinUnlockScreen({
           return;
         }
         if (code === "NO_PIN" || payload.reason === "NO_PIN") {
-          onOpenChange(false);
-          onUnlocked?.();
+          void lockStatusQuery.refetch();
+          setVerified(true);
+          onVerified?.();
           return;
         }
       }
       setError(errorMessage(caught));
+      setPin("");
     }
   }
 
   async function handleRecover(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!password || !confirmRecover || recover.isPending) return;
+    if (!password || !confirmRecover || busy) return;
     setRecoverError(null);
     try {
       await recover.mutateAsync({ password, confirm: true });
       setPassword("");
       setConfirmRecover(false);
-      onOpenChange(false);
-      onUnlocked?.();
+      setVerified(true);
+      onVerified?.();
     } catch (caught) {
       setRecoverError(errorMessage(caught));
     }
   }
 
+  function handleNoPinOpen() {
+    if (busy) return;
+    setVerified(true);
+    onVerified?.();
+  }
+
+  return (
+    <div className="p-6 sm:p-9">
+      <div className="flex items-center gap-2 text-[#F2C744]">
+        <Notebook className="size-5" aria-hidden="true" />
+        <span className="text-xs font-semibold tracking-[0.18em] uppercase sm:text-sm">
+          ETHOS
+        </span>
+      </div>
+      <h1
+        id={titleId}
+        className="mt-4 font-serif text-3xl font-semibold tracking-tight text-[#f8f3e8] sm:text-4xl"
+      >
+        Unlock journal
+      </h1>
+      <p
+        id={descriptionId}
+        className="mt-3 text-sm leading-relaxed text-[#d6cfbf] sm:text-base"
+      >
+        Your journal is private and locked. Enter your PIN to continue.
+      </p>
+
+      {status && !status.hasPin ? (
+        <div className="mt-7 space-y-4">
+          <p className="text-sm leading-relaxed text-[#d6cfbf]">
+            No journal PIN is set on this account.
+          </p>
+          <button
+            type="button"
+            onClick={handleNoPinOpen}
+            disabled={busy}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2C744] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Open journal
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : mode === "pin" ? (
+        <form onSubmit={(event) => void handleUnlock(event)} className="mt-7">
+          <label
+            htmlFor="journal-unlock-pin"
+            className="block text-[0.6875rem] font-semibold tracking-[0.14em] text-[#b8b09d] uppercase"
+          >
+            Journal PIN
+          </label>
+          <div
+            className="mt-2.5 grid grid-cols-8 gap-2 sm:gap-3"
+            onClick={() => pinInputRef.current?.focus()}
+          >
+            {Array.from({ length: 8 }, (_, index) => {
+              const filled = index < pin.length;
+              const active = !lockedOut && !busy && index === activeIndex;
+              return (
+                <span
+                  key={index}
+                  aria-hidden="true"
+                  data-pin-index={index}
+                  className={cn(
+                    "pin-box w-full",
+                    filled && "is-filled",
+                    active && "is-active",
+                  )}
+                >
+                  {filled ? (
+                    <span className="size-2 rounded-full bg-[#f8f3e8]" />
+                  ) : null}
+                </span>
+              );
+            })}
+          </div>
+          <input
+            ref={pinInputRef}
+            id="journal-unlock-pin"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            maxLength={8}
+            value={pin}
+            disabled={lockedOut || busy}
+            onChange={(event) =>
+              setPin(event.target.value.replace(/\D/g, "").slice(0, 8))
+            }
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "journal-unlock-error" : "journal-unlock-hint"}
+            aria-label="Journal PIN"
+            className="sr-only"
+          />
+          <p id="journal-unlock-hint" className="mt-2.5 text-xs text-[#a9a08c]">
+            4–8 digits
+          </p>
+          {lockedOut ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="mt-3 text-sm text-[#fca5a5]"
+            >
+              Try again in {formatCountdown(secondsLeft)}.
+            </p>
+          ) : null}
+          {error ? (
+            <p id="journal-unlock-error" role="alert" className="mt-3 text-sm text-[#fca5a5]">
+              {error}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={!pinValid || lockedOut || busy}
+            aria-busy={pending || verified}
+            className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2C744] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span>{busy ? "Unlocking…" : "Unlock journal"}</span>
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </button>
+          <div className="mt-5 text-center">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setMode("recover");
+                setError(null);
+              }}
+              className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-[#F2C744] underline underline-offset-4 transition-colors hover:text-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2C744] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Forgot PIN? Recover with account
+            </button>
+          </div>
+        </form>
+      ) : (
+        <form onSubmit={(event) => void handleRecover(event)} className="mt-7 space-y-4">
+          <div className="grid gap-1.5">
+            <label
+              htmlFor="journal-recover-password"
+              className="text-[0.6875rem] font-semibold tracking-[0.14em] text-[#b8b09d] uppercase"
+            >
+              Account password
+            </label>
+            <Input
+              id="journal-recover-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              disabled={busy}
+              onChange={(event) => setPassword(event.target.value)}
+              className="min-h-11 border-[#4a463a] bg-[#1c1a15] text-base text-[#f8f3e8] placeholder:text-[#8f8674] focus-visible:border-[#F2C744] focus-visible:ring-[#F2C744]/25"
+            />
+          </div>
+          <label className="flex min-h-11 items-start gap-2.5 text-sm text-[#d6cfbf]">
+            <input
+              type="checkbox"
+              checked={confirmRecover}
+              disabled={busy}
+              onChange={(event) => setConfirmRecover(event.target.checked)}
+              className="mt-1 size-4 accent-[#F2C744]"
+            />
+            <span>I understand this removes my journal PIN from the account.</span>
+          </label>
+          {recoverError ? (
+            <p role="alert" className="text-sm text-[#fca5a5]">
+              {recoverError}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={!password || !confirmRecover || busy}
+            aria-busy={pending || verified}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2C744] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span>{recover.isPending || verified ? "Recovering…" : "Recover journal"}</span>
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </button>
+          <div className="text-center">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setMode("pin");
+                setRecoverError(null);
+              }}
+              className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-[#d6cfbf] underline underline-offset-4 transition-colors hover:text-[#f8f3e8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2C744] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Back to PIN
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export interface JournalPinUnlockScreenProps {
+  userId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onUnlocked?: () => void;
+}
+
+export function JournalPinUnlockScreen({
+  userId,
+  open,
+  onOpenChange,
+  onUnlocked,
+}: JournalPinUnlockScreenProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="max-w-sm">
-        <DialogHeader>
+      <DialogContent showCloseButton={false} className="max-w-lg gap-0 overflow-hidden p-0">
+        <DialogHeader className="sr-only">
           <DialogTitle>Unlock journal</DialogTitle>
           <DialogDescription>
             Your journal is private and locked. Enter your PIN to continue.
           </DialogDescription>
         </DialogHeader>
-
-        {status && !status.hasPin ? (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              No journal PIN is set on this account.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                onOpenChange(false);
-                onUnlocked?.();
-              }}
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308]"
-            >
-              Open journal
-            </button>
-          </div>
-        ) : mode === "pin" ? (
-          <form onSubmit={(event) => void handleUnlock(event)} className="space-y-3">
-            <div className="grid gap-1.5">
-              <label htmlFor="journal-unlock-pin" className="text-sm font-medium">
-                PIN
-              </label>
-              <Input
-                id="journal-unlock-pin"
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={8}
-                value={pin}
-                disabled={lockedOut || unlock.isPending}
-                onChange={(event) =>
-                  setPin(event.target.value.replace(/\D/g, "").slice(0, 8))
-                }
-                aria-invalid={error ? true : undefined}
-                className="min-h-11 text-base"
-              />
-              <p className="text-xs text-muted-foreground">4–8 digits.</p>
-            </div>
-            {lockedOut ? (
-              <p className="text-sm text-destructive" aria-live="polite">
-                Try again in {formatCountdown(secondsLeft)}.
-              </p>
-            ) : null}
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-            <button
-              type="submit"
-              disabled={!pinValid || lockedOut || unlock.isPending}
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] disabled:opacity-50"
-            >
-              {unlock.isPending ? "Unlocking…" : "Unlock"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("recover");
-                setError(null);
-              }}
-              className="inline-flex min-h-11 w-full items-center justify-center text-sm font-medium text-[#7A5C0E] underline underline-offset-4 dark:text-[#F2C744]"
-            >
-              Forgot PIN? Recover with account
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={(event) => void handleRecover(event)} className="space-y-3">
-            <div className="grid gap-1.5">
-              <label htmlFor="journal-recover-password" className="text-sm font-medium">
-                Account password
-              </label>
-              <Input
-                id="journal-recover-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="min-h-11 text-base"
-              />
-            </div>
-            <label className="flex min-h-11 items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={confirmRecover}
-                onChange={(event) => setConfirmRecover(event.target.checked)}
-                className="mt-1 size-4 accent-[#7A5C0E]"
-              />
-              <span>I understand this removes my journal PIN from the account.</span>
-            </label>
-            {recoverError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {recoverError}
-              </p>
-            ) : null}
-            <button
-              type="submit"
-              disabled={!password || !confirmRecover || recover.isPending}
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] disabled:opacity-50"
-            >
-              {recover.isPending ? "Recovering…" : "Recover journal"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("pin");
-                setRecoverError(null);
-              }}
-              className="inline-flex min-h-11 w-full items-center justify-center text-sm font-medium text-muted-foreground underline underline-offset-4"
-            >
-              Back to PIN
-            </button>
-          </form>
-        )}
+        <JournalUnlockCard
+          userId={userId}
+          onVerified={() => {
+            onOpenChange(false);
+            onUnlocked?.();
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

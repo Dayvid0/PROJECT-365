@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type {
   JournalArchiveFilters,
@@ -288,6 +288,18 @@ export function useJournalLockStatus(userId: string) {
   });
 }
 
+function patchJournalLockStatus(
+  qc: QueryClient,
+  userId: string,
+  patch: Partial<JournalLockStatus>,
+): void {
+  qc.setQueryData<JournalLockResponse>(workspaceKeys.journalLock(userId), (current) => {
+    if (!current) return current;
+    const status: JournalLockStatus = { ...current.status, ...patch };
+    return { ...current, ...status, status, lock: status };
+  });
+}
+
 export function useUnlockJournal(userId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -297,8 +309,13 @@ export function useUnlockJournal(userId: string) {
         method: "POST",
         body: JSON.stringify({ action: "unlock", pin }),
       }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
+    onSuccess: () => {
+      patchJournalLockStatus(qc, userId, {
+        locked: false,
+        pinFailedAttempts: 0,
+        pinLockedUntil: null,
+      });
+      void qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
       toast.success("Journal unlocked");
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -364,8 +381,14 @@ export function useRecoverJournalPin(userId: string) {
         "/api/workspace/journal/lock",
         { method: "POST", body: JSON.stringify({ action: "recover", ...input }) },
       ),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
+    onSuccess: () => {
+      patchJournalLockStatus(qc, userId, {
+        hasPin: false,
+        locked: false,
+        pinFailedAttempts: 0,
+        pinLockedUntil: null,
+      });
+      void qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
       toast.success("Journal PIN removed");
     },
     onError: (e) => toast.error(errorMessage(e)),

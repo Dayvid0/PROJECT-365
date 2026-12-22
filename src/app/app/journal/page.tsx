@@ -51,7 +51,7 @@ import {
   JournalExportDialog,
   JournalInsightsCard,
   JournalOnThisDayCard,
-  JournalPinUnlockScreen,
+  JournalUnlockCard,
   JournalPrivacySettingsDialog,
 } from "@/components/journal/journal-panels";
 import {
@@ -364,11 +364,30 @@ export default function JournalPage() {
   const [yearExpanded, setYearExpanded] = useState(false);
 
   const [manualLocked, setManualLocked] = useState(false);
-  const [lockScreenOpen, setLockScreenOpen] = useState(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
 
   const composerController = useRef<JournalComposerController | null>(null);
   const leavingRef = useRef(false);
   const lastActivityRef = useRef(0);
+  const unlockTimerRef = useRef<number | null>(null);
+
+  const cancelUnlockReveal = useCallback(() => {
+    if (unlockTimerRef.current !== null) {
+      window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
+    setIsUnlocking(false);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (unlockTimerRef.current !== null) {
+        window.clearTimeout(unlockTimerRef.current);
+        unlockTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   /* ------------------------------ URL state ------------------------------ */
 
@@ -430,7 +449,7 @@ export default function JournalPage() {
   const lockStatusQuery = useJournalLockStatus(userId);
   const lockStatus = asLockStatus(lockStatusQuery.data);
   const lockStatusResolved = !lockStatusQuery.isLoading;
-  const baseLocked = manualLocked || lockStatus?.locked === true;
+  const baseLocked = manualLocked || lockStatus?.locked === true || isUnlocking;
   const queriesEnabled = lockStatusResolved && !baseLocked;
 
   const settingsQuery = useJournalSettings(userId);
@@ -490,8 +509,8 @@ export default function JournalPage() {
       if (timer !== undefined) window.clearTimeout(timer);
       timer = window.setTimeout(
         () => {
+          cancelUnlockReveal();
           setManualLocked(true);
-          setLockScreenOpen(true);
           lockNow();
         },
         Math.max(1, autoLockMinutes) * 60_000,
@@ -516,13 +535,7 @@ export default function JournalPage() {
       if (timer !== undefined) window.clearTimeout(timer);
       for (const name of events) window.removeEventListener(name, onActivity);
     };
-  }, [activePinSession, autoLockMinutes, lockNow]);
-
-  useEffect(() => {
-    if (!lockedGate) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the server lock screen as soon as the journal is locked
-    setLockScreenOpen(true);
-  }, [lockedGate]);
+  }, [activePinSession, autoLockMinutes, cancelUnlockReveal, lockNow]);
 
   /* ---------------------------- Leave guards ----------------------------- */
 
@@ -583,9 +596,9 @@ export default function JournalPage() {
   }, []);
 
   const handleJournalLocked = useCallback(() => {
+    cancelUnlockReveal();
     setManualLocked(true);
-    setLockScreenOpen(true);
-  }, []);
+  }, [cancelUnlockReveal]);
 
   const openFutureLetter = useCallback(() => {
     const apply = () => {
@@ -673,18 +686,27 @@ export default function JournalPage() {
       setSettingsOpen(true);
       return;
     }
+    cancelUnlockReveal();
     setManualLocked(true);
-    setLockScreenOpen(true);
     setViewerEntryId(null);
     setMobileComposerOpen(false);
     lockNow();
-  }, [lockNow, lockStatus?.hasPin]);
+  }, [cancelUnlockReveal, lockNow, lockStatus?.hasPin]);
 
   const handleUnlocked = useCallback(() => {
     setManualLocked(false);
-    setLockScreenOpen(false);
     void queryClient.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
   }, [queryClient, userId]);
+
+  const handleUnlockVerified = useCallback(() => {
+    if (unlockTimerRef.current !== null) return;
+    setIsUnlocking(true);
+    unlockTimerRef.current = window.setTimeout(() => {
+      unlockTimerRef.current = null;
+      setIsUnlocking(false);
+      handleUnlocked();
+    }, 560);
+  }, [handleUnlocked]);
 
   const handleImport = useCallback(() => {
     setImportError(null);
@@ -723,28 +745,37 @@ export default function JournalPage() {
 
   if (lockedGate) {
     return (
-      <div className={cn("space-y-6", styles.page)}>
-        <GrowSectionNav />
-        <div className="mx-auto flex min-h-[60vh] w-full max-w-md flex-col items-center justify-center gap-3 rounded-2xl border border-border/70 bg-card p-6 text-center shadow-sm">
-          <Lock className="size-6 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
-          <h1 className="font-serif text-2xl font-medium">Journal locked</h1>
-          <p className="text-sm text-muted-foreground">
-            Enter your PIN to unlock this private journal.
-          </p>
-          <button
-            type="button"
-            onClick={() => setLockScreenOpen(true)}
-            className="min-h-11 rounded-xl bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAB308]"
-          >
-            Unlock journal
-          </button>
+      <div className={cn("journal-lock-screen", isUnlocking && "is-unlocking")}>
+        <div className="journal-content" inert={lockedGate}>
+          <div className={cn("space-y-6", styles.page)}>
+            <GrowSectionNav />
+            <div className="mx-auto flex min-h-[60vh] w-full max-w-md flex-col items-center justify-center gap-3 rounded-2xl border border-border/70 bg-card p-6 text-center shadow-sm">
+              <Lock className="size-6 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
+              <h1 className="font-serif text-2xl font-medium">Journal locked</h1>
+              <p className="text-sm text-muted-foreground">
+                Enter your PIN to unlock this private journal.
+              </p>
+              <button
+                type="button"
+                onClick={() => document.getElementById("journal-unlock-pin")?.focus()}
+                className="min-h-11 rounded-xl bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAB308]"
+              >
+                Unlock journal
+              </button>
+            </div>
+          </div>
         </div>
-        <JournalPinUnlockScreen
-          userId={userId}
-          open={lockScreenOpen}
-          onOpenChange={setLockScreenOpen}
-          onUnlocked={handleUnlocked}
-        />
+        <div className="unlock-backdrop items-start overflow-y-auto">
+          <section
+            className="unlock-card my-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="journal-unlock-title"
+            aria-describedby="journal-unlock-description"
+          >
+            <JournalUnlockCard userId={userId} onVerified={handleUnlockVerified} />
+          </section>
+        </div>
       </div>
     );
   }
