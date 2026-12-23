@@ -56,6 +56,15 @@ import { cn } from "@/lib/utils";
 
 const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
 
+// Literal class strings so Tailwind can statically discover every column count.
+const PIN_GRID_LAYOUT: Record<number, string> = {
+  4: "grid-cols-4 max-w-[16rem]",
+  5: "grid-cols-5 max-w-[20rem]",
+  6: "grid-cols-6 max-w-[25rem]",
+  7: "grid-cols-7 max-w-[30rem]",
+  8: "grid-cols-8 max-w-[35rem]",
+};
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -963,8 +972,9 @@ export function JournalUnlockCard({
   const lockedOut = secondsLeft > 0;
   const pending = unlock.isPending || recover.isPending;
   const busy = pending || verified;
+  const boxCount = Math.min(Math.max(pin.length, 4), 8);
   const pinValid = /^\d{4,8}$/.test(pin);
-  const activeIndex = Math.min(Math.max(pin.length - 1, 0), 7);
+  const activeIndex = Math.min(Math.max(pin.length - 1, 0), boxCount - 1);
 
   async function handleUnlock(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1086,10 +1096,13 @@ export function JournalUnlockCard({
             Journal PIN
           </label>
           <div
-            className="mt-2.5 grid grid-cols-8 gap-2 sm:gap-3"
+            className={cn(
+              "mx-auto mt-2.5 grid gap-2 sm:gap-3",
+              PIN_GRID_LAYOUT[boxCount],
+            )}
             onClick={() => pinInputRef.current?.focus()}
           >
-            {Array.from({ length: 8 }, (_, index) => {
+            {Array.from({ length: boxCount }, (_, index) => {
               const filled = index < pin.length;
               const active = !lockedOut && !busy && index === activeIndex;
               return (
