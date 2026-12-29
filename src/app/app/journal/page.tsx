@@ -94,6 +94,7 @@ import {
 } from "@/lib/hooks/use-journal";
 import { workspaceKeys } from "@/lib/query/query-keys";
 import { cn } from "@/lib/utils";
+import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 import styles from "@/components/tracking/tracking.module.css";
 import { useJournalBrowserExit } from "./use-journal-browser-exit";
 
@@ -393,7 +394,8 @@ export default function JournalPage() {
 
   const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null);
   const [futureLetterMode, setFutureLetterMode] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
+  const focusMode = useWorkspaceUIStore((state) => state.journalFocusMode);
+  const setJournalFocusMode = useWorkspaceUIStore((state) => state.setJournalFocusMode);
   const [composerDirty, setComposerDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<JournalComposerSaveStatus>({
     state: "idle",
@@ -447,6 +449,27 @@ export default function JournalPage() {
     },
     [],
   );
+
+  // Focus mode is shared with the app shell; always release it when leaving
+  // Journal so another route can never render with global navigation hidden.
+  useEffect(() => () => {
+    useWorkspaceUIStore.getState().setJournalFocusMode(false);
+  }, []);
+
+  // ONE Escape handler for focus mode. Window capture runs before Radix's
+  // document capture listener: if a dialog/popover is open, let Radix dismiss
+  // it and keep focus mode active; otherwise Escape exits focus mode.
+  useEffect(() => {
+    if (!focusMode) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]')) return;
+      event.preventDefault();
+      setJournalFocusMode(false);
+    }
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [focusMode, setJournalFocusMode]);
 
   /* ------------------------------ URL state ------------------------------ */
 
@@ -652,10 +675,6 @@ export default function JournalPage() {
 
   const handleComposerSaved = useCallback((saved: JournalEntry) => {
     setSelectedEntry(saved);
-  }, []);
-
-  const handleFocusModeChange = useCallback((next: boolean) => {
-    setFocusMode(next);
   }, []);
 
   const handleJournalLocked = useCallback(() => {
@@ -972,7 +991,8 @@ export default function JournalPage() {
     const mobileFreezes = summary?.freezesRemaining ?? 0;
     return (
       <div className={cn("grid min-w-0 w-full max-w-full gap-4", styles.page)}>
-        <GrowSectionNav />
+        {!focusMode ? <GrowSectionNav /> : null}
+        {!focusMode ? (
         <header className="flex min-w-0 items-center justify-between gap-3">
           <h1 className="font-serif text-[1.875rem] leading-tight font-medium tracking-tight">Journal</h1>
           <button
@@ -983,6 +1003,8 @@ export default function JournalPage() {
             <Plus className="size-4" aria-hidden="true" /> New entry
           </button>
         </header>
+        ) : null}
+        {!focusMode ? (
         <nav
           aria-label="Journal views"
           className="grid grid-cols-3 gap-1 rounded-full border border-border/70 bg-card p-1"
@@ -1004,8 +1026,9 @@ export default function JournalPage() {
             </button>
           ))}
         </nav>
+        ) : null}
 
-        {mobileView === "home" ? (
+        {!focusMode && mobileView === "home" ? (
           <div className="grid min-w-0 gap-4">
             <section
               aria-label="Streak and write"
@@ -1087,7 +1110,7 @@ export default function JournalPage() {
           </div>
         ) : null}
 
-        {mobileView === "archive" ? (
+        {!focusMode && mobileView === "archive" ? (
           <div className="grid min-w-0 gap-3">
             <div className="relative min-w-0">
               <Search
@@ -1179,7 +1202,7 @@ export default function JournalPage() {
           </div>
         ) : null}
 
-        {mobileView === "insights" ? (
+        {!focusMode && mobileView === "insights" ? (
           <div className="grid min-w-0 gap-4">
             <JournalInsightsCard userId={userId} />
             <div className="grid grid-cols-2 gap-3">
@@ -1234,6 +1257,28 @@ export default function JournalPage() {
           </div>
         ) : null}
 
+        {/* Focus can stay active after the composer sheet is dismissed (Escape
+            closes the dialog first); keep an Exit control visible meanwhile. */}
+        {focusMode && !mobileComposerOpen ? (
+          <section
+            aria-label="Focus mode"
+            className="grid min-w-0 gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+          >
+            <p className="font-serif text-lg font-medium">Focus mode is active</p>
+            <p className="text-xs text-muted-foreground">
+              Your editor is closed. Exit focus mode to return to Journal.
+            </p>
+            <button
+              type="button"
+              onClick={() => setJournalFocusMode(false)}
+              aria-label="Exit focus mode"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#F2C744]/50 bg-[#F2C744]/15 px-4 text-sm font-semibold text-[#7A5C0E] dark:text-[#F2C744]"
+            >
+              Exit focus
+            </button>
+          </section>
+        ) : null}
+
         {sharedDialogs}
       </div>
     );
@@ -1257,8 +1302,9 @@ export default function JournalPage() {
 
   return (
     <div className="mx-auto min-w-0 w-full max-w-[74rem] space-y-6">
-      <GrowSectionNav />
+      {!focusMode ? <GrowSectionNav /> : null}
 
+      {!focusMode ? (
       <header className="flex min-w-0 flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
@@ -1291,8 +1337,9 @@ export default function JournalPage() {
           </button>
         </div>
       </header>
+      ) : null}
 
-      {summary ? (
+      {!focusMode && summary ? (
         <>
           <section
             aria-label="Year summary"
@@ -1386,13 +1433,13 @@ export default function JournalPage() {
             onSaved={handleComposerSaved}
             onClose={handleComposerClose}
             onDirtyChange={handleComposerDirtyChange}
-            onFocusModeChange={handleFocusModeChange}
             onSaveStatusChange={handleSaveStatusChange}
             onJournalLocked={handleJournalLocked}
             variant="card"
           />
         </div>
 
+        {!focusMode ? (
         <aside aria-label="Journal sidebar" className="grid min-w-0 content-start gap-5">
           <section
             aria-label="Prompt for today"
@@ -1569,12 +1616,15 @@ export default function JournalPage() {
             </div>
           </section>
         </aside>
+        ) : null}
       </div>
 
+      {!focusMode ? (
       <footer className="flex min-w-0 flex-col gap-2 text-[0.625rem] font-semibold tracking-[0.16em] text-muted-foreground uppercase sm:flex-row sm:items-center sm:justify-between">
         <span>— Reflect · Reset · Return</span>
         <span>Ethos Journal · {new Date().getFullYear()}</span>
       </footer>
+      ) : null}
 
       <Dialog open={browseOpen} onOpenChange={setBrowseOpen}>
         <DialogContent

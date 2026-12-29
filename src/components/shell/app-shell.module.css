@@ -747,6 +747,12 @@
   .content :is(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-block-end: .5rem; }
 }
 
+/* Journal focus mode: hide global navigation and reclaim its layout space. */
+.shell[data-journal-focus] .column { margin-inline-start: 0; }
+.shell[data-journal-focus] .content {
+  padding-block-end: max(var(--ws-gutter), env(safe-area-inset-bottom));
+}
+
 @media (forced-colors: active) {
   .destination[data-active], .compactItem[data-active], .moreTile[data-active] { color: CanvasText; }
   .destination[data-active]::before { border-color: Highlight; }

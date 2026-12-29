@@ -14,7 +14,7 @@ import { useSignOut } from "@/lib/hooks/use-sign-out";
 import { useReminderCenter } from "@/lib/hooks/use-reminder-center";
 import { useBootstrap, useOnlineStatus } from "@/lib/hooks/use-workspace";
 import { useWorkspaceUserId } from "@/components/providers/workspace-context";
-import { usePendingCheckIns } from "@/stores/workspace-ui-store";
+import { usePendingCheckIns, useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 import { APP_NAME } from "@/lib/constants";
 import { destinationState, ownerDashboard, primaryNavigation, supportingNavigation, type NavSection } from "./app-navigation";
 import { CompactNavigation, ShellDestination } from "./shell-navigation";
@@ -73,6 +73,7 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
   const navigation = useWorkspaceNavigation();
   const isOnline = useOnlineStatus();
   const pendingCount = usePendingCheckIns(userId).length;
+  const journalFocusMode = useWorkspaceUIStore((state) => state.journalFocusMode);
   const ownerAvailable = isOwner && isOnline;
   const { community, utilities, more } = supportingNavigation(discoveryEnabled, canModerate);
 
@@ -90,10 +91,16 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
 
   return (
     <WorkspaceUiScope>
-      <div data-ethos-workspace="" data-ui-scope="workspace" className={styles.shell}>
+      <div
+        data-ethos-workspace=""
+        data-ui-scope="workspace"
+        data-journal-focus={journalFocusMode ? "" : undefined}
+        className={styles.shell}
+      >
         <DueNudgeToaster />
         <a href="#main-content" className={styles.skipLink}>Skip to main content</a>
 
+        {!journalFocusMode ? (
         <aside className={styles.rail} aria-label="Workspace rail">
           <Brand />
           <div className={styles.identity}>
@@ -115,8 +122,10 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
             <LogOut aria-hidden="true" /> Sign out
           </Button>
         </aside>
+        ) : null}
 
         <div className={styles.column}>
+          {!journalFocusMode ? (
           <header className={styles.topbar}>
             <WorkspaceLink href="/app" className={styles.compactBrand}>
               <span className={styles.mobileMark} aria-hidden="true">E</span>
@@ -147,10 +156,12 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
               </div>
             </div>
           </header>
+          ) : null}
 
           <main id="main-content" tabIndex={-1} className={`${styles.content} ${styles.main}`}>{children}</main>
         </div>
 
+        {!journalFocusMode ? (
         <CompactNavigation
           pathname={pathname}
           dueCount={dueCount}
@@ -160,6 +171,7 @@ export function AppShell({ displayName, isOwner, discoveryEnabled, canModerate, 
           userInitial={initial}
           onSignOut={requestSignOut}
         />
+        ) : null}
       </div>
     </WorkspaceUiScope>
   );

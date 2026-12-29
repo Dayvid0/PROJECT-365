@@ -22,9 +22,13 @@ interface WorkspaceUIState {
   userId: string | null;
   pendingLogs: QueuedCheckIn[];
   flushPaused: boolean;
+  /** Journal focus mode is shared by the composer, journal page and app shell. */
+  journalFocusMode: boolean;
   setIsOnline: (isOnline: boolean) => void;
   setWorkspace: (userId: string) => void;
   setFlushPaused: (userId: string, paused: boolean) => void;
+  setJournalFocusMode: (enabled: boolean) => void;
+  toggleJournalFocusMode: () => void;
   enqueueLogs: (userId: string, updates: { edit: HabitLogEdit; log: HabitLog }[]) => boolean;
   removeLogs: (userId: string, saved: QueuedCheckIn[]) => void;
   clearPending: (userId: string, deactivate?: boolean) => void;
@@ -55,16 +59,19 @@ export const useWorkspaceUIStore = create<WorkspaceUIState>()((set, get) => ({
   userId: null,
   pendingLogs: [],
   flushPaused: false,
+  journalFocusMode: false,
   setIsOnline: (isOnline) => set({ isOnline }),
   setWorkspace: (userId) => {
     const queue = storedQueue();
     try { localStorage.removeItem("project365-offline-v1"); } catch { /* No storage access. */ }
     if (queue && queue.userId !== userId) saveQueue(userId, []);
-    set({ userId, pendingLogs: queue?.userId === userId ? queue.entries : [], flushPaused: false });
+    set({ userId, pendingLogs: queue?.userId === userId ? queue.entries : [], flushPaused: false, journalFocusMode: false });
   },
   setFlushPaused: (userId, flushPaused) => {
     if (get().userId === userId) set({ flushPaused });
   },
+  setJournalFocusMode: (journalFocusMode) => set({ journalFocusMode }),
+  toggleJournalFocusMode: () => set((state) => ({ journalFocusMode: !state.journalFocusMode })),
   enqueueLogs: (userId, updates) => {
     if (get().userId !== userId || get().flushPaused) return false;
     const queue = storedQueue();
@@ -90,7 +97,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIState>()((set, get) => ({
   },
   clearPending: (userId, deactivate = false) => {
     if (storedQueue()?.userId === userId) saveQueue(userId, []);
-    if (get().userId === userId) set({ pendingLogs: [], ...(deactivate ? { userId: null } : {}) });
+    if (get().userId === userId) set({ pendingLogs: [], ...(deactivate ? { userId: null, journalFocusMode: false } : {}) });
   },
 }));
 

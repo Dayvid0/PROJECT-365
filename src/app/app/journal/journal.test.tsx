@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
 import type { JournalEntry } from "@/domain/journal";
+import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 import JournalPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/journal" }));
@@ -27,6 +28,7 @@ beforeEach(() => {
   conflictWrite = false;
   writes = [];
   window.localStorage.clear();
+  useWorkspaceUIStore.setState({ journalFocusMode: false });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     if (init?.method === "POST" || init?.method === "PATCH") {
       const payload = JSON.parse(String(init.body));
@@ -678,3 +680,190 @@ function showJournalNoOpen() {
 async function openNewComposer() {
   fireEvent.click(await screen.findByRole("button", { name: "New entry" }));
 }
+
+/* -------------------------------------------------------------------------- */
+/*                              Focus mode (Step 2)                           */
+/* -------------------------------------------------------------------------- */
+
+function focusToggleButton() {
+  return within(screen.getByRole("form")).getByRole("button", { name: "Focus mode" });
+}
+
+it("focus mode hides journal chrome and restores it on Exit, moving focus to the editor and back", async () => {
+  await showJournalNoOpen();
+  await openNewComposer();
+  const body = field("Journal entry");
+  expect(screen.getByRole("heading", { name: "Journal" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Grow section" })).toBeInTheDocument();
+  expect(screen.getByRole("complementary", { name: "Journal sidebar" })).toBeInTheDocument();
+  expect(screen.getByText("Your private space")).toBeInTheDocument();
+  expect(screen.getByText("Your words stay yours.")).toBeInTheDocument();
+
+  fireEvent.click(focusToggleButton());
+
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+  expect(screen.queryByRole("heading", { name: "Journal" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Grow section" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("complementary", { name: "Journal sidebar" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Your private space")).not.toBeInTheDocument();
+  expect(screen.queryByText("Your words stay yours.")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Exit focus mode" })).toBeInTheDocument();
+  expect(field("Journal entry")).toBe(body);
+  expect(body).toHaveFocus();
+
+  fireEvent.click(screen.getByRole("button", { name: "Exit focus mode" }));
+
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
+  expect(screen.getByRole("heading", { name: "Journal" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Grow section" })).toBeInTheDocument();
+  expect(screen.getByRole("complementary", { name: "Journal sidebar" })).toBeInTheDocument();
+  expect(screen.getByText("Your private space")).toBeInTheDocument();
+  expect(screen.getByText("Your words stay yours.")).toBeInTheDocument();
+  expect(focusToggleButton()).toHaveFocus();
+  expect(field("Journal entry")).toBe(body);
+});
+
+it("Escape exits focus only when no dialog is open; an open dialog consumes the first Escape", async () => {
+  seedLocalDraft(null, "Restored draft body", {
+    baseVersion: null,
+    baseUpdatedAt: null,
+    serverDraftId: null,
+    serverDraftVersion: null,
+    signature: null,
+  });
+  renderJournal();
+  expect(await screen.findByText("Draft restored from this device.")).toBeInTheDocument();
+
+  fireEvent.click(focusToggleButton());
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+  expect(field("Journal entry")).toHaveValue("Restored draft body");
+
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  const dialog = await screen.findByRole("dialog", { name: "Discard on-device edits?" });
+
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  // Dialog closed first; focus mode and its hidden chrome remain active.
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+  expect(screen.queryByRole("heading", { name: "Journal" })).not.toBeInTheDocument();
+  expect(field("Journal entry")).toHaveValue("Restored draft body");
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
+  expect(screen.getByRole("heading", { name: "Journal" })).toBeInTheDocument();
+  expect(field("Journal entry")).toHaveValue("Restored draft body");
+  expect(focusToggleButton()).toHaveFocus();
+});
+
+it("typing survives focus enter/exit without remounting the editor, keeping dirty state and live save status", async () => {
+  await showJournalNoOpen();
+  await openNewComposer();
+  fill("Journal entry", "Focus mode keeps this draft");
+  expect(composerStatus()).toHaveTextContent("Saving…");
+  const bodyNode = field("Journal entry");
+
+  fireEvent.click(focusToggleButton());
+
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+  expect(field("Journal entry")).toBe(bodyNode);
+  expect(composerStatus()).toBeVisible();
+  expect(composerStatus()).toHaveTextContent("Saving…");
+  expect(screen.getByText("Draft — not published")).toBeInTheDocument();
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+  expect(composerStatus()).toBeVisible();
+  expect(field("Journal entry")).toHaveValue("Focus mode keeps this draft");
+
+  fireEvent.click(screen.getByRole("button", { name: "Exit focus mode" }));
+
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
+  expect(field("Journal entry")).toBe(bodyNode);
+  expect(field("Journal entry")).toHaveValue("Focus mode keeps this draft");
+  expect(composerStatus()).toHaveTextContent("Draft saved");
+  expect(focusToggleButton()).toHaveFocus();
+
+  // Still dirty: requesting a new entry prompts before discarding.
+  fireEvent.click(screen.getByRole("button", { name: "New entry" }));
+  const prompt = within(await screen.findByRole("dialog", { name: "Unsaved journal changes" }));
+  fireEvent.click(prompt.getByRole("button", { name: "Keep editing" }));
+  expect(field("Journal entry")).toBe(bodyNode);
+  expect(field("Journal entry")).toHaveValue("Focus mode keeps this draft");
+
+  fireEvent.click(focusToggleButton());
+  expect(field("Journal entry")).toBe(bodyNode);
+  expect(field("Journal entry")).toHaveValue("Focus mode keeps this draft");
+  expect(composerStatus()).toHaveTextContent("Draft saved");
+});
+
+it("unmounting Journal resets shared focus mode so global navigation cannot stay hidden", async () => {
+  const view = renderJournal();
+  await screen.findByRole("heading", { name: "Journal" });
+  await openNewComposer();
+  fireEvent.click(focusToggleButton());
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+
+  view.unmount();
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
+});
+
+it("mobile composer sheet hides page chrome in focus mode, keeps Exit and status visible, and preserves the draft", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  await showJournalNoOpen();
+  await openNewComposer();
+  const dialog = await screen.findByRole("dialog", { name: "New entry" });
+  const sheet = within(dialog);
+
+  fireEvent.click(sheet.getByRole("button", { name: "Focus mode" }));
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+  expect(screen.queryByRole("heading", { name: "Journal" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Journal views" })).not.toBeInTheDocument();
+  expect(sheet.getByRole("button", { name: "Exit focus mode" })).toBeInTheDocument();
+
+  fireEvent.change(sheet.getByLabelText("Journal entry"), {
+    target: { value: "Mobile focus draft" },
+  });
+  expect(sheet.getByRole("status")).toHaveTextContent("Saving…");
+  expect(sheet.getByRole("status")).toBeVisible();
+
+  fireEvent.click(sheet.getByRole("button", { name: "Exit focus mode" }));
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
+  expect(screen.getByRole("heading", { name: "Journal", hidden: true })).toBeInTheDocument();
+  expect(
+    screen.getByRole("navigation", { name: "Journal views", hidden: true }),
+  ).toBeInTheDocument();
+  expect(sheet.getByLabelText("Journal entry")).toHaveValue("Mobile focus draft");
+  expect(sheet.getByRole("status")).toBeVisible();
+});
+
+it("mobile Escape closes the composer sheet first, keeps focus mode with an Exit control, and a second Escape exits", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  await showJournalNoOpen();
+  await openNewComposer();
+  const dialog = await screen.findByRole("dialog", { name: "New entry" });
+  const sheet = within(dialog);
+
+  fireEvent.click(sheet.getByRole("button", { name: "Focus mode" }));
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+  expect(screen.queryByRole("heading", { name: "Journal" })).not.toBeInTheDocument();
+  const exitPanel = screen.getByRole("region", { name: "Focus mode" });
+  expect(within(exitPanel).getByRole("button", { name: "Exit focus mode" })).toBeVisible();
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
+  expect(screen.getByRole("heading", { name: "Journal" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Journal views" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Focus mode" })).not.toBeInTheDocument();
+});

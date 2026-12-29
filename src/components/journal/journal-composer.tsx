@@ -22,6 +22,7 @@ import {
   List,
   Lock,
   Mic,
+  Minimize2,
   Pin,
   PinOff,
   Quote,
@@ -71,6 +72,7 @@ import { useGoals } from "@/lib/hooks/use-goals";
 import { useHabits } from "@/lib/hooks/use-workspace";
 import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { cn } from "@/lib/utils";
+import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 import styles from "@/components/tracking/tracking.module.css";
 
 /* -------------------------------------------------------------------------- */
@@ -740,7 +742,9 @@ function JournalComposerInner({
   const [guardOpen, setGuardOpen] = useState(false);
   const [guardError, setGuardError] = useState<string | null>(null);
   const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null);
-  const [focusMode, setFocusMode] = useState(false);
+  const focusMode = useWorkspaceUIStore((state) => state.journalFocusMode);
+  const setFocusMode = useWorkspaceUIStore((state) => state.setJournalFocusMode);
+  const toggleFocusMode = useWorkspaceUIStore((state) => state.toggleJournalFocusMode);
   const [listening, setListening] = useState(false);
   const speechSupported = useSyncExternalStore(
     subscribeSpeechSupport,
@@ -759,6 +763,8 @@ function JournalComposerInner({
 
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const focusToggleRef = useRef<HTMLButtonElement>(null);
+  const previousFocusModeRef = useRef(focusMode);
   const inFlightRef = useRef(false);
   const guardProceedRef = useRef<(() => void) | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -1222,13 +1228,17 @@ function JournalComposerInner({
     onFocusModeChange?.(focusMode);
   }, [focusMode, onFocusModeChange]);
 
+  // Entering focus moves focus to the editor; exiting returns it to the
+  // persistent Focus toggle instead of letting it fall to document.body.
+  // Never steal focus on mount: only act on a real false↔true transition.
   useEffect(() => {
-    if (!focusMode) return;
-    const handleKeyDown = (event: WindowEventMap["keydown"]) => {
-      if (event.key === "Escape") setFocusMode(false);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    const wasFocusMode = previousFocusModeRef.current;
+    previousFocusModeRef.current = focusMode;
+    if (focusMode && !wasFocusMode) {
+      bodyRef.current?.focus();
+    } else if (!focusMode && wasFocusMode) {
+      focusToggleRef.current?.focus();
+    }
   }, [focusMode]);
 
   /**
@@ -1947,7 +1957,7 @@ function JournalComposerInner({
       isDirty: () => dirty,
       focus: () => bodyRef.current?.focus(),
       setFocusMode: (enabled) => setFocusMode(enabled),
-      toggleFocusMode: () => setFocusMode((value) => !value),
+      toggleFocusMode: () => toggleFocusMode(),
       setOneLine: (enabled) => updateState({ isOneLine: enabled }),
       setLockEnabled: (enabled) => toggleLock(enabled),
       startVoice: () => {
@@ -2290,12 +2300,24 @@ function JournalComposerInner({
             </button>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-1">
+            {focusMode ? (
+              <button
+                type="button"
+                onClick={() => setFocusMode(false)}
+                aria-label="Exit focus mode"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#F2C744]/50 bg-[#F2C744]/15 px-3 text-xs font-semibold text-[#7A5C0E] transition-colors hover:bg-[#F2C744]/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-[#F2C744]"
+              >
+                <Minimize2 className="size-3.5" aria-hidden="true" />
+                Exit focus
+              </button>
+            ) : null}
             <button
+              ref={focusToggleRef}
               type="button"
               aria-label="Focus mode"
               aria-pressed={focusMode}
               disabled={busy}
-              onClick={() => setFocusMode((value) => !value)}
+              onClick={toggleFocusMode}
               className={cn(
                 "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:opacity-50",
                 focusMode

@@ -18,7 +18,9 @@ function editFor(userDate: string): { edit: HabitLogEdit; log: HabitLog } {
 
 beforeEach(() => {
   localStorage.clear();
-  useWorkspaceUIStore.setState({ userId: null, pendingLogs: [], flushPaused: false, isOnline: true });
+  useWorkspaceUIStore.setState({
+    userId: null, pendingLogs: [], flushPaused: false, isOnline: true, journalFocusMode: false,
+  });
 });
 
 describe("offline queue account isolation (regression for audit section P3)", () => {
@@ -58,5 +60,18 @@ describe("offline queue account isolation (regression for audit section P3)", ()
     expect(store.enqueueLogs(USER_A, [editFor("2026-12-08")])).toBe(true);
     store.setWorkspace(USER_A);
     expect(useWorkspaceUIStore.getState().pendingLogs).toHaveLength(1);
+  });
+
+  it("journal focus mode resets on workspace switch and sign-out deactivation", () => {
+    const store = useWorkspaceUIStore.getState();
+    store.setWorkspace(USER_A);
+    store.setJournalFocusMode(true);
+    expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(true);
+    store.setWorkspace(USER_B);
+    expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
+
+    store.setJournalFocusMode(true);
+    store.clearPending(USER_B, true);
+    expect(useWorkspaceUIStore.getState().journalFocusMode).toBe(false);
   });
 });
