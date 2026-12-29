@@ -17,6 +17,8 @@ export const workspaceKeys = {
     ["workspace", userId, "analytics", months] as const,
   weeklyReview: (userId: string, week: string) =>
     ["workspace", userId, "weekly-review", week] as const,
+  weeklyReviewWeeks: (userId: string) =>
+    ["workspace", userId, "weekly-review", "weeks"] as const,
   financeRoot: (userId: string) => ["workspace", userId, "finance"] as const,
   finance: (userId: string, period: string, month: string) =>
     ["workspace", userId, "finance", period, month] as const,

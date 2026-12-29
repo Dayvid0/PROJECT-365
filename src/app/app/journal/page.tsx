@@ -48,8 +48,10 @@ import {
 import { JournalHeatmap } from "@/components/journal/journal-heatmap";
 import { JournalSealedLetters } from "@/components/journal/journal-sealed-letters";
 import { JournalWeeklyMood } from "@/components/journal/journal-weekly-mood";
+import { JournalWeeklyImportDialog } from "@/components/journal/journal-weekly-import-dialog";
 import { isEntryLocked } from "@/components/journal/journal-export";
 import { removeJournalDraft } from "@/components/journal/journal-future";
+import { WeeklyReviewSourceLabel } from "@/components/journal/journal-source";
 import {
   JournalEntryViewer,
   JournalExportDialog,
@@ -62,12 +64,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { RowsSkeleton } from "@/components/ui/page-skeletons";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -82,10 +82,9 @@ import {
   type JournalSettings,
   type JournalYearSummary,
 } from "@/domain/journal";
-import { WorkspaceHttpError, errorMessage } from "@/lib/api";
+import { WorkspaceHttpError } from "@/lib/api";
 import {
   useDeleteJournalEntry,
-  useImportWeeklyJournal,
   useJournal,
   useJournalArchive,
   useJournalLockStatus,
@@ -345,9 +344,12 @@ function LegacyEntryList({
                 >
                   {entry.title || "Untitled entry"}
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                  {formatEntryDate(entry.entryDate)}
-                  {entry.feeling ? ` · ${entry.feeling}` : ""}
+                <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <span>
+                    {formatEntryDate(entry.entryDate)}
+                    {entry.feeling ? ` · ${entry.feeling}` : ""}
+                  </span>
+                  <WeeklyReviewSourceLabel entry={entry} />
                 </span>
                 <span
                   className={cn(
@@ -422,8 +424,6 @@ export default function JournalPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [importWeek, setImportWeek] = useState(() => localDate());
-  const [importError, setImportError] = useState<string | null>(null);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [yearExpanded, setYearExpanded] = useState(false);
 
@@ -571,7 +571,6 @@ export default function JournalPage() {
     "Make space for the honest answer.";
 
   const removeEntry = useDeleteJournalEntry(userId);
-  const importWeekly = useImportWeeklyJournal(userId);
   const updateSettings = useUpdateJournalSettings(userId);
   const { mutate: lockNow } = useLockJournal(userId);
 
@@ -812,18 +811,6 @@ export default function JournalPage() {
     }, 560);
   }, [handleUnlocked]);
 
-  const handleImport = useCallback(() => {
-    setImportError(null);
-    importWeekly.mutate(importWeek, {
-      onSuccess: () => {
-        setImportOpen(false);
-      },
-      onError: (error) => {
-        setImportError(errorMessage(error));
-      },
-    });
-  }, [importWeek, importWeekly]);
-
   const handleDeleteLegacy = useCallback(
     (entry: JournalEntry) => {
       if (!window.confirm("Delete this journal entry?")) return;
@@ -948,56 +935,13 @@ export default function JournalPage() {
         onLocked={handleJournalLocked}
       />
       <JournalExportDialog userId={userId} open={exportOpen} onOpenChange={setExportOpen} />
-      <Dialog
+      <JournalWeeklyImportDialog
+        userId={userId}
         open={importOpen}
-        onOpenChange={(open) => {
-          setImportOpen(open);
-          if (!open) setImportError(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Import from weekly review</DialogTitle>
-            <DialogDescription>
-              Creates a private entry from an existing weekly reflection. Explicit, no auto-sync.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-1.5">
-            <Label htmlFor="import-week" className="text-xs">
-              Week date
-            </Label>
-            <Input
-              id="import-week"
-              type="date"
-              value={importWeek}
-              onChange={(event) => setImportWeek(event.target.value)}
-              className="min-h-11"
-            />
-          </div>
-          {importError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {importError}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="min-h-11 rounded-xl border border-border px-4 text-sm font-medium hover:bg-muted"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleImport}
-              disabled={importWeekly.isPending}
-              className="min-h-11 rounded-xl bg-[#F2C744] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAB308] disabled:opacity-50"
-            >
-              {importWeekly.isPending ? "Importing…" : "Import"}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onOpenChange={setImportOpen}
+        entries={entries}
+        onOpenEntry={(entryId) => setViewerEntryId(entryId)}
+      />
     </>
   );
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildWeeklyReview, planFitHabitIds, weekStartFor } from "../weekly-review";
+import {
+  buildWeeklyReview,
+  formatWeeklyReviewSnapshot,
+  planFitHabitIds,
+  recentWeeklyReviewWeekStarts,
+  weekStartFor,
+} from "../weekly-review";
 import type {
   Habit,
   HabitLog,
@@ -157,6 +163,58 @@ describe("buildWeeklyReview", () => {
     ]);
     expect(review.note).toBe("Keep the week small.");
     expect(JSON.stringify(review)).not.toContain("partner");
+  });
+
+  it("formats a deterministic snapshot with stats, habit rows, context notes, and the saved note", () => {
+    const snapshot = formatWeeklyReviewSnapshot(review);
+
+    expect(formatWeeklyReviewSnapshot(review)).toBe(snapshot);
+    expect(snapshot).toContain("Weekly review — week of 2026-03-02");
+    expect(snapshot).toContain("Generated at: 2026-03-08T09:00:00.000Z");
+    expect(snapshot).toContain(
+      "This week: 26.9% completion (3 done, 1 partial, 9 not checked in of 13 scheduled)",
+    );
+    expect(snapshot).toContain(
+      "Previous week: 71.4% completion (5 done, 0 partial, 2 not checked in of 7 scheduled)",
+    );
+    expect(snapshot).toContain("By habit");
+    expect(snapshot).toContain("Morning walk: 41.7% completion");
+    expect(snapshot).toContain("Evening reading: 14.3% completion");
+    expect(snapshot).toContain("No prior schedule to compare");
+    expect(snapshot).toContain("Context from check-ins");
+    expect(snapshot).toContain("- Evening reading · 2026-03-06: Finished a chapter");
+    expect(snapshot).toContain("- Morning walk · 2026-03-03: Low energy — kept it short");
+    expect(snapshot).toContain("Saved note");
+    expect(snapshot).toContain("Saved note\nKeep the week small.");
+    expect(snapshot.endsWith("Keep the week small.")).toBe(true);
+  });
+
+  it("formats an empty week without a saved note with explicit empty copy", () => {
+    const empty = buildWeeklyReview({
+      weekStart: "2026-03-02",
+      habits: [],
+      logs: [],
+      schedules: [],
+      exceptions: [],
+      now: new Date("2026-03-08T09:00:00.000Z"),
+    });
+    const snapshot = formatWeeklyReviewSnapshot(empty);
+
+    expect(snapshot).toContain("Weekly review — week of 2026-03-02");
+    expect(snapshot).toContain("- No scheduled habits in this week.");
+    expect(snapshot).toContain("- No notes attached this week.");
+    expect(snapshot.endsWith("No saved note for this week.")).toBe(true);
+  });
+});
+
+describe("recentWeeklyReviewWeekStarts", () => {
+  it("lists the current Monday plus 52 prior Mondays, newest first", () => {
+    const weeks = recentWeeklyReviewWeekStarts("2026-12-31");
+
+    expect(weeks).toHaveLength(53);
+    expect(weeks[0]).toBe("2026-12-28");
+    expect(weeks[1]).toBe("2026-12-21");
+    expect(weeks.at(-1)).toBe("2025-12-29");
   });
 });
 

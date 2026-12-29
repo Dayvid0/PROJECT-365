@@ -23,6 +23,7 @@ import {
   TASK_TRANSITION_ACTIONS,
 } from "@/lib/constants";
 import { JOURNAL_INFLUENCES } from "@/domain/journal";
+import { weekStartFor } from "@/domain/weekly-review";
 
 export const monthSchema = z
   .string()
@@ -38,6 +39,7 @@ export const dateSchema = z
 
 export const weeklyReviewQuerySchema = z.object({
   week: dateSchema.optional(),
+  list: z.literal("weeks").optional(),
 });
 
 export const weeklyNoteSchema = z.object({
@@ -752,6 +754,15 @@ const journalTitleSchema = z.string().trim().max(160);
 const journalBodySchema = z.string().trim().min(1, "Journal entry cannot be empty.").max(12000);
 const journalTagSchema = z.string().trim().min(1).max(40);
 const journalFeelingSchema = z.enum(["calm", "grateful", "tired", "anxious", "hopeful"]);
+const mondayDateSchema = dateSchema.refine(
+  (value) => weekStartFor(value) === value,
+  "Week start must be a Monday.",
+);
+const weeklyReviewSnapshotSchema = z
+  .string()
+  .min(1, "Weekly review snapshot cannot be empty.")
+  .max(50000, "Weekly review snapshot is too long.")
+  .refine((value) => value.trim().length > 0, "Weekly review snapshot cannot be empty.");
 
 export const createJournalEntrySchema = z.object({
   entryDate: dateSchema,
@@ -794,7 +805,8 @@ export const updateJournalEntrySchema = z.object({
 }).strict().refine((v) => Object.keys(v).length > 0, "No changes supplied.");
 
 export const importWeeklyJournalSchema = z.object({
-  weekStart: dateSchema,
+  weekStart: mondayDateSchema,
+  snapshot: weeklyReviewSnapshotSchema.optional(),
 }).strict();
 
 export const rescheduleJournalLetterSchema = z.object({

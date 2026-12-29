@@ -12,9 +12,14 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const { user } = await requireSession();
-    const { week } = weeklyReviewQuerySchema.parse(
+    const { week, list } = weeklyReviewQuerySchema.parse(
       Object.fromEntries(new URL(request.url).searchParams.entries())
     );
+    if (list === "weeks") {
+      return Response.json({
+        weeks: await weeklyReviewRepository.listStoredWeeks(user.id),
+      });
+    }
     return Response.json({ review: await weeklyReviewRepository.getReview(user.id, week) });
   } catch (error) {
     return routeErrorResponse(error);

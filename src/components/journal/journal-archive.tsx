@@ -32,6 +32,7 @@ import {
   toArchiveFilters,
   type JournalFilterState,
 } from "./journal-search-filters";
+import { WeeklyReviewSourceLabel } from "./journal-source";
 
 const MONTH_SHORT = [
   "JAN",
@@ -267,6 +268,7 @@ function ArchiveRow({
             </span>
           ) : null}
           {item.isOneLine ? <span>One-line</span> : null}
+          <WeeklyReviewSourceLabel entry={item} />
           <span className="ml-auto shrink-0 tabular-nums">{wordLabel(item.wordCount)}</span>
         </span>
         {item.isLocked ? (

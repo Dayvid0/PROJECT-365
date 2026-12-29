@@ -13,9 +13,14 @@ export async function POST(request: Request) {
     const locked = await assertJournalUnlocked(user.id, request);
     if (locked) return locked;
     const input = await readJson(request, importWeeklyJournalSchema);
+    const result = await journalRepository.importFromWeeklyReviewResult(
+      user.id,
+      input.weekStart,
+      input.snapshot,
+    );
     const response = NextResponse.json(
-      { entry: await journalRepository.importFromWeeklyReview(user.id, input.weekStart) },
-      { status: 201 },
+      { entry: result.entry, alreadyImported: result.alreadyImported },
+      { status: result.alreadyImported ? 200 : 201 },
     );
     return refreshUnlockCookie(response, user.id, request);
   } catch (error) { return routeErrorResponse(error); }

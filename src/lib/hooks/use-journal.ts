@@ -168,11 +168,34 @@ export function useRestoreJournalEntry(userId: string) {
   });
 }
 
+export interface ImportWeeklyJournalInput {
+  weekStart: string;
+  snapshot?: string;
+}
+
+export interface ImportWeeklyJournalResult {
+  entry: JournalEntry;
+  alreadyImported: boolean;
+}
+
 export function useImportWeeklyJournal(userId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (weekStart: string) => apiFetch<{ entry: JournalEntry }>("/api/workspace/journal/import-weekly", { method: "POST", body: JSON.stringify({ weekStart }) }),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) }); toast.success("Weekly reflection imported"); },
+    mutationFn: (input: ImportWeeklyJournalInput | string) => {
+      const payload = typeof input === "string" ? { weekStart: input } : input;
+      return apiFetch<ImportWeeklyJournalResult>("/api/workspace/journal/import-weekly", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+    onSuccess: async (result) => {
+      await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
+      toast.success(
+        result.alreadyImported
+          ? "Weekly reflection already imported"
+          : "Weekly reflection imported",
+      );
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
 }

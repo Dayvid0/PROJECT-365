@@ -193,6 +193,8 @@ export interface JournalEntryPreview {
   isLocked: boolean;
   unlockAt: string | null;
   updatedAt: string;
+  source: JournalSource;
+  sourceWeekStart: string | null;
   /** Safe plain/matched search snippet segments (never raw HTML). */
   highlightSegments?: JournalHighlightSegment[];
 }

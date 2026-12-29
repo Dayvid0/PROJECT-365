@@ -1,5 +1,9 @@
-import { and, eq } from "drizzle-orm";
-import { buildWeeklyReview, weekStartFor } from "@/domain/weekly-review";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import {
+  buildWeeklyReview,
+  weekStartFor,
+  type WeeklyReviewWeek,
+} from "@/domain/weekly-review";
 import type { WeeklyReview } from "@/domain/types";
 import { db } from "@/server/db";
 import { weeklyReviews } from "@/server/db/schema";
@@ -18,6 +22,18 @@ function monthsNeededFor(weekStart: string): number {
 }
 
 export const weeklyReviewRepository = {
+  /** Metadata-only list of weeks with a stored reflection note (never the note text). */
+  async listStoredWeeks(userId: string): Promise<WeeklyReviewWeek[]> {
+    const rows = await db
+      .select({ weekStart: weeklyReviews.weekStart })
+      .from(weeklyReviews)
+      .where(
+        and(eq(weeklyReviews.userId, userId), isNotNull(weeklyReviews.note)),
+      )
+      .orderBy(desc(weeklyReviews.weekStart));
+    return rows.map((row) => ({ weekStart: row.weekStart, hasNote: true }));
+  },
+
   async getReview(userId: string, week?: string): Promise<WeeklyReview> {
     const normalized = weekStartFor(week ?? new Date().toISOString().slice(0, 10));
     const [range, noteRow] = await Promise.all([

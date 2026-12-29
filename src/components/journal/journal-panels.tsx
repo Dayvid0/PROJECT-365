@@ -63,6 +63,7 @@ import {
   isEntryLocked,
 } from "./journal-export";
 import { formatOpenInstant, removeJournalDraft } from "./journal-future";
+import { WeeklyReviewSourceLabel } from "./journal-source";
 
 const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
 
@@ -371,6 +372,7 @@ export function JournalEntryViewer({
                 <span>{formatLongDate(entry.entryDate)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{wordLabel(entry.wordCount ?? plainBody.trim().split(/\s+/).filter(Boolean).length)}</span>
+                <WeeklyReviewSourceLabel entry={entry} />
                 {entry.isStarred ? (
                   <span className="inline-flex items-center gap-1 font-medium text-[#7A5C0E] dark:text-[#F2C744]">
                     <Star className="size-3.5 fill-current" aria-hidden="true" /> Starred

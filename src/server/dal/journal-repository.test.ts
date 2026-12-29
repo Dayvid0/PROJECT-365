@@ -35,7 +35,7 @@ vi.mock("@/server/db", async () => {
   };
 });
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   habits,
   habitLogs,
@@ -44,6 +44,7 @@ import {
   journalSettings,
   journalStreakFreezes,
   users,
+  weeklyReviews,
 } from "@/server/db/schema";
 import { journalRepository, invalidateJournalInsightsCache } from "@/server/dal/journal-repository";
 import {
@@ -77,6 +78,9 @@ const userIds = [
   "repo-reschedule-a",
   "repo-reschedule-b",
   "repo-sealed-guard-a",
+  "repo-weekly-import-a",
+  "repo-weekly-import-b",
+  "repo-weekly-import-c",
 ];
 
 beforeAll(async () => {
@@ -1450,5 +1454,133 @@ describe("future letters: sealed metadata, reschedule, and sealed guards", () =>
     });
     expect(edited.body).toBe("Edited after opening");
     expect(edited.version).toBeGreaterThanOrEqual(version + 1);
+  });
+});
+
+describe("weekly review import", () => {
+  it("stores a frozen snapshot verbatim with source labels and leaves the weekly review unchanged", async () => {
+    const user = "repo-weekly-import-a";
+    const db = testState.connection!.db;
+    const weekStart = "2026-03-02";
+    const reviewUpdatedAt = new Date("2026-03-09T08:00:00.000Z");
+    await db.insert(weeklyReviews).values({
+      userId: user,
+      weekStart,
+      note: "Saved weekly note.",
+      updatedAt: reviewUpdatedAt,
+    });
+    const [beforeReview] = await db
+      .select()
+      .from(weeklyReviews)
+      .where(
+        and(
+          eq(weeklyReviews.userId, user),
+          eq(weeklyReviews.weekStart, weekStart),
+        ),
+      );
+    const snapshot =
+      "Weekly review — week of 2026-03-02\n\nExact **frozen** body.\n  trailing spaces  ";
+
+    const result = await journalRepository.importFromWeeklyReviewResult(
+      user,
+      weekStart,
+      snapshot,
+    );
+
+    expect(result.alreadyImported).toBe(false);
+    expect(result.entry).toMatchObject({
+      entryDate: weekStart,
+      title: `Weekly reflection (${weekStart})`,
+      body: snapshot,
+      tags: ["weekly-review"],
+      source: "weekly_review",
+      sourceWeekStart: weekStart,
+    });
+
+    const rows = await db
+      .select()
+      .from(journalEntries)
+      .where(
+        and(
+          eq(journalEntries.userId, user),
+          eq(journalEntries.source, "weekly_review"),
+        ),
+      );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.body).toBe(snapshot);
+
+    const archive = await journalRepository.listArchive(user);
+    expect(archive.items).toHaveLength(1);
+    expect(archive.items[0]).toMatchObject({
+      id: result.entry.id,
+      source: "weekly_review",
+      sourceWeekStart: weekStart,
+    });
+
+    const [afterReview] = await db
+      .select()
+      .from(weeklyReviews)
+      .where(
+        and(
+          eq(weeklyReviews.userId, user),
+          eq(weeklyReviews.weekStart, weekStart),
+        ),
+      );
+    expect(afterReview!.note).toBe("Saved weekly note.");
+    expect(afterReview!.updatedAt.getTime()).toBe(
+      beforeReview!.updatedAt.getTime(),
+    );
+    expect(afterReview!.updatedAt.getTime()).toBe(reviewUpdatedAt.getTime());
+  });
+
+  it("returns an existing active import unchanged for duplicates even with a different snapshot", async () => {
+    const user = "repo-weekly-import-b";
+    const weekStart = "2026-03-09";
+    const first = await journalRepository.importFromWeeklyReviewResult(
+      user,
+      weekStart,
+      "First frozen snapshot",
+    );
+    expect(first.alreadyImported).toBe(false);
+
+    const duplicate = await journalRepository.importFromWeeklyReviewResult(
+      user,
+      weekStart,
+      "Different snapshot that must not overwrite",
+    );
+
+    expect(duplicate.alreadyImported).toBe(true);
+    expect(duplicate.entry.id).toBe(first.entry.id);
+    expect(duplicate.entry.body).toBe(first.entry.body);
+    expect(duplicate.entry.title).toBe(first.entry.title);
+    expect(duplicate.entry.updatedAt).toBe(first.entry.updatedAt);
+    expect(await journalRepository.list(user)).toHaveLength(1);
+  });
+
+  it("keeps legacy note-only imports working when no snapshot is supplied", async () => {
+    const user = "repo-weekly-import-c";
+    const db = testState.connection!.db;
+    const weekStart = "2026-03-16";
+    await db.insert(weeklyReviews).values({
+      userId: user,
+      weekStart,
+      note: "  Legacy weekly reflection.  ",
+      updatedAt: new Date("2026-03-22T10:00:00.000Z"),
+    });
+
+    const result = await journalRepository.importFromWeeklyReviewResult(
+      user,
+      weekStart,
+    );
+
+    expect(result.alreadyImported).toBe(false);
+    expect(result.entry).toMatchObject({
+      entryDate: weekStart,
+      title: `Weekly reflection (${weekStart})`,
+      body: "Legacy weekly reflection.",
+      tags: ["weekly-review"],
+      source: "weekly_review",
+      sourceWeekStart: weekStart,
+    });
   });
 });

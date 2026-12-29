@@ -33,6 +33,87 @@ export function weekEndFor(weekStart: string): string {
   return shiftDate(weekStart, 6);
 }
 
+export const WEEKLY_REVIEW_LOOKBACK_WEEKS = 52;
+
+/** Current Monday plus the previous `lookbackWeeks` Mondays, newest first. */
+export function recentWeeklyReviewWeekStarts(
+  currentWeekStart: string,
+  lookbackWeeks: number = WEEKLY_REVIEW_LOOKBACK_WEEKS,
+): string[] {
+  const normalized = weekStartFor(currentWeekStart);
+  const safeLookback = Math.max(0, Math.trunc(lookbackWeeks));
+  return Array.from({ length: safeLookback + 1 }, (_, offset) =>
+    shiftWeekStart(normalized, -offset),
+  );
+}
+
+export interface WeeklyReviewWeek {
+  weekStart: string;
+  hasNote: boolean;
+}
+
+function percentText(ratio: number): string {
+  return `${(ratio * 100).toFixed(1)}%`;
+}
+
+function deltaText(delta: number | null): string {
+  if (delta === null) return "No prior schedule to compare";
+  const rounded = Math.round(delta);
+  if (rounded === 0) return "Same as last week";
+  return `${rounded > 0 ? "+" : ""}${rounded} pts vs last week`;
+}
+
+function summaryText(summary: ProgressSummary): string {
+  return `${percentText(summary.completionRate)} completion (${summary.completed} done, ${summary.partial} partial, ${summary.missed} not checked in of ${summary.scheduled} scheduled)`;
+}
+
+/**
+ * Deterministic plain-text snapshot of a weekly review. The import preview and
+ * the frozen journal copy are built from this exact string.
+ */
+export function formatWeeklyReviewSnapshot(review: WeeklyReview): string {
+  const lines: string[] = [
+    `Weekly review — week of ${review.weekStart}`,
+    `Week: ${review.weekStart} to ${review.weekEnd}`,
+    `Compared with: ${review.previousWeekStart} to ${review.previousWeekEnd}`,
+    `Generated at: ${review.generatedAt}`,
+    "",
+    "Overview",
+    `- This week: ${summaryText(review.current)}`,
+    `- Previous week: ${summaryText(review.previous)}`,
+    `- Change: ${deltaText(review.delta)}`,
+    "",
+    "By habit",
+  ];
+
+  if (review.habits.length === 0) {
+    lines.push("- No scheduled habits in this week.");
+  } else {
+    for (const habit of review.habits) {
+      lines.push(
+        `- ${habit.name}: ${summaryText(habit.current)}; previous week: ${summaryText(habit.previous)}; ${deltaText(habit.delta)}`,
+      );
+    }
+  }
+
+  lines.push("", "Context from check-ins");
+  if (review.contextNotes.length === 0) {
+    lines.push("- No notes attached this week.");
+  } else {
+    for (const note of review.contextNotes) {
+      lines.push(
+        `- ${note.habitName ?? "Archived habit"} · ${note.date}: ${note.note}`,
+      );
+    }
+  }
+
+  lines.push("", "Saved note");
+  const note = review.note?.trim();
+  lines.push(note ? note : "No saved note for this week.");
+
+  return lines.join("\n");
+}
+
 function rateChange(current: ProgressSummary, previous: ProgressSummary): number | null {
   if (previous.scheduled === 0) return null;
   return (current.completionRate - previous.completionRate) * 100;

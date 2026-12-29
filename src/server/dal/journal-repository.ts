@@ -278,6 +278,8 @@ type ArchiveRow = {
   isDraft: boolean;
   unlockAt: Date | null;
   deletedAt: Date | null;
+  source: "manual" | "weekly_review";
+  sourceWeekStart: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -360,6 +362,8 @@ function toPreview(row: ArchiveRow, q?: string, nowMs: number = Date.now()): Jou
     isLocked,
     unlockAt: row.unlockAt ? row.unlockAt.toISOString() : null,
     updatedAt: row.updatedAt.toISOString(),
+    source: row.source,
+    sourceWeekStart: row.sourceWeekStart ?? null,
     ...(highlightSegments ? { highlightSegments } : {}),
   };
 }
@@ -1087,20 +1091,34 @@ export class JournalRepository {
     };
   }
 
-  async importFromWeeklyReview(userId: string, weekStartInput: string): Promise<JournalEntry> {
+  async importFromWeeklyReview(
+    userId: string,
+    weekStartInput: string,
+    snapshotInput?: string,
+  ): Promise<JournalEntry> {
+    const result = await this.importFromWeeklyReviewResult(
+      userId,
+      weekStartInput,
+      snapshotInput,
+    );
+    return result.entry;
+  }
+
+  /**
+   * Import a weekly review as a frozen journal entry. Duplicate-first: an
+   * active import for the same user + week is returned unchanged (never
+   * overwritten), even when a different snapshot is supplied. When no snapshot
+   * is supplied, legacy note-only imports still read the stored reflection.
+   * Weekly-review data is read-only here and is never saved or updated.
+   */
+  async importFromWeeklyReviewResult(
+    userId: string,
+    weekStartInput: string,
+    snapshotInput?: string,
+  ): Promise<{ entry: JournalEntry; alreadyImported: boolean }> {
     await ensureJournalFeelingSchema();
     const weekStart = weekStartFor(weekStartInput);
-    const [review] = await db
-      .select()
-      .from(weeklyReviews)
-      .where(
-        and(eq(weeklyReviews.userId, userId), eq(weeklyReviews.weekStart, weekStart)),
-      )
-      .limit(1);
-    const note = review?.note?.trim();
-    if (!note) throw new ValidationError("No weekly reflection found for that week.");
 
-    // Idempotent-ish: if an active import for same week exists, return it.
     const [existing] = await db
       .select()
       .from(journalEntries)
@@ -1113,10 +1131,34 @@ export class JournalRepository {
         ),
       )
       .limit(1);
-    if (existing) return toEntry(existing);
+    if (existing) {
+      return { entry: toEntry(existing), alreadyImported: true };
+    }
+
+    let body: string;
+    if (snapshotInput !== undefined) {
+      if (snapshotInput.trim().length === 0) {
+        throw new ValidationError("Weekly review snapshot cannot be empty.");
+      }
+      if (snapshotInput.length > 50000) {
+        throw new ValidationError("Weekly review snapshot is too long.");
+      }
+      body = snapshotInput;
+    } else {
+      const [review] = await db
+        .select()
+        .from(weeklyReviews)
+        .where(
+          and(eq(weeklyReviews.userId, userId), eq(weeklyReviews.weekStart, weekStart)),
+        )
+        .limit(1);
+      const note = review?.note?.trim();
+      if (!note) throw new ValidationError("No weekly reflection found for that week.");
+      body = note;
+    }
 
     const now = new Date();
-    const bodyPlain = stripMarkdownToPlain(note);
+    const bodyPlain = stripMarkdownToPlain(body);
     const wordCount = countWords(bodyPlain);
     const [row] = await db
       .insert(journalEntries)
@@ -1125,7 +1167,7 @@ export class JournalRepository {
         userId,
         entryDate: weekStart,
         title: `Weekly reflection (${weekStart})`,
-        body: note,
+        body,
         bodyPlain,
         wordCount,
         tags: normalizeJournalTags(["weekly-review"]),
@@ -1147,7 +1189,7 @@ export class JournalRepository {
     );
     invalidateJournalInsightsCache(userId);
     await this.checkInLinkedJournalHabit(userId, weekStart);
-    return toEntry(row!);
+    return { entry: toEntry(row!), alreadyImported: false };
   }
 
   async getYearSummary(
@@ -1491,6 +1533,8 @@ export class JournalRepository {
         isDraft: journalEntries.isDraft,
         unlockAt: journalEntries.unlockAt,
         deletedAt: journalEntries.deletedAt,
+        source: journalEntries.source,
+        sourceWeekStart: journalEntries.sourceWeekStart,
         createdAt: journalEntries.createdAt,
         updatedAt: journalEntries.updatedAt,
       })
