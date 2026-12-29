@@ -797,8 +797,13 @@ export const importWeeklyJournalSchema = z.object({
   weekStart: dateSchema,
 }).strict();
 
+export const rescheduleJournalLetterSchema = z.object({
+  unlockAt: z.string().datetime({ offset: true }),
+}).strict();
+
 export type CreateJournalEntryInput = z.infer<typeof createJournalEntrySchema>;
 export type UpdateJournalEntryInput = z.infer<typeof updateJournalEntrySchema>;
+export type RescheduleJournalLetterInput = z.infer<typeof rescheduleJournalLetterSchema>;
 
 // --- Reading PDF sync ---------------------------------------------------------
 

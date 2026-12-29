@@ -46,7 +46,10 @@ import {
   type JournalFilterState,
 } from "@/components/journal/journal-search-filters";
 import { JournalHeatmap } from "@/components/journal/journal-heatmap";
+import { JournalSealedLetters } from "@/components/journal/journal-sealed-letters";
 import { JournalWeeklyMood } from "@/components/journal/journal-weekly-mood";
+import { isEntryLocked } from "@/components/journal/journal-export";
+import { removeJournalDraft } from "@/components/journal/journal-future";
 import {
   JournalEntryViewer,
   JournalExportDialog,
@@ -657,13 +660,22 @@ export default function JournalPage() {
 
   const changeEntry = useCallback((next: JournalEntry | null) => {
     const apply = () => {
+      if (next && isEntryLocked(next)) {
+        // Sealed letters never mount an editable composer: purge any stale
+        // local draft and show the metadata-only viewer instead.
+        removeJournalDraft(userId, next.id);
+        setSelectedEntry(null);
+        setFutureLetterMode(false);
+        setViewerEntryId(next.id);
+        return;
+      }
       setSelectedEntry(next);
       setFutureLetterMode(false);
     };
     const controller = composerController.current;
     if (controller) controller.requestChange(apply);
     else apply();
-  }, []);
+  }, [userId]);
 
   const startNewEntry = useCallback(() => {
     changeEntry(null);
@@ -699,12 +711,17 @@ export default function JournalPage() {
   }, [isMobile]);
 
   const openMobileComposer = useCallback((entry: JournalEntry | null) => {
+    if (entry && isEntryLocked(entry)) {
+      removeJournalDraft(userId, entry.id);
+      setViewerEntryId(entry.id);
+      return;
+    }
     setSelectedEntry(entry);
     setFutureLetterMode(false);
     setMobileComposerOneLine(false);
     setMobileComposerVoice(false);
     setMobileComposerOpen(true);
-  }, []);
+  }, [userId]);
 
   const openMobileOneLine = useCallback(() => {
     setSelectedEntry(null);
@@ -724,6 +741,10 @@ export default function JournalPage() {
 
   const handleViewerEdit = useCallback(
     (entry: JournalEntry) => {
+      if (isEntryLocked(entry)) {
+        removeJournalDraft(userId, entry.id);
+        return;
+      }
       setViewerEntryId(null);
       if (isMobile) {
         setSelectedEntry(entry);
@@ -733,7 +754,7 @@ export default function JournalPage() {
       }
       changeEntry(entry);
     },
-    [changeEntry, isMobile],
+    [changeEntry, isMobile, userId],
   );
 
   const handleSelectDate = useCallback(
@@ -1205,6 +1226,10 @@ export default function JournalPage() {
 
         {!focusMode && mobileView === "insights" ? (
           <div className="grid min-w-0 gap-4">
+            <JournalSealedLetters
+              userId={userId}
+              onOpenEntry={(entryId) => setViewerEntryId(entryId)}
+            />
             <JournalInsightsCard userId={userId} />
             <div className="grid grid-cols-2 gap-3">
               <button
@@ -1490,6 +1515,12 @@ export default function JournalPage() {
                 {toolsIndicator.label}
               </span>
             </div>
+
+            <JournalSealedLetters
+              userId={userId}
+              onOpenEntry={(entryId) => setViewerEntryId(entryId)}
+              className="mt-4"
+            />
 
             <div className="mt-4 grid min-w-0 gap-4">
               <div className="grid min-w-0 gap-1">

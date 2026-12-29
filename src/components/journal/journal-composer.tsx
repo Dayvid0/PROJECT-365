@@ -74,22 +74,20 @@ import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { cn } from "@/lib/utils";
 import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 import styles from "@/components/tracking/tracking.module.css";
+import { isEntryLocked } from "./journal-export";
+import {
+  formatOpenDateKey,
+  formatOpenInstant,
+  journalDraftKey,
+  localDateKey,
+  removeJournalDraft,
+  shiftDateKey,
+  unlockDateToIso,
+} from "./journal-future";
 
 /* -------------------------------------------------------------------------- */
 /*                                Date helpers                                */
 /* -------------------------------------------------------------------------- */
-
-function localDateKey(date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-/** Add whole days to a `YYYY-MM-DD` key using UTC arithmetic (no DST drift). */
-function shiftDateKey(key: string, days: number): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
-  if (!match) return key;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-}
 
 function isoDatePart(value: string | null | undefined): string {
   if (!value) return "";
@@ -101,24 +99,6 @@ function formatDisplayDate(dateKey: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateKey);
   if (!match) return "";
   return `${match[2]}/${match[3]}/${match[1]}`;
-}
-
-function unlockDateToIso(dateKey: string): string {
-  // End of the chosen local day so the letter stays locked through that date.
-  const [yearRaw, monthRaw, dayRaw] = dateKey.split("-");
-  const year = Number(yearRaw);
-  const month = Number(monthRaw);
-  const day = Number(dayRaw);
-  const date = new Date(
-    Number.isFinite(year) && year > 0 ? year : new Date().getFullYear(),
-    Number.isFinite(month) && month > 0 ? month - 1 : 0,
-    Number.isFinite(day) && day > 0 ? day : 1,
-    23,
-    59,
-    0,
-    0,
-  );
-  return date.toISOString();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -208,10 +188,6 @@ function parseTags(value: string): string[] {
     .split(",")
     .map((tag) => tag.trim())
     .filter(Boolean);
-}
-
-function draftKeyFor(userId: string, entryId: string | null): string {
-  return `ethos-journal-draft:${userId}:${entryId ?? "new"}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -321,7 +297,10 @@ function buildJournalDraftPayload(
     linkedGoalId: source.linkedGoalId || null,
     linkedHabitId: source.linkedHabitId || null,
     isOneLine: source.isOneLine,
-    unlockAt: source.unlockAt ? unlockDateToIso(source.unlockAt) : null,
+    // Drafts are not sealed yet: the future unlock instant is applied only by
+    // the explicit publish that seals the letter. Sending it here would create
+    // a sealed draft row that the server (correctly) refuses to autosave.
+    unlockAt: null,
     isDraft: true,
   };
   if (version !== null) payload.version = version;
@@ -638,8 +617,40 @@ const TOOL_ICON_BUTTON =
 /*                                 Composer                                   */
 /* -------------------------------------------------------------------------- */
 
+function JournalSealedComposerNotice({
+  userId,
+  entry,
+}: {
+  userId: string;
+  entry: JournalEntry;
+}) {
+  useEffect(() => {
+    removeJournalDraft(userId, entry.id);
+  }, [userId, entry.id]);
+  return (
+    <section
+      aria-label="Sealed letter"
+      className="min-w-0 rounded-2xl border border-[#EAD9A8] bg-[#FBF3DE]/70 p-5 text-sm text-[#7A5C0E] shadow-sm dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10 dark:text-[#F2C744]"
+    >
+      <div className="flex items-start gap-2">
+        <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 space-y-1">
+          <p className="font-medium">
+            This letter is sealed until {formatOpenInstant(entry.unlockAt ?? null)}.
+          </p>
+          <p className="text-xs leading-relaxed">
+            It cannot be opened or edited before then. Reschedule its open date or
+            delete it instead.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function JournalComposer(props: JournalComposerProps) {
   const entryId = props.entry?.id ?? null;
+  const sealedEntry = Boolean(props.entry && isEntryLocked(props.entry));
   const baseKey = useMemo(
     () =>
       JSON.stringify({
@@ -650,6 +661,14 @@ export function JournalComposer(props: JournalComposerProps) {
       }),
     [props.entry, props.initialDate, props.initialOneLine, props.initialVoice, props.initialLock],
   );
+  useEffect(() => {
+    if (sealedEntry && props.entry) {
+      removeJournalDraft(props.userId, props.entry.id);
+    }
+  }, [sealedEntry, props.userId, props.entry]);
+  if (sealedEntry && props.entry) {
+    return <JournalSealedComposerNotice userId={props.userId} entry={props.entry} />;
+  }
   return (
     <JournalComposerInner
       key={`${props.userId}:${entryId ?? "new"}:${baseKey}`}
@@ -679,7 +698,7 @@ function JournalComposerInner({
 }: JournalComposerProps) {
   const fallbackDate = useMemo(() => initialDate || localDateKey(), [initialDate]);
   const entryId = entry?.id ?? null;
-  const draftKey = draftKeyFor(userId, entryId);
+  const draftKey = journalDraftKey(userId, entryId);
   const baseFromProps = useMemo(() => {
     const base = buildBaseline(entry, fallbackDate);
     if (!entry) {
@@ -942,11 +961,13 @@ function JournalComposerInner({
    * - `idle`        : nothing typed yet in a brand-new entry.
    */
   const draftAutosaveStatus: JournalComposerSaveState = useMemo(() => {
+    // A failed explicit submit (e.g. sealing a future letter) must report Not
+    // saved even if an earlier draft autosave confirmed the text.
+    if (currentSignature === failedSignature) return "not_saved";
     // Server already has exactly this draft content: nothing left to confirm.
     if (serverConfirmedLatest) return "draft_saved";
     if (autosaveInFlight) return "saving";
     if (autosaveHalted) return "not_saved";
-    if (currentSignature === failedSignature) return "not_saved";
     // Brand-new entry with nothing meaningful typed: nothing to save yet.
     if (entryId === null && !state.body.trim() && !state.title.trim()) return "idle";
     // Content is valid and pending a debounce tick → in-progress save.
@@ -1693,6 +1714,20 @@ function JournalComposerInner({
       setMarkDoneBaseline(currentMark);
       setSavedOnce(true);
       clearDraftState();
+      // Sealing confirmation: purge every local draft record that could still
+      // hold this letter's body (new-entry and entry-specific keys).
+      const sealedNow = Boolean(
+        saved &&
+          (saved.isLocked ||
+            (saved.unlockAt && Date.parse(saved.unlockAt) > Date.now())),
+      );
+      if (sealedNow) {
+        const ids = new Set<string | null>([entryId, targetId, saved?.id ?? null]);
+        if (entryId === null) ids.add(null);
+        for (const id of ids) removeJournalDraft(userId, id);
+        setLocalMirrorSignature(null);
+        setRestoredSignature(null);
+      }
       // This session is now a normal published entry: no more draft autosave.
       setPublishDone(true);
       if (saved?.id) {
@@ -1743,6 +1778,20 @@ function JournalComposerInner({
       }
       const message = errorMessage(error);
       setSaveError(message);
+      if (autosaveEligible) {
+        setFailedSignature(currentSignature);
+        // Keep the local draft and report local-only even when the failure
+        // happens before the debounced device mirror has written.
+        if (
+          writeDraft(
+            draftKey,
+            { ...current, markJournalDone: currentMark },
+            localMetaFor(currentSignature, true),
+          )
+        ) {
+          setLocalMirrorSignature(currentSignature);
+        }
+      }
       if (options?.fromGuard) setGuardError(message);
       return false;
     } finally {
@@ -2064,6 +2113,18 @@ function JournalComposerInner({
             ) : null}
           </div>
         </header>
+
+        {lockEnabled && state.unlockAt ? (
+          <p
+            role="note"
+            className="flex min-w-0 items-start gap-2 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 px-3 py-2 text-xs leading-relaxed text-[#7A5C0E] dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10 dark:text-[#F2C744]"
+          >
+            <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
+              Sealed letter — opens {formatOpenDateKey(state.unlockAt)}
+            </span>
+          </p>
+        ) : null}
 
         {restoreNotice === "restored" ? (
           <div
@@ -2786,6 +2847,11 @@ function JournalComposerInner({
                       onChange={(event) => updateState({ unlockAt: event.target.value })}
                       className="min-h-11 min-w-0"
                     />
+                    {state.unlockAt ? (
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        Opens {formatOpenDateKey(state.unlockAt)}
+                      </p>
+                    ) : null}
                     {!unlockValid ? (
                       <p className="text-xs text-destructive">Choose a future date to lock this letter.</p>
                     ) : null}

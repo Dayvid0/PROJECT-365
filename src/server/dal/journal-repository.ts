@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { ulid } from "ulidx";
 import {
   JOURNAL_DEFAULT_PROMPTS,
@@ -18,6 +18,7 @@ import {
   type JournalHeatmapDay,
   type JournalInfluence,
   type JournalInsight,
+  type JournalLetterMetadata,
   type JournalMonthSummary,
   type JournalOnThisDayPreview,
   type JournalPrompt,
@@ -713,6 +714,13 @@ export class JournalRepository {
       throw new VersionConflictError(existing);
     }
     const now = new Date();
+    // A sealed letter is immutable until it opens: only the dedicated
+    // reschedule operation and delete may modify it.
+    if (isRowLocked(existingRow, now.getTime())) {
+      throw new ValidationError(
+        "This letter is sealed. Only rescheduling its open date or deleting it is allowed.",
+      );
+    }
     const values: Record<string, unknown> = { updatedAt: now };
     if (patch.entryDate !== undefined) values.entryDate = patch.entryDate;
     if (patch.title !== undefined) values.title = patch.title?.trim() || null;
@@ -967,6 +975,116 @@ export class JournalRepository {
       createdAt: attachment.createdAt.toISOString(),
     }));
     return { entry, versions, attachments };
+  }
+
+  /** Metadata-only list of currently sealed letters, never a body or preview. */
+  async listSealedLetters(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<JournalLetterMetadata[]> {
+    await ensureJournalFeelingSchema();
+    const rows = await db
+      .select({
+        id: journalEntries.id,
+        title: journalEntries.title,
+        entryDate: journalEntries.entryDate,
+        unlockAt: journalEntries.unlockAt,
+        isDraft: journalEntries.isDraft,
+      })
+      .from(journalEntries)
+      .where(
+        and(
+          eq(journalEntries.userId, userId),
+          isNull(journalEntries.deletedAt),
+          isNotNull(journalEntries.unlockAt),
+          gt(journalEntries.unlockAt, now),
+        ),
+      )
+      .orderBy(asc(journalEntries.unlockAt), asc(journalEntries.id));
+    return rows
+      .filter((row): row is typeof row & { unlockAt: Date } => row.unlockAt != null)
+      .map((row) => ({
+        id: row.id,
+        title: row.title ?? null,
+        entryDate: row.entryDate,
+        unlockAt: row.unlockAt.toISOString(),
+        isDraft: row.isDraft ?? false,
+      }));
+  }
+
+  /**
+   * Metadata-only list of letters whose open instant has passed and that have
+   * not been edited since opening. `updatedAt < unlockAt` is the existing-data
+   * proxy for "not edited since opening" (no schema change).
+   */
+  async listDueLetters(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<JournalLetterMetadata[]> {
+    await ensureJournalFeelingSchema();
+    const rows = await db
+      .select({
+        id: journalEntries.id,
+        title: journalEntries.title,
+        entryDate: journalEntries.entryDate,
+        unlockAt: journalEntries.unlockAt,
+        isDraft: journalEntries.isDraft,
+      })
+      .from(journalEntries)
+      .where(
+        and(
+          eq(journalEntries.userId, userId),
+          isNull(journalEntries.deletedAt),
+          isNotNull(journalEntries.unlockAt),
+          lte(journalEntries.unlockAt, now),
+          sql`${journalEntries.updatedAt} < ${journalEntries.unlockAt}`,
+        ),
+      )
+      .orderBy(asc(journalEntries.unlockAt), asc(journalEntries.id));
+    return rows
+      .filter((row): row is typeof row & { unlockAt: Date } => row.unlockAt != null)
+      .map((row) => ({
+        id: row.id,
+        title: row.title ?? null,
+        entryDate: row.entryDate,
+        unlockAt: row.unlockAt.toISOString(),
+        isDraft: row.isDraft ?? false,
+      }));
+  }
+
+  /**
+   * Date-only reschedule for a currently sealed letter. Updates ONLY `unlockAt`
+   * and `updated_at`; body, title, tags, version, and history stay untouched.
+   */
+  async rescheduleSealedLetter(
+    userId: string,
+    id: string,
+    unlockAt: string,
+    now: Date = new Date(),
+  ): Promise<JournalLetterMetadata> {
+    await ensureJournalFeelingSchema();
+    const row = await this.getRow(userId, id);
+    if (!isRowLocked(row, now.getTime())) {
+      throw new ValidationError("Only sealed letters can be rescheduled.");
+    }
+    const nextUnlockAt = new Date(unlockAt);
+    if (Number.isNaN(nextUnlockAt.getTime())) {
+      throw new ValidationError("Choose a valid future date for this letter.");
+    }
+    if (nextUnlockAt.getTime() <= now.getTime()) {
+      throw new ValidationError("Choose a future date for this letter.");
+    }
+    await db
+      .update(journalEntries)
+      .set({ unlockAt: nextUnlockAt, updatedAt: now })
+      .where(and(eq(journalEntries.userId, userId), eq(journalEntries.id, id)));
+    return {
+      id: row.id,
+      title: row.title ?? null,
+      entryDate: row.entryDate,
+      unlockAt: nextUnlockAt.toISOString(),
+      isDraft: row.isDraft ?? false,
+    };
   }
 
   async importFromWeeklyReview(userId: string, weekStartInput: string): Promise<JournalEntry> {

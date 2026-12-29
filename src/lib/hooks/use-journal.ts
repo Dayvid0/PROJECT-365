@@ -9,6 +9,7 @@ import type {
   JournalEntryDetails,
   JournalExcludedSealedLetter,
   JournalInsight,
+  JournalLetterMetadata,
   JournalLockStatus,
   JournalPromptList,
   JournalSettings,
@@ -95,6 +96,36 @@ export function useUpdateJournalEntry(userId: string) {
     mutationFn: ({ id, ...patch }: { id: string } & UpdateJournalEntryInput) =>
       apiFetch<{ entry: JournalEntry }>(`/api/workspace/journal/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) }); toast.success("Journal entry updated"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useJournalLetters(userId: string, opts?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: workspaceKeys.journalLetters(userId),
+    queryFn: () =>
+      apiFetch<{ sealed: JournalLetterMetadata[]; due: JournalLetterMetadata[] }>(
+        "/api/workspace/journal/letters",
+        scopedRequest(userId),
+      ),
+    networkMode: "always",
+    enabled: opts?.enabled ?? true,
+  });
+}
+
+export function useRescheduleJournalLetter(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: ({ id, unlockAt }: { id: string; unlockAt: string }) =>
+      apiFetch<{ letter: JournalLetterMetadata }>(
+        `/api/workspace/journal/${encodeURIComponent(id)}/reschedule`,
+        { method: "POST", body: JSON.stringify({ unlockAt }) },
+      ),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) });
+      toast.success("Letter rescheduled");
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
 }

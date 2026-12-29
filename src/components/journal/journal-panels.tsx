@@ -62,6 +62,7 @@ import {
   formatUnlockDate,
   isEntryLocked,
 } from "./journal-export";
+import { formatOpenInstant, removeJournalDraft } from "./journal-future";
 
 const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
 
@@ -238,8 +239,20 @@ export function JournalEntryViewer({
     setStarError(null);
   }, [entryId]);
 
+  useEffect(() => {
+    // Opening any sealed letter purges a stale on-device draft that could
+    // otherwise restore its body later.
+    if (entry && isEntryLocked(entry)) {
+      removeJournalDraft(userId, entry.id);
+    }
+  }, [entry, userId]);
+
   const handleStar = useCallback(() => {
     if (!entry || update.isPending) return;
+    if (isEntryLocked(entry)) {
+      setStarError("Sealed letters can't be changed until they open.");
+      return;
+    }
     setStarError(null);
     update.mutate(
       {
@@ -368,10 +381,15 @@ export function JournalEntryViewer({
               {locked ? (
                 <div className="flex items-start gap-2 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 px-3 py-3 text-sm text-[#7A5C0E] dark:border-[#F2C744]/25 dark:bg-[#F2C744]/10 dark:text-[#F2C744]">
                   <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                  <p>
-                    This letter is locked. Its body will be available on{" "}
-                    {formatUnlockDate(entry.unlockAt ?? null)}.
-                  </p>
+                  <div className="min-w-0 space-y-1">
+                    <p>
+                      This letter is sealed until {formatOpenInstant(entry.unlockAt ?? null)}.
+                    </p>
+                    <p className="text-xs leading-relaxed">
+                      It cannot be opened or edited before then. You can reschedule its
+                      open date or delete it instead.
+                    </p>
+                  </div>
                 </div>
               ) : (
                 <div className="rounded-xl border border-border/70 bg-card p-3">
@@ -466,20 +484,23 @@ export function JournalEntryViewer({
               ) : null}
 
               <div className="flex flex-wrap gap-2" role="group" aria-label="Entry actions">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onEdit?.(entry);
-                    onOpenChange(false);
-                  }}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
-                >
-                  <Pencil className="size-4" aria-hidden="true" /> Edit
-                </button>
+                {!locked ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onEdit?.(entry);
+                      onOpenChange(false);
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
+                  >
+                    <Pencil className="size-4" aria-hidden="true" /> Edit
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   aria-pressed={Boolean(entry.isStarred)}
-                  disabled={update.isPending}
+                  disabled={update.isPending || locked}
+                  title={locked ? "Sealed letters can't be changed until they open." : undefined}
                   onClick={handleStar}
                   className={cn(
                     "inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition-colors disabled:opacity-50",

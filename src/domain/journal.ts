@@ -429,6 +429,15 @@ export interface JournalExcludedSealedLetter {
   unlockAt: string | null;
 }
 
+/** Metadata-only letter row used by the sealed list and due notice (never a body). */
+export interface JournalLetterMetadata {
+  id: string;
+  title: string | null;
+  entryDate: string;
+  unlockAt: string;
+  isDraft: boolean;
+}
+
 export interface JournalExportResult {
   content: string;
   filename: string;

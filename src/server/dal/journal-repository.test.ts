@@ -39,6 +39,8 @@ import { eq } from "drizzle-orm";
 import {
   habits,
   habitLogs,
+  journalEntries,
+  journalEntryVersions,
   journalSettings,
   journalStreakFreezes,
   users,
@@ -70,6 +72,11 @@ const userIds = [
   "repo-draft-b",
   "repo-draft-c",
   "repo-draft-publish",
+  "repo-sealed-list-a",
+  "repo-sealed-list-b",
+  "repo-reschedule-a",
+  "repo-reschedule-b",
+  "repo-sealed-guard-a",
 ];
 
 beforeAll(async () => {
@@ -1034,5 +1041,414 @@ describe("server draft autosave invariants", () => {
     expect(afterSnapshot.hasEntry).toBe(true);
     expect(afterSnapshot.entryCount).toBe(1);
     expect(afterSnapshot.wordCount).toBe(4);
+  });
+});
+
+
+describe("future letters: sealed metadata, reschedule, and sealed guards", () => {
+  it("lists only metadata for sealed letters and due letters without bodies", async () => {
+    const user = "repo-sealed-list-a";
+    const now = new Date("2026-12-29T12:00:00.000Z");
+    const sealed = await journalRepository.create(user, {
+      entryDate: "2026-12-20",
+      title: "Future letter",
+      body: "SEALED_META_SENTINEL",
+      tags: ["future"],
+      unlockAt: "2027-01-15T00:00:00.000Z",
+    });
+    const sealedDraft = await journalRepository.create(user, {
+      entryDate: "2026-12-21",
+      title: "Future draft",
+      body: "SEALED_DRAFT_SENTINEL",
+      isDraft: true,
+      unlockAt: "2027-02-01T00:00:00.000Z",
+    });
+    await journalRepository.create(user, {
+      entryDate: "2026-12-22",
+      title: "Already open",
+      body: "Open body",
+      unlockAt: "2026-12-01T00:00:00.000Z",
+    });
+    await journalRepository.create(user, {
+      entryDate: "2026-12-23",
+      title: "Plain entry",
+      body: "Plain body",
+    });
+    await journalRepository.create("repo-sealed-list-b", {
+      entryDate: "2026-12-20",
+      title: "Other user future",
+      body: "OTHER_USER_SEALED_SENTINEL",
+      unlockAt: "2027-01-15T00:00:00.000Z",
+    });
+
+    const sealedList = await journalRepository.listSealedLetters(user, now);
+    expect(sealedList.map((letter) => letter.id)).toEqual([sealed.id, sealedDraft.id]);
+    expect(Object.keys(sealedList[0]!).sort()).toEqual([
+      "entryDate",
+      "id",
+      "isDraft",
+      "title",
+      "unlockAt",
+    ]);
+    expect(sealedList[0]).toMatchObject({
+      id: sealed.id,
+      title: "Future letter",
+      entryDate: "2026-12-20",
+      unlockAt: "2027-01-15T00:00:00.000Z",
+      isDraft: false,
+    });
+    expect(sealedList[1]).toMatchObject({
+      id: sealedDraft.id,
+      isDraft: true,
+    });
+    const sealedJson = JSON.stringify(sealedList);
+    expect(sealedJson).not.toContain("SEALED_META_SENTINEL");
+    expect(sealedJson).not.toContain("SEALED_DRAFT_SENTINEL");
+    expect(sealedJson).not.toContain("OTHER_USER_SEALED_SENTINEL");
+    expect(sealedJson).not.toContain("body");
+
+    const dueLetter = await journalRepository.create(user, {
+      entryDate: "2026-11-01",
+      title: "Due letter",
+      body: "DUE_SENTINEL",
+      unlockAt: "2027-04-01T00:00:00.000Z",
+    });
+    const editedAfterOpen = await journalRepository.create(user, {
+      entryDate: "2026-11-02",
+      title: "Edited after opening",
+      body: "EDITED_AFTER_OPEN_SENTINEL",
+      unlockAt: "2027-04-02T00:00:00.000Z",
+    });
+    const db = testState.connection!.db;
+    await db
+      .update(journalEntries)
+      .set({
+        unlockAt: new Date("2026-12-29T08:00:00.000Z"),
+        updatedAt: new Date("2026-12-01T00:00:00.000Z"),
+      })
+      .where(eq(journalEntries.id, dueLetter.id));
+    await db
+      .update(journalEntries)
+      .set({
+        unlockAt: new Date("2026-12-29T08:00:00.000Z"),
+        updatedAt: new Date("2026-12-29T09:00:00.000Z"),
+      })
+      .where(eq(journalEntries.id, editedAfterOpen.id));
+
+    const dueList = await journalRepository.listDueLetters(user, now);
+    expect(dueList.map((letter) => letter.id)).toEqual([dueLetter.id]);
+    expect(Object.keys(dueList[0]!).sort()).toEqual([
+      "entryDate",
+      "id",
+      "isDraft",
+      "title",
+      "unlockAt",
+    ]);
+    expect(dueList[0]).toMatchObject({
+      id: dueLetter.id,
+      title: "Due letter",
+      entryDate: "2026-11-01",
+      unlockAt: "2026-12-29T08:00:00.000Z",
+    });
+    const dueJson = JSON.stringify(dueList);
+    expect(dueJson).not.toContain("DUE_SENTINEL");
+    expect(dueJson).not.toContain("EDITED_AFTER_OPEN_SENTINEL");
+    expect(dueJson).not.toContain("body");
+  });
+
+  it("reschedules only unlockAt and updatedAt for a sealed letter and rejects invalid/non-sealed rows", async () => {
+    const user = "repo-reschedule-a";
+    const otherUser = "repo-reschedule-b";
+    const now = new Date("2026-12-29T12:00:00.000Z");
+    const letter = await journalRepository.create(user, {
+      entryDate: "2026-12-20",
+      title: "Keep title",
+      body: "RESCHEDULE_BODY_SENTINEL",
+      tags: ["keep"],
+      feelings: ["calm"],
+      unlockAt: "2027-01-15T00:00:00.000Z",
+    });
+    const other = await journalRepository.create(user, {
+      entryDate: "2026-12-21",
+      title: "Other letter",
+      body: "OTHER_BODY",
+      unlockAt: "2027-02-01T00:00:00.000Z",
+    });
+    const legacy = await journalRepository.create(user, {
+      entryDate: "2026-01-01",
+      title: "Legacy open time",
+      body: "LEGACY_BODY",
+      unlockAt: "2027-03-01T23:59:00.000Z",
+    });
+    const open = await journalRepository.create(user, {
+      entryDate: "2026-12-22",
+      body: "Open body",
+      unlockAt: "2020-01-01T00:00:00.000Z",
+    });
+    const plain = await journalRepository.create(user, {
+      entryDate: "2026-12-23",
+      body: "Plain body",
+    });
+
+    const db = testState.connection!.db;
+    const beforeRow = (id: string) =>
+      db
+        .select()
+        .from(journalEntries)
+        .where(eq(journalEntries.id, id))
+        .then((rows) => rows[0]!);
+    const beforeVersions = (id: string) =>
+      db
+        .select()
+        .from(journalEntryVersions)
+        .where(eq(journalEntryVersions.entryId, id));
+
+    const beforeLetter = await beforeRow(letter.id);
+    const beforeOther = await beforeRow(other.id);
+    const beforeLegacy = await beforeRow(legacy.id);
+    const beforeLetterVersions = await beforeVersions(letter.id);
+
+    const newUnlockAt = "2027-06-01T00:00:00.000Z";
+    const rescheduled = await journalRepository.rescheduleSealedLetter(
+      user,
+      letter.id,
+      newUnlockAt,
+      now,
+    );
+    expect(rescheduled).toEqual({
+      id: letter.id,
+      title: "Keep title",
+      entryDate: "2026-12-20",
+      unlockAt: newUnlockAt,
+      isDraft: false,
+    });
+    expect(Object.keys(rescheduled).sort()).toEqual([
+      "entryDate",
+      "id",
+      "isDraft",
+      "title",
+      "unlockAt",
+    ]);
+
+    const afterLetter = await beforeRow(letter.id);
+    expect(afterLetter.unlockAt?.toISOString()).toBe(newUnlockAt);
+    expect(afterLetter.updatedAt.getTime()).toBe(now.getTime());
+    expect(afterLetter.body).toBe(beforeLetter.body);
+    expect(afterLetter.bodyPlain).toBe(beforeLetter.bodyPlain);
+    expect(afterLetter.title).toBe(beforeLetter.title);
+    expect(afterLetter.tags).toEqual(beforeLetter.tags);
+    expect(afterLetter.feelings).toEqual(beforeLetter.feelings);
+    expect(afterLetter.version).toBe(beforeLetter.version);
+    expect(afterLetter.createdAt.getTime()).toBe(beforeLetter.createdAt.getTime());
+
+    const afterOther = await beforeRow(other.id);
+    expect(afterOther.unlockAt?.toISOString()).toBe(
+      beforeOther.unlockAt?.toISOString(),
+    );
+    expect(afterOther.updatedAt.getTime()).toBe(beforeOther.updatedAt.getTime());
+    expect(afterOther.body).toBe(beforeOther.body);
+
+    const afterLegacy = await beforeRow(legacy.id);
+    expect(afterLegacy.unlockAt?.toISOString()).toBe("2027-03-01T23:59:00.000Z");
+    expect(afterLegacy.updatedAt.getTime()).toBe(beforeLegacy.updatedAt.getTime());
+
+    const afterLetterVersions = await beforeVersions(letter.id);
+    expect(
+      afterLetterVersions.map((version) => ({
+        id: version.id,
+        version: version.version,
+        title: version.title,
+        body: version.body,
+        savedAt: version.savedAt.getTime(),
+      })),
+    ).toEqual(
+      beforeLetterVersions.map((version) => ({
+        id: version.id,
+        version: version.version,
+        title: version.title,
+        body: version.body,
+        savedAt: version.savedAt.getTime(),
+      })),
+    );
+
+    await expect(
+      journalRepository.rescheduleSealedLetter(
+        user,
+        letter.id,
+        "2026-12-29T11:59:59.000Z",
+        now,
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.rescheduleSealedLetter(user, letter.id, "not-a-date", now),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.rescheduleSealedLetter(
+        user,
+        letter.id,
+        "2026-12-29T12:00:00.000Z",
+        now,
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.rescheduleSealedLetter(
+        user,
+        open.id,
+        newUnlockAt,
+        now,
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.rescheduleSealedLetter(
+        user,
+        plain.id,
+        newUnlockAt,
+        now,
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.rescheduleSealedLetter(
+        otherUser,
+        letter.id,
+        newUnlockAt,
+        now,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    const unchangedAfterRejects = await beforeRow(letter.id);
+    expect(unchangedAfterRejects.unlockAt?.toISOString()).toBe(newUnlockAt);
+    expect(unchangedAfterRejects.updatedAt.getTime()).toBe(now.getTime());
+    expect(unchangedAfterRejects.body).toBe("RESCHEDULE_BODY_SENTINEL");
+  });
+
+  it("blocks edits/autosave while sealed, hides history bodies, and allows edits after opening", async () => {
+    const user = "repo-sealed-guard-a";
+    const now = new Date("2026-12-29T12:00:00.000Z");
+    const sealed = await journalRepository.create(user, {
+      entryDate: "2026-12-20",
+      title: "Sealed guard title",
+      body: "SEALED_GUARD_SENTINEL",
+      tags: ["guard"],
+      unlockAt: "2030-01-01T00:00:00.000Z",
+    });
+    const sealedDraft = await journalRepository.create(user, {
+      entryDate: "2026-12-21",
+      title: "Sealed draft title",
+      body: "SEALED_DRAFT_GUARD_SENTINEL",
+      isDraft: true,
+      unlockAt: "2030-01-01T00:00:00.000Z",
+    });
+
+    const details = await journalRepository.getWithDetails(user, sealed.id);
+    expect(details.entry).toMatchObject({
+      isLocked: true,
+      body: "",
+      bodyPlain: "",
+      preview: "",
+    });
+    expect(details.versions.length).toBeGreaterThan(0);
+    expect(details.versions.every((version) => version.body === "")).toBe(true);
+    expect(JSON.stringify(details)).not.toContain("SEALED_GUARD_SENTINEL");
+
+    const db = testState.connection!.db;
+    const rowBefore = (
+      await db
+        .select()
+        .from(journalEntries)
+        .where(eq(journalEntries.id, sealed.id))
+    )[0]!;
+
+    const version = sealed.version ?? 1;
+    await expect(
+      journalRepository.update(user, sealed.id, {
+        version,
+        body: "Overwrite attempt",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.update(user, sealed.id, {
+        version,
+        title: "Renamed attempt",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.update(user, sealed.id, {
+        version,
+        isDraft: false,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.update(user, sealed.id, {
+        version,
+        isDraft: true,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.update(user, sealed.id, {
+        version,
+        unlockAt: "2031-01-01T00:00:00.000Z",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const draftVersion = sealedDraft.version ?? 1;
+    await expect(
+      journalRepository.update(user, sealedDraft.id, {
+        version: draftVersion,
+        isDraft: true,
+        body: "Autosave attempt",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.update(user, sealedDraft.id, {
+        version: draftVersion,
+        isDraft: false,
+        body: "Publish attempt",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const rowAfter = (
+      await db
+        .select()
+        .from(journalEntries)
+        .where(eq(journalEntries.id, sealed.id))
+    )[0]!;
+    expect(rowAfter.body).toBe(rowBefore.body);
+    expect(rowAfter.title).toBe(rowBefore.title);
+    expect(rowAfter.tags).toEqual(rowBefore.tags);
+    expect(rowAfter.version).toBe(rowBefore.version);
+    expect(rowAfter.updatedAt.getTime()).toBe(rowBefore.updatedAt.getTime());
+
+    // Reschedule still works on the sealed row.
+    const rescheduled = await journalRepository.rescheduleSealedLetter(
+      user,
+      sealed.id,
+      "2030-06-01T00:00:00.000Z",
+      now,
+    );
+    expect(rescheduled.unlockAt).toBe("2030-06-01T00:00:00.000Z");
+    expect((await journalRepository.getWithDetails(user, sealed.id)).entry.body).toBe(
+      "",
+    );
+
+    // Once the open instant passes, body and version history are readable and
+    // normal edits work again.
+    await db
+      .update(journalEntries)
+      .set({ unlockAt: new Date("2020-01-01T00:00:00.000Z") })
+      .where(eq(journalEntries.id, sealed.id));
+    const openedDetails = await journalRepository.getWithDetails(user, sealed.id);
+    expect(openedDetails.entry.isLocked).toBe(false);
+    expect(openedDetails.entry.body).toBe("SEALED_GUARD_SENTINEL");
+    expect(
+      openedDetails.versions.some((entryVersion) =>
+        entryVersion.body.includes("SEALED_GUARD_SENTINEL"),
+      ),
+    ).toBe(true);
+
+    const edited = await journalRepository.update(user, sealed.id, {
+      body: "Edited after opening",
+    });
+    expect(edited.body).toBe("Edited after opening");
+    expect(edited.version).toBeGreaterThanOrEqual(version + 1);
   });
 });

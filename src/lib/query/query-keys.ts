@@ -46,6 +46,8 @@ export const workspaceKeys = {
     ["workspace", userId, "journal", "lock"] as const,
   journalPrompts: (userId: string) =>
     ["workspace", userId, "journal", "prompts"] as const,
+  journalLetters: (userId: string) =>
+    ["workspace", userId, "journal", "letters"] as const,
   goals: (userId: string) => ["workspace", userId, "goals"] as const,
   focus: (userId: string) => ["workspace", userId, "focus"] as const,
   insights: (userId: string) => ["workspace", userId, "insights"] as const,
