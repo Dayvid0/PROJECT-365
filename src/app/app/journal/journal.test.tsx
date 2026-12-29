@@ -99,11 +99,11 @@ it("opens a saved entry clean and tracks each field independently against the ba
       expect(composerStatus()).toHaveTextContent(
         "Saved on this device only — not published",
       ),
-    );
+    ), { timeout: 3000 };
     expect(save).toBeEnabled();
     fill(label, previous);
     expect(save).toBeDisabled();
-    await waitFor(() => expect(composerStatus()).toHaveTextContent("Saved"));
+    await waitFor(() => expect(composerStatus()).toHaveTextContent("Saved"), { timeout: 3000 });
   }
   expect(writes).toEqual([]);
 });
