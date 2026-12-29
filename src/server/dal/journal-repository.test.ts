@@ -55,6 +55,7 @@ const userIds = [
   "repo-main-a",
   "repo-main-b",
   "repo-locked-a",
+  "repo-export-a",
   "repo-archive-a",
   "repo-archive-draft",
   "repo-summary-a",
@@ -314,6 +315,58 @@ describe("locked letters and redaction", () => {
     expect(exported.content).not.toContain("Locked title");
     expect(exported.content).toContain("visible unlocked content");
     expect(exported.content).toContain("expired letter body");
+  });
+
+  it("exports drafts with labels and lists sealed letters without bodies", async () => {
+    const user = "repo-export-a";
+    const unlockIso = "2030-01-01T00:00:00.000Z";
+    const sealed = await journalRepository.create(user, {
+      entryDate: "2026-03-11",
+      title: "Sealed export title",
+      body: "EXPORT_SEALED_SENTINEL",
+      unlockAt: unlockIso,
+    });
+    const draft = await journalRepository.create(user, {
+      entryDate: "2026-03-12",
+      title: "Draft export title",
+      body: "Draft export body",
+      isDraft: true,
+    });
+    await journalRepository.create(user, {
+      entryDate: "2026-03-13",
+      title: "Published export title",
+      body: "Published export body",
+    });
+
+    const exported = await journalRepository.exportEntries(
+      user,
+      new Date("2026-06-01T12:00:00.000Z"),
+    );
+    expect(exported.entryCount).toBe(2);
+    expect(exported.excludedLockedCount).toBe(1);
+    expect(exported.excludedSealedLetters).toEqual([
+      {
+        id: sealed.id,
+        title: "Sealed export title",
+        entryDate: "2026-03-11",
+        unlockAt: unlockIso,
+      },
+    ]);
+    expect(Object.keys(exported.excludedSealedLetters[0]!).sort()).toEqual([
+      "entryDate",
+      "id",
+      "title",
+      "unlockAt",
+    ]);
+    expect(JSON.stringify(exported)).not.toContain("EXPORT_SEALED_SENTINEL");
+    expect(exported.content).toContain("Draft export title");
+    expect(exported.content).toContain("Draft export body");
+    expect(exported.content).toContain("Status: Draft");
+    expect(exported.content).toContain("Published export title");
+    expect(exported.content).toContain("Published export body");
+    expect(exported.content).toContain("Status: Published");
+    expect(exported.content).not.toContain("Sealed export title");
+    expect(draft.isDraft).toBe(true);
   });
 });
 

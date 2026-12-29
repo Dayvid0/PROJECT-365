@@ -7,6 +7,7 @@ import type {
   JournalArchiveResult,
   JournalEntry,
   JournalEntryDetails,
+  JournalExcludedSealedLetter,
   JournalInsight,
   JournalLockStatus,
   JournalPromptList,
@@ -490,9 +491,25 @@ export function useExportJournal(userId: string) {
       const content = await response.text();
       const disposition = response.headers.get("Content-Disposition") ?? "";
       const match = /filename="([^"]+)"/.exec(disposition);
+      const lockedCountHeader = response.headers.get("X-Journal-Excluded-Locked-Count");
+      const parsedLockedCount = Number.parseInt(lockedCountHeader ?? "", 10);
+      let excludedSealedLetters: JournalExcludedSealedLetter[] = [];
+      const sealedHeader = response.headers.get("X-Journal-Excluded-Sealed-Letters");
+      if (sealedHeader) {
+        try {
+          const parsed: unknown = JSON.parse(decodeURIComponent(sealedHeader));
+          if (Array.isArray(parsed)) {
+            excludedSealedLetters = parsed as JournalExcludedSealedLetter[];
+          }
+        } catch {
+          // Malformed metadata headers leave the excluded list empty.
+        }
+      }
       return {
         content,
         filename: match?.[1] ?? "ethos-journal.md",
+        excludedLockedCount: Number.isFinite(parsedLockedCount) ? parsedLockedCount : 0,
+        excludedSealedLetters,
       };
     },
     onError: (e) => toast.error(errorMessage(e)),

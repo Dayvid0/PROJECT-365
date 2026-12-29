@@ -11,6 +11,7 @@ import {
   type JournalEntryDetails,
   type JournalEntryPreview,
   type JournalEntryVersion,
+  type JournalExcludedSealedLetter,
   type JournalExportResult,
   type JournalFacets,
   type JournalFeeling,
@@ -2068,6 +2069,7 @@ export class JournalRepository {
           feelings: journalEntries.feelings,
           energy: journalEntries.energy,
           tags: journalEntries.tags,
+          isDraft: journalEntries.isDraft,
           unlockAt: journalEntries.unlockAt,
           createdAt: journalEntries.createdAt,
         })
@@ -2082,9 +2084,16 @@ export class JournalRepository {
     ]);
 
     let excludedLockedCount = 0;
+    const excludedSealedLetters: JournalExcludedSealedLetter[] = [];
     const included = rows.filter((row) => {
       if (isRowLocked(row, nowMs)) {
         excludedLockedCount += 1;
+        excludedSealedLetters.push({
+          id: row.id,
+          title: row.title ?? null,
+          entryDate: row.entryDate,
+          unlockAt: row.unlockAt ? row.unlockAt.toISOString() : null,
+        });
         return false;
       }
       return true;
@@ -2097,6 +2106,7 @@ export class JournalRepository {
     for (const row of included) {
       const title = row.title?.trim();
       lines.push(`## ${row.entryDate}${title ? ` — ${title}` : ""}`);
+      lines.push(`Status: ${row.isDraft ? "Draft" : "Published"}`);
       const feelings = resolveRowFeelings(row);
       if (feelings.length > 0) lines.push(`**Feelings:** ${feelings.join(", ")}`);
       if (typeof row.energy === "number" && Number.isFinite(row.energy)) {
@@ -2114,6 +2124,7 @@ export class JournalRepository {
       filename: `ethos-journal-${dateKey}.md`,
       mimeType: "text/markdown; charset=utf-8",
       excludedLockedCount,
+      excludedSealedLetters,
       entryCount: included.length,
     };
   }

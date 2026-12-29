@@ -27,11 +27,7 @@ import type {
   JournalOnThisDayPreview,
   JournalSettings,
 } from "@/domain/journal";
-import {
-  deriveJournalTitle,
-  resolveEntryFeelings,
-  stripMarkdownToPlain,
-} from "@/domain/journal-utils";
+import { resolveEntryFeelings, stripMarkdownToPlain } from "@/domain/journal-utils";
 import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
 import { useGoals } from "@/lib/hooks/use-goals";
 import {
@@ -53,6 +49,19 @@ import {
 } from "@/lib/hooks/use-journal";
 import { scopedRequest, useHabits } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
+import {
+  buildEntryJson,
+  buildEntryMarkdown,
+  buildEntryText,
+  buildRangeJson,
+  buildRangeMarkdown,
+  buildRangePrintHtml,
+  buildRangeZipBytes,
+  entryTextFilename,
+  entryTitle,
+  formatUnlockDate,
+  isEntryLocked,
+} from "./journal-export";
 
 const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
 
@@ -115,47 +124,18 @@ function formatDateTime(iso: string): string {
   }).format(date);
 }
 
-function formatUnlockDate(unlockAt: string | null): string {
-  if (!unlockAt) return "its unlock date";
-  const date = new Date(unlockAt);
-  if (Number.isNaN(date.getTime())) return unlockAt;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
+function wordLabel(count: number): string {
+  return `${count} ${count === 1 ? "word" : "words"}`;
 }
 
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function entryTitle(entry: {
-  title?: string | null;
-  bodyPlain?: string | null;
-  preview?: string;
-  entryDate: string;
-}): string {
-  const explicit = entry.title?.trim();
-  if (explicit && explicit !== "Untitled entry") return explicit;
-  const plain = entry.bodyPlain ?? entry.preview ?? "";
-  return deriveJournalTitle(null, plain, entry.entryDate);
-}
-
-function isEntryLocked(entry: Pick<JournalEntry, "isLocked" | "unlockAt">): boolean {
-  if (entry.isLocked) return true;
-  if (!entry.unlockAt) return false;
-  const at = Date.parse(entry.unlockAt);
-  return Number.isFinite(at) && at > Date.now();
-}
-
-function wordLabel(count: number): string {
-  return `${count} ${count === 1 ? "word" : "words"}`;
-}
-
-function downloadFile(filename: string, content: string, mimeType: string): void {
-  if (typeof window === "undefined" || typeof URL.createObjectURL !== "function") return;
-  const blob = new Blob([content], { type: mimeType });
+function downloadBlobFile(filename: string, blob: Blob): boolean {
+  if (typeof window === "undefined" || typeof URL.createObjectURL !== "function") {
+    return false;
+  }
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -164,59 +144,11 @@ function downloadFile(filename: string, content: string, mimeType: string): void
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  return true;
 }
 
-function buildEntryMarkdown(entry: JournalEntry): string {
-  const lines: string[] = ["# Journal entry", ""];
-  const title = entryTitle(entry);
-  lines.push(`## ${entry.entryDate} — ${title}`);
-  const feelings = resolveEntryFeelings(entry.feelings, entry.feeling);
-  if (feelings.length > 0) lines.push(`**Feelings:** ${feelings.join(", ")}`);
-  if (typeof entry.feelingIntensity === "number") {
-    lines.push(`**Feeling intensity:** ${entry.feelingIntensity}/5`);
-  }
-  if (typeof entry.energy === "number") lines.push(`**Energy:** ${entry.energy}/5`);
-  if (entry.influences?.length) {
-    lines.push(`**Influences:** ${entry.influences.join(", ")}`);
-  }
-  if (entry.tags.length > 0) {
-    lines.push(`**Tags:** ${entry.tags.map((tag) => `#${tag}`).join(" ")}`);
-  }
-  lines.push("");
-  if (isEntryLocked(entry)) {
-    lines.push(`_Locked letter — body hidden until ${formatUnlockDate(entry.unlockAt ?? null)}._`);
-  } else {
-    lines.push(entry.body ?? "");
-  }
-  return `${lines.join("\n").trimEnd()}\n`;
-}
-
-function buildEntryJson(entry: JournalEntry): string {
-  const locked = isEntryLocked(entry);
-  return JSON.stringify(
-    {
-      id: entry.id,
-      entryDate: entry.entryDate,
-      title: entryTitle(entry),
-      locked,
-      unlockAt: entry.unlockAt ?? null,
-      body: locked ? null : entry.body,
-      feeling: entry.feeling ?? null,
-      feelings: resolveEntryFeelings(entry.feelings, entry.feeling),
-      feelingIntensity: entry.feelingIntensity ?? null,
-      energy: entry.energy ?? null,
-      influences: entry.influences ?? [],
-      tags: entry.tags,
-      isStarred: Boolean(entry.isStarred),
-      isOneLine: Boolean(entry.isOneLine),
-      linkedGoalId: entry.linkedGoalId ?? null,
-      linkedHabitId: entry.linkedHabitId ?? null,
-      createdAt: entry.createdAt,
-      updatedAt: entry.updatedAt,
-    },
-    null,
-    2,
-  );
+function downloadFile(filename: string, content: string, mimeType: string): boolean {
+  return downloadBlobFile(filename, new Blob([content], { type: mimeType }));
 }
 
 const viewerStyle: CSSProperties = {
@@ -582,6 +514,19 @@ export function JournalEntryViewer({
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
                 >
                   <Download className="size-4" aria-hidden="true" /> Export Markdown
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadFile(
+                      entryTextFilename(entry),
+                      buildEntryText(entry),
+                      "text/plain;charset=utf-8",
+                    )
+                  }
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
+                >
+                  <Download className="size-4" aria-hidden="true" /> Export Text (.txt)
                 </button>
                 <button
                   type="button"
@@ -1667,129 +1612,6 @@ export function JournalPrivacySettingsDialog({
   );
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      default:
-        return "&#39;";
-    }
-  });
-}
-
-function buildRangeMarkdown(
-  entries: JournalEntry[],
-  from: string,
-  to: string,
-): string {
-  const lines: string[] = ["# Journal", ""];
-  if (from || to) {
-    lines.push(`_Range: ${from || "beginning"} to ${to || "today"}_`, "");
-  }
-  if (entries.length === 0) lines.push("_No entries in this range._");
-  const sorted = [...entries].sort((a, b) => a.entryDate.localeCompare(b.entryDate));
-  for (const entry of sorted) {
-    const title = entry.title?.trim();
-    lines.push(`## ${entry.entryDate}${title ? ` — ${title}` : ""}`);
-    const feelings = resolveEntryFeelings(entry.feelings, entry.feeling);
-    if (feelings.length > 0) lines.push(`**Feelings:** ${feelings.join(", ")}`);
-    if (typeof entry.energy === "number") lines.push(`**Energy:** ${entry.energy}/5`);
-    if (entry.tags.length > 0) {
-      lines.push(`**Tags:** ${entry.tags.map((tag) => `#${tag}`).join(" ")}`);
-    }
-    lines.push("");
-    if (isEntryLocked(entry)) {
-      lines.push(`_Locked letter — body hidden until ${formatUnlockDate(entry.unlockAt ?? null)}._`);
-    } else {
-      lines.push(entry.body ?? "");
-    }
-    lines.push("");
-  }
-  return `${lines.join("\n").trimEnd()}\n`;
-}
-
-function buildRangeJson(entries: JournalEntry[], from: string, to: string): string {
-  return JSON.stringify(
-    {
-      exportedAt: new Date().toISOString(),
-      range: { from: from || null, to: to || null },
-      entries: entries.map((entry) => {
-        const locked = isEntryLocked(entry);
-        return {
-          id: entry.id,
-          entryDate: entry.entryDate,
-          title: entryTitle(entry),
-          locked,
-          body: locked ? null : entry.body,
-          feeling: entry.feeling ?? null,
-          feelings: resolveEntryFeelings(entry.feelings, entry.feeling),
-          feelingIntensity: entry.feelingIntensity ?? null,
-          energy: entry.energy ?? null,
-          influences: entry.influences ?? [],
-          tags: entry.tags,
-          isStarred: Boolean(entry.isStarred),
-          isOneLine: Boolean(entry.isOneLine),
-          linkedGoalId: entry.linkedGoalId ?? null,
-          linkedHabitId: entry.linkedHabitId ?? null,
-          createdAt: entry.createdAt,
-          updatedAt: entry.updatedAt,
-        };
-      }),
-    },
-    null,
-    2,
-  );
-}
-
-function buildRangePrintHtml(entries: JournalEntry[], from: string, to: string): string {
-  const sorted = [...entries].sort((a, b) => a.entryDate.localeCompare(b.entryDate));
-  const sections = sorted
-    .map((entry) => {
-      const locked = isEntryLocked(entry);
-      const title = escapeHtml(entryTitle(entry));
-      const body = locked
-        ? `<p class="locked">Locked letter — body hidden until ${escapeHtml(
-            formatUnlockDate(entry.unlockAt ?? null),
-          )}.</p>`
-        : `<pre>${escapeHtml(entry.body ?? "")}</pre>`;
-      const feelings = resolveEntryFeelings(entry.feelings, entry.feeling);
-      const meta: string[] = [];
-      if (feelings.length > 0) meta.push(`Feelings: ${escapeHtml(feelings.join(", "))}`);
-      if (typeof entry.energy === "number") meta.push(`Energy: ${entry.energy}/5`);
-      if (entry.tags.length > 0) {
-        meta.push(`Tags: ${escapeHtml(entry.tags.map((tag) => `#${tag}`).join(" "))}`);
-      }
-      return `<article><h2>${escapeHtml(entry.entryDate)} — ${title}</h2>${
-        meta.length > 0 ? `<p class="meta">${meta.join(" · ")}</p>` : ""
-      }${body}</article>`;
-    })
-    .join("");
-  const range =
-    from || to
-      ? `<p class="meta">Range: ${escapeHtml(from || "beginning")} to ${escapeHtml(
-          to || "today",
-        )}</p>`
-      : "";
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Journal export</title><style>
-body{font-family:Georgia,serif;color:#1c1b18;margin:2rem;line-height:1.55}
-h1{font-size:1.75rem;margin:0 0 .5rem}
-h2{font-size:1.1rem;margin:1.5rem 0 .25rem;break-after:avoid}
-.meta{font-family:system-ui,sans-serif;font-size:.75rem;color:#6b6658;margin:0 0 .5rem}
-pre{font-family:inherit;white-space:pre-wrap;word-wrap:break-word;margin:.5rem 0 0}
-.locked{font-style:italic;color:#7a5c0e}
-article{break-inside:avoid-page}
-</style></head><body><h1>Journal</h1>${range}${
-    sections || "<p>No entries in this range.</p>"
-  }</body></html>`;
-}
-
 export interface JournalExportDialogProps {
   userId: string;
   open: boolean;
@@ -1801,6 +1623,7 @@ export function JournalExportDialog({ userId, open, onOpenChange }: JournalExpor
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [zipping, setZipping] = useState(false);
   const invalidRange = Boolean(from && to && from > to);
 
   const entriesQuery = useQuery({
@@ -1854,6 +1677,25 @@ export function JournalExportDialog({ userId, open, onOpenChange }: JournalExpor
     );
   }
 
+  async function handleZip() {
+    if (zipping) return;
+    setActionError(null);
+    setZipping(true);
+    try {
+      const { default: JSZip } = await import("jszip");
+      const bytes = await buildRangeZipBytes(entries, from, to, JSZip);
+      const downloaded = downloadBlobFile(
+        `ethos-journal-${rangeFilename}.zip`,
+        new Blob([bytes as BlobPart], { type: "application/zip" }),
+      );
+      if (!downloaded) throw new Error("Could not start the ZIP download.");
+    } catch (error) {
+      setActionError(errorMessage(error));
+    } finally {
+      setZipping(false);
+    }
+  }
+
   function handlePrint() {
     setActionError(null);
     if (typeof window === "undefined") return;
@@ -1869,7 +1711,7 @@ export function JournalExportDialog({ userId, open, onOpenChange }: JournalExpor
     win.print();
   }
 
-  const busy = entriesQuery.isLoading || entriesQuery.isFetching || invalidRange;
+  const busy = entriesQuery.isLoading || entriesQuery.isFetching || invalidRange || zipping;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1877,8 +1719,9 @@ export function JournalExportDialog({ userId, open, onOpenChange }: JournalExpor
         <DialogHeader>
           <DialogTitle>Export journal</DialogTitle>
           <DialogDescription>
-            Download a range of your entries as Markdown or JSON, or print a clean PDF.
-            Locked letters are exported without their body.
+            Download a range of your entries as Markdown, JSON, or a ZIP of Markdown files,
+            or print a clean PDF. Drafts are included and clearly labelled. Sealed letters
+            are listed with their open dates and never exported with their body.
           </DialogDescription>
         </DialogHeader>
 
@@ -1941,12 +1784,12 @@ export function JournalExportDialog({ userId, open, onOpenChange }: JournalExpor
             </p>
             {lockedCount > 0 ? (
               <p className="text-[#7A5C0E] dark:text-[#F2C744]">
-                {lockedCount} locked {lockedCount === 1 ? "letter" : "letters"} will be
-                exported without the body.
+                {lockedCount} sealed {lockedCount === 1 ? "letter" : "letters"} will be
+                listed with their open date; bodies are never exported.
               </p>
             ) : (
               <p className="text-muted-foreground">
-                Locked letters are always exported without their body.
+                Sealed letters are listed with their open date, never their body.
               </p>
             )}
           </div>
@@ -1958,7 +1801,7 @@ export function JournalExportDialog({ userId, open, onOpenChange }: JournalExpor
           </p>
         ) : null}
 
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           <button
             type="button"
             disabled={busy}
@@ -1974,6 +1817,15 @@ export function JournalExportDialog({ userId, open, onOpenChange }: JournalExpor
             className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
           >
             <Download className="size-4" aria-hidden="true" /> JSON
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleZip()}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+          >
+            <Download className="size-4" aria-hidden="true" />{" "}
+            {zipping ? "Preparing ZIP…" : "Download ZIP"}
           </button>
           <button
             type="button"

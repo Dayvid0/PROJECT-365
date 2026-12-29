@@ -422,11 +422,19 @@ export interface JournalArchiveResult {
   facets: JournalFacets;
 }
 
+export interface JournalExcludedSealedLetter {
+  id: string;
+  title: string | null;
+  entryDate: string;
+  unlockAt: string | null;
+}
+
 export interface JournalExportResult {
   content: string;
   filename: string;
   mimeType: string;
   excludedLockedCount: number;
+  excludedSealedLetters: JournalExcludedSealedLetter[];
   entryCount: number;
 }
 

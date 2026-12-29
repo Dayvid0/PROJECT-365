@@ -18,6 +18,10 @@ export async function GET(request: Request) {
         "Content-Type": result.mimeType,
         "Content-Disposition": `attachment; filename="${result.filename}"`,
         "Cache-Control": "no-store",
+        "X-Journal-Excluded-Locked-Count": String(result.excludedLockedCount),
+        "X-Journal-Excluded-Sealed-Letters": encodeURIComponent(
+          JSON.stringify(result.excludedSealedLetters),
+        ),
       },
     });
     return refreshUnlockCookie(response, user.id, request);
