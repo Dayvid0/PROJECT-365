@@ -67,12 +67,13 @@ async function assertLinkOwned(userId: string, type: "task" | "habit" | "goal", 
 }
 
 /**
- * When a completed focus session linked to a timer habit reaches the habit's
- * target duration, log today's check-in for the first not-yet-done occurrence
- * (same fields the Grid timer writes: value seconds, source "timer").
- * Check-in-kind habits and tasks/goals are never auto-completed.
+ * When a completed focus session is linked to a habit, log the day's check-in
+ * for the first not-yet-done occurrence. A timer habit is logged only once the
+ * session reaches its target duration (same fields the Grid timer writes:
+ * value seconds, source "timer"); a check-in habit is marked done directly.
+ * Count habits and tasks/goals are never auto-completed.
  */
-async function syncTimerHabitCheckIn(userId: string, session: FocusSession, now: Date): Promise<void> {
+async function syncLinkedHabitCheckIn(userId: string, session: FocusSession, now: Date): Promise<void> {
   if (session.kind !== "focus" || session.linkedEntityType !== "habit" || !session.linkedEntityId) return;
   const durationSeconds = session.durationSeconds;
   if (durationSeconds <= 0) return;
@@ -82,33 +83,39 @@ async function syncTimerHabitCheckIn(userId: string, session: FocusSession, now:
     workspaceRepository.listExceptions(userId),
   ]);
   const habit = habitsList.find((candidate) => candidate.id === session.linkedEntityId);
-  if (!habit || habit.kind !== "timer") return;
+  if (!habit || (habit.kind !== "timer" && habit.kind !== "check_in")) return;
   const profile = await workspaceRepository.getProfile(userId).catch(() => null);
   const habitSchedules = schedules.filter((schedule) => schedule.habitId === habit.id);
   const provisionalDate = localDateForInstant(now, profile?.timezone ?? "UTC", 0);
   const schedule = scheduleVersionForDate(habitSchedules, provisionalDate);
-  const target = schedule?.targetDurationSeconds ?? habit.targetDurationSeconds;
-  if (!target || durationSeconds < target) return;
-  const date = localDateForInstant(now, schedule?.timezone ?? profile?.timezone ?? "UTC", schedule?.dayStartMinute ?? 0);
+  if (habit.kind === "timer") {
+    const target = schedule?.targetDurationSeconds ?? habit.targetDurationSeconds;
+    if (!target || durationSeconds < target) return;
+  }
+  // Match the Grid/Today calendar date: the account timezone's local day.
+  const date = localDateForInstant(now, profile?.timezone ?? schedule?.timezone ?? "UTC", 0);
   const opportunities = scheduledOpportunitiesForRange(schedules, exceptions, date, date, habit.id);
-  if (!opportunities.length) return;
+  if (habit.kind === "timer" && !opportunities.length) return;
   const logs = await workspaceRepository.listLogs(userId, date.slice(0, 7));
   const byOccurrence = new Map(
     logs.filter((log) => log.habitId === habit.id && log.date === date).map((log) => [log.occurrence ?? 1, log.status]),
   );
-  const occurrence = opportunities.map((opportunity) => opportunity.occurrence).find((occ) => byOccurrence.get(occ) !== 1);
+  const candidateOccurrences = opportunities.length ? opportunities.map((opportunity) => opportunity.occurrence) : [1];
+  const occurrence = candidateOccurrences.find((occ) => byOccurrence.get(occ) !== 1);
   if (occurrence === undefined) return;
+  const startedAt = new Date(now.getTime() - durationSeconds * 1000).toISOString();
+  const endedAt = now.toISOString();
   await workspaceRepository.upsertLogs(userId, [{
     habitId: habit.id,
     date,
     occurrence,
     status: 1,
-    value: durationSeconds,
-    unit: "seconds",
-    source: "timer",
-    startedAt: new Date(now.getTime() - durationSeconds * 1000).toISOString(),
-    endedAt: now.toISOString(),
-    updatedAt: now.toISOString(),
+    ...(habit.kind === "timer"
+      ? { value: durationSeconds, unit: "seconds", source: "timer" as const }
+      : { source: "focus" as const }),
+    startedAt,
+    endedAt,
+    updatedAt: endedAt,
   }]);
 }
 
@@ -184,13 +191,13 @@ export class FocusRepository {
       const [updated] = await tx.select().from(focusSessions).where(eq(focusSessions.id, sessionId)).limit(1);
       return toSession(updated!);
     });
-    // A completed session linked to a timer habit logs its check-in when the
-    // session reaches the habit's target duration (tasks/goals never
-    // auto-complete). Best-effort after the session itself has committed:
-    // a logging failure must not turn a completed session into an error.
+    // A completed session linked to a habit logs its check-in (timer habits
+    // only at the target duration; tasks/goals never auto-complete).
+    // Best-effort after the session itself has committed: a logging failure
+    // must not turn a completed session into an error.
     if (action === "complete") {
       try {
-        await syncTimerHabitCheckIn(userId, updated, now);
+        await syncLinkedHabitCheckIn(userId, updated, now);
       } catch {
         // Session completion is the primary outcome; the check-in can be
         // recorded manually from Today/Grid if this sync ever fails.

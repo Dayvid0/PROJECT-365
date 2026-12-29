@@ -14,7 +14,7 @@ export type HabitKind = "check_in" | "count" | "timer";
 
 export type CadenceKind = "daily" | "weekly" | "interval" | "monthly";
 
-export type CheckInSource = "manual" | "import" | "timer" | "system" | "reading" | "journal";
+export type CheckInSource = "manual" | "import" | "timer" | "system" | "reading" | "journal" | "focus";
 
 export type ScheduleExceptionKind = "skip" | "planned_break";
 

@@ -392,7 +392,7 @@ export default function FocusPage() {
           <RowsSkeleton rows={3} />
         </div>
         <div className="hidden min-w-0 w-full max-w-full space-y-6 md:block">
-          <PageHeader eyebrow="Focus" title="Focus" description="Protect one block of attention at a time. Sessions never auto-complete linked tasks or goals; reaching a linked timer habit's target logs its check-in." />
+          <PageHeader eyebrow="Focus" title="Focus" description="Protect one block of attention at a time. Sessions never auto-complete linked tasks or goals; completing a linked check-in habit marks it done, and reaching a linked timer habit's target logs its check-in." />
           <Skeleton aria-hidden="true" className="h-28 rounded-xl" />
           <Skeleton aria-hidden="true" className="h-[30rem] rounded-xl" />
           <RowsSkeleton rows={3} />
@@ -766,7 +766,7 @@ export default function FocusPage() {
       <PageHeader
         eyebrow="Focus"
         title="Focus"
-        description="Protect one block of attention at a time. Sessions never auto-complete linked tasks or goals; reaching a linked timer habit's target logs its check-in."
+        description="Protect one block of attention at a time. Sessions never auto-complete linked tasks or goals; completing a linked check-in habit marks it done, and reaching a linked timer habit's target logs its check-in."
       />
 
       {handoffIntent && handoffHref ? (
@@ -1080,7 +1080,7 @@ export default function FocusPage() {
                 <Label htmlFor="focus-note">Session note (optional)</Label>
                 <Input id="focus-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" maxLength={2000} />
               </div>
-              <p className="text-xs text-muted-foreground">Completing a session does not auto-complete linked tasks or goals. Timer habits are logged when the session reaches their target.</p>
+              <p className="text-xs text-muted-foreground">Completing a session does not auto-complete linked tasks or goals. Linked check-in habits are marked done; linked timer habits are logged when the session reaches their target.</p>
             </CardContent>
           </Card>
 

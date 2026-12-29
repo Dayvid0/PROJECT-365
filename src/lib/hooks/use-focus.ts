@@ -30,7 +30,13 @@ export function useFocusAction(userId: string) {
   return useMutation({
     mutationFn: ({ id, action, note }: { id: string; action: "pause" | "resume" | "complete" | "cancel"; note?: string | null }) =>
       apiFetch<{ session: FocusSession }>(`/api/workspace/focus/${encodeURIComponent(id)}/action`, { method: "POST", body: JSON.stringify({ action, note }) }),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.focus(userId) }); },
+    onSuccess: async (_session, variables) => {
+      // Completing a session can log a linked habit check-in server-side, so
+      // refresh workspace logs/derived queries as well as Focus itself.
+      await qc.invalidateQueries({
+        queryKey: variables.action === "complete" ? workspaceKeys.userRoot(userId) : workspaceKeys.focus(userId),
+      });
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
 }

@@ -26,6 +26,7 @@ vi.mock("@/server/db", async () => {
 });
 
 import { workspaceBackupSchema } from "@/domain/backup";
+import { habitDayStatus, scheduledOpportunitiesForRange, summarizeOpportunities } from "@/domain/schedule";
 import { focusRepository } from "@/server/dal/focus-repository";
 import { insightsRepository } from "@/server/dal/insights-repository";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
@@ -97,7 +98,65 @@ describe("focus sessions", () => {
     const plain = await focusRepository.start(userA, { kind: "focus", linkedEntityType: "habit", linkedEntityId: plainHabit.id }, t0);
     await focusRepository.applyAction(userA, plain.id, "complete", null, new Date("2026-12-07T14:10:00.000Z"));
     const plainLogs = (await workspaceRepository.listLogs(userA, "2026-12")).filter((log) => log.habitId === plainHabit.id);
-    expect(plainLogs.some((log) => log.date === "2026-12-07")).toBe(false);
+    expect(plainLogs).toEqual([expect.objectContaining({ date: "2026-12-07", status: 1, source: "focus" })]);
+  });
+
+  it("logs a daily check-in for a completed focus session linked to a check-in habit", async () => {
+    const habit = await workspaceRepository.createHabit(userA, {
+      name: "Pray and Meditate", category: "mindset", color: "#237140", order: 92, isActive: true,
+      kind: "check_in",
+      schedule: { cadence: "daily", weekdays: [], timesPerDay: 1, dayStartMinute: 0, effectiveFrom: "2026-12-01", anchorDate: "2026-12-01", timezone: "UTC" },
+    });
+    const t0 = new Date("2026-12-07T15:00:00.000Z");
+    const session = await focusRepository.start(userA, { kind: "focus", label: "Pray and Meditate", linkedEntityType: "habit", linkedEntityId: habit.id }, t0);
+    await focusRepository.applyAction(userA, session.id, "complete", null, new Date("2026-12-07T15:10:00.000Z"));
+
+    let logs = (await workspaceRepository.listLogs(userA, "2026-12")).filter((log) => log.habitId === habit.id);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ date: "2026-12-07", occurrence: 1, status: 1, source: "focus" });
+
+    const schedules = await workspaceRepository.listSchedules(userA);
+    const opportunities = scheduledOpportunitiesForRange(schedules, [], "2026-12-07", "2026-12-07", habit.id);
+    expect(habitDayStatus(opportunities.map((item) => item.occurrence), logs)).toBe(1);
+    expect(summarizeOpportunities(logs, opportunities).completionRate).toBe(1);
+
+    // Completing a second linked session the same day keeps one completed cell.
+    const second = await focusRepository.start(userA, { kind: "focus", linkedEntityType: "habit", linkedEntityId: habit.id }, new Date("2026-12-07T15:20:00.000Z"));
+    await focusRepository.applyAction(userA, second.id, "complete", null, new Date("2026-12-07T15:30:00.000Z"));
+    logs = (await workspaceRepository.listLogs(userA, "2026-12")).filter((log) => log.habitId === habit.id);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]?.status).toBe(1);
+  });
+
+  it("keeps an existing manual check-in when a linked focus session completes the same day", async () => {
+    const habit = await workspaceRepository.createHabit(userA, {
+      name: "Manual Pray", category: "mindset", color: "#237140", order: 93, isActive: true,
+      kind: "check_in",
+      schedule: { cadence: "daily", weekdays: [], timesPerDay: 1, dayStartMinute: 0, effectiveFrom: "2026-12-01", anchorDate: "2026-12-01", timezone: "UTC" },
+    });
+    await workspaceRepository.upsertLogs(userA, [{
+      habitId: habit.id, date: "2026-12-07", occurrence: 1, status: 1, note: "Done by hand", updatedAt: "2026-12-07T08:00:00.000Z",
+    }]);
+    const session = await focusRepository.start(userA, { kind: "focus", linkedEntityType: "habit", linkedEntityId: habit.id }, new Date("2026-12-07T15:00:00.000Z"));
+    await focusRepository.applyAction(userA, session.id, "complete", null, new Date("2026-12-07T15:05:00.000Z"));
+    const logs = (await workspaceRepository.listLogs(userA, "2026-12")).filter((log) => log.habitId === habit.id && log.date === "2026-12-07");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ status: 1, note: "Done by hand" });
+  });
+
+  it("does not log an unlinked check-in habit or a linked count habit on session completion", async () => {
+    const unlinked = await workspaceRepository.createHabit(userA, {
+      name: "Unlinked QA", category: "mindset", color: "#237140", order: 94, isActive: true, kind: "check_in",
+      schedule: { cadence: "daily", weekdays: [], timesPerDay: 1, dayStartMinute: 0, effectiveFrom: "2026-12-01", anchorDate: "2026-12-01", timezone: "UTC" },
+    });
+    const count = await workspaceRepository.createHabit(userA, {
+      name: "Count QA", category: "mindset", color: "#237140", order: 95, isActive: true, kind: "count", targetValue: 5, unit: "pages",
+      schedule: { cadence: "daily", weekdays: [], timesPerDay: 1, dayStartMinute: 0, effectiveFrom: "2026-12-01", anchorDate: "2026-12-01", timezone: "UTC", targetValue: 5, unit: "pages" },
+    });
+    const session = await focusRepository.start(userA, { kind: "focus", linkedEntityType: "habit", linkedEntityId: count.id }, new Date("2026-12-07T16:00:00.000Z"));
+    await focusRepository.applyAction(userA, session.id, "complete", null, new Date("2026-12-07T16:05:00.000Z"));
+    const allLogs = await workspaceRepository.listLogs(userA, "2026-12");
+    expect(allLogs.filter((log) => log.habitId === unlinked.id || log.habitId === count.id)).toHaveLength(0);
   });
 
   it("prevents multiple active sessions and invalid transitions", async () => {
