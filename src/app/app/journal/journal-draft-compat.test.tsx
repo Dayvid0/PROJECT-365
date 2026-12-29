@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
@@ -61,8 +61,6 @@ afterEach(() => {
 });
 
 function field(name: string) { return screen.getByLabelText(name, { exact: true }); }
-function fill(name: string, value: string) { fireEvent.change(field(name), { target: { value } }); }
-
 // Seeds old-format localStorage draft (from da99b48):
 //   JSON.stringify({ state: draft, markJournalDone: boolean })
 function seedOldDraft(userId: string, over: Partial<Record<string, unknown>> = {}) {
@@ -83,27 +81,6 @@ function seedOldDraft(userId: string, over: Partial<Record<string, unknown>> = {
   };
   const record = { state: draft, markJournalDone: over.markJournalDone ?? false };
   window.localStorage.setItem(`ethos-journal-draft:${userId}:new`, JSON.stringify(record));
-}
-
-// Seeds an old-format localStorage draft for an existing entry ID
-function seedOldDraftForEntry(userId: string, entryId: string, over: Partial<Record<string, unknown>> = {}) {
-  const draft = {
-    title: over.title ?? "Restored Entry",
-    body: over.body ?? "Sentinel body edit for existing entry restoration",
-    entryDate: over.entryDate ?? "2026-01-10",
-    feelings: over.feelings ?? ["focus"],
-    feelingIntensity: over.feelingIntensity ?? 4,
-    energy: over.energy ?? 3,
-    influences: over.influences ?? [],
-    tags: over.tags ?? ["restored"],
-    linkedGoalId: over.linkedGoalId ?? null,
-    linkedHabitId: over.linkedHabitId ?? null,
-    isOneLine: over.isOneLine ?? true,
-    unlockAt: over.unlockAt ?? null,
-    ...over,
-  };
-  const record = { state: draft, markJournalDone: over.markJournalDone ?? false };
-  window.localStorage.setItem(`ethos-journal-draft:${userId}:${entryId}`, JSON.stringify(record));
 }
 
 it("journal-draft-compat: Restored intact — editor/title show old draft content on mount; status is Not saved/local-only", async () => {
@@ -148,7 +125,7 @@ it("journal-draft-compat: Not cleared/overwritten before publish — localStorag
   fireEvent.click(await screen.findByRole("button", { name: "New entry" }));
 
   const key = `ethos-journal-draft:${NEW_USER_ID}:new`;
-  let recordAfterMount = window.localStorage.getItem(key);
+  const recordAfterMount = window.localStorage.getItem(key);
   expect(recordAfterMount).not.toBeNull();
 
   const parsed = JSON.parse(recordAfterMount!);

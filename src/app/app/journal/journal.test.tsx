@@ -95,11 +95,10 @@ it("opens a saved entry clean and tracks each field independently against the ba
   ] as const) {
     fill(label, next);
     // Published edits are local-only: never autosaved, amber once mirrored.
-    await waitFor(() =>
-      expect(composerStatus()).toHaveTextContent(
-        "Saved on this device only — not published",
-      ),
-    ), { timeout: 3000 };
+    await waitFor(
+      () => expect(composerStatus()).toHaveTextContent("Saved on this device only — not published"),
+      { timeout: 3000 },
+    );
     expect(save).toBeEnabled();
     fill(label, previous);
     expect(save).toBeDisabled();
