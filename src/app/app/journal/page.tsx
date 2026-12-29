@@ -537,6 +537,7 @@ export default function JournalPage() {
   const settingsQuery = useJournalSettings(userId);
   const settings = asSettings(settingsQuery.data);
   const blurPreviews = settings?.blurPreviews ?? false;
+  const hasPin = settings?.hasPin ?? lockStatus?.hasPin ?? false;
 
   const summaryQuery = useJournalSummary(userId, selectedYear, { enabled: queriesEnabled });
   const summary = isSummaryShape(summaryQuery.data) ? summaryQuery.data : undefined;
@@ -764,7 +765,7 @@ export default function JournalPage() {
   }, [blurPreviews, updateSettings]);
 
   const handleLockNow = useCallback(() => {
-    if (!lockStatus?.hasPin) {
+    if (!hasPin) {
       setSettingsOpen(true);
       return;
     }
@@ -773,7 +774,7 @@ export default function JournalPage() {
     setViewerEntryId(null);
     setMobileComposerOpen(false);
     lockNow();
-  }, [cancelUnlockReveal, lockNow, lockStatus?.hasPin]);
+  }, [cancelUnlockReveal, hasPin, lockNow]);
 
   const handleUnlocked = useCallback(() => {
     setManualLocked(false);
@@ -1222,14 +1223,16 @@ export default function JournalPage() {
                 <Download className="size-5 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
                 Export
               </button>
-              <button
-                type="button"
-                onClick={handleLockNow}
-                className="flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-border/70 bg-card p-4 text-left text-sm font-medium shadow-sm"
-              >
-                <Lock className="size-5 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
-                Lock with PIN
-              </button>
+              {hasPin ? (
+                <button
+                  type="button"
+                  onClick={handleLockNow}
+                  className="flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-border/70 bg-card p-4 text-left text-sm font-medium shadow-sm"
+                >
+                  <Lock className="size-5 text-[#7A5C0E] dark:text-[#F2C744]" aria-hidden="true" />
+                  Lock with PIN
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setImportOpen(true)}
@@ -1526,18 +1529,20 @@ export default function JournalPage() {
 
               <div className="grid min-w-0 gap-1">
                 <p className={toolGroupLabel}>Privacy</p>
-                <button type="button" onClick={handleLockNow} className={toolRow}>
-                  <span className={toolIcon}>
-                    <Lock className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-foreground">Lock with PIN</span>
-                    <span className="block text-xs text-muted-foreground">
-                      Add another layer of privacy
+                {hasPin ? (
+                  <button type="button" onClick={handleLockNow} className={toolRow}>
+                    <span className={toolIcon}>
+                      <Lock className="size-4" aria-hidden="true" />
                     </span>
-                  </span>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                </button>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-foreground">Lock with PIN</span>
+                      <span className="block text-xs text-muted-foreground">
+                        Add another layer of privacy
+                      </span>
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </button>
+                ) : null}
                 <div className="flex min-h-11 w-full items-center gap-3 px-1 py-2">
                   <span className={toolIcon}>
                     <EyeOff className="size-4" aria-hidden="true" />

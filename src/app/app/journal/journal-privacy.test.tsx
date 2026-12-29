@@ -30,6 +30,13 @@ const entry: JournalEntry = {
   updatedAt: "2026-12-08T03:00:00.000Z",
 };
 
+const BLUR_COPY =
+  "Blur only hides entry previews on screen. It is not encryption — anyone who can open or unlock an entry can read it.";
+const PIN_PRIVACY_COPY =
+  "A journal PIN locks access to the journal screen on this account. It does not encrypt entries — entry text is not encrypted by the PIN.";
+const PIN_SECTION_COPY =
+  "This PIN locks access to the journal screen. It does not encrypt entries — your entry text itself is not encrypted by the PIN.";
+
 let client: QueryClient;
 let settingsState: JournalSettings;
 let lockState: JournalLockStatus;
@@ -91,6 +98,15 @@ function summaryWithOnThisDay(): JournalYearSummary {
       unlockAt: null,
     },
   };
+}
+
+function stubMobileMatchMedia() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
 }
 
 beforeEach(() => {
@@ -277,4 +293,138 @@ it("blurs preview text only when On while the opened entry viewer stays readable
   expect(viewerBody).toBeVisible();
   expect(viewerBody).not.toHaveClass("blur-[5px]");
   expect(viewerBody).not.toHaveAttribute("tabindex");
+});
+
+/* -------------------------------------------------------------------------- */
+/*                    Step 4: privacy copy and PIN visibility                 */
+/* -------------------------------------------------------------------------- */
+
+it("hides PIN setup for users without a PIN and keeps blur controls and privacy copy", async () => {
+  renderJournal();
+  await screen.findByRole("heading", { name: "Journal" });
+
+  expect(
+    within(toolsRegion()).queryByRole("button", { name: /Lock with PIN/ }),
+  ).not.toBeInTheDocument();
+
+  const dialog = await openPrivacyDialog();
+  const blurSwitch = within(dialog).getByRole("switch", { name: "Blur previews" });
+
+  expect(within(dialog).queryByRole("heading", { name: "Journal PIN" })).not.toBeInTheDocument();
+  expect(within(dialog).queryByText("Set PIN")).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Change PIN" })).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Remove PIN" })).not.toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("button", { name: "Lock journal now" }),
+  ).not.toBeInTheDocument();
+
+  expect(within(dialog).getByText(BLUR_COPY)).toBeVisible();
+  expect(within(dialog).getByText(PIN_PRIVACY_COPY)).toBeVisible();
+  expect(blurSwitch).toHaveAttribute("aria-describedby", "journal-settings-blur-description");
+
+  fireEvent.click(blurSwitch);
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      path: "/api/workspace/journal/settings",
+      method: "PATCH",
+      payload: { blurPreviews: true },
+    }),
+  );
+  await waitFor(() =>
+    expect(within(dialog).getByRole("switch", { name: "Blur previews" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    ),
+  );
+  expect(within(dialog).getByText("On")).toBeVisible();
+});
+
+it("keeps PIN setup, copy, and locking access for users with a PIN", async () => {
+  configureJournal({ hasPin: true, blurPreviews: false });
+  renderJournal();
+  await screen.findByRole("heading", { name: "Journal" });
+
+  const lockRow = await within(toolsRegion()).findByRole("button", { name: /Lock with PIN/ });
+  expect(lockRow).toBeVisible();
+
+  const dialog = await openPrivacyDialog();
+  expect(within(dialog).getByRole("heading", { name: "Journal PIN" })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Change PIN" })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Remove PIN" })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Lock journal now" })).toBeVisible();
+  expect(within(dialog).getByText(BLUR_COPY)).toBeVisible();
+  expect(within(dialog).getByText(PIN_PRIVACY_COPY)).toBeVisible();
+  expect(within(dialog).getByText(PIN_SECTION_COPY)).toBeVisible();
+
+  await closeDialog(dialog);
+
+  fireEvent.click(
+    await within(toolsRegion()).findByRole("button", { name: /Lock with PIN/ }),
+  );
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      path: "/api/workspace/journal/lock",
+      method: "POST",
+      payload: { action: "lock" },
+    }),
+  );
+  expect(await screen.findByRole("heading", { name: "Journal locked" })).toBeInTheDocument();
+});
+
+it("hides the mobile Lock with PIN tile when no PIN is set and keeps blur usable", async () => {
+  stubMobileMatchMedia();
+  renderJournal();
+  await screen.findByRole("heading", { name: "Journal" });
+
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Journal views" })).getByRole("button", {
+      name: /insights/i,
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Privacy & PIN settings" }));
+  const dialog = await screen.findByRole("dialog", { name: "PIN & privacy settings" });
+  await waitFor(() =>
+    expect(within(dialog).getByRole("switch", { name: "Blur previews" })).toBeEnabled(),
+  );
+  await closeDialog(dialog);
+
+  expect(screen.queryByRole("button", { name: /Lock with PIN/ })).not.toBeInTheDocument();
+
+  const blurSwitch = screen.getByRole("switch", { name: "Blur previews" });
+  expect(blurSwitch).toHaveAttribute("aria-checked", "false");
+  expect(screen.getByText("Off")).toBeVisible();
+  fireEvent.click(blurSwitch);
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      path: "/api/workspace/journal/settings",
+      method: "PATCH",
+      payload: { blurPreviews: true },
+    }),
+  );
+  await waitFor(() => expect(screen.getByText("On")).toBeVisible());
+});
+
+it("keeps the mobile Lock with PIN tile for users with a PIN", async () => {
+  stubMobileMatchMedia();
+  configureJournal({ hasPin: true, blurPreviews: false });
+  renderJournal();
+  await screen.findByRole("heading", { name: "Journal" });
+
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Journal views" })).getByRole("button", {
+      name: /insights/i,
+    }),
+  );
+
+  const tile = await screen.findByRole("button", { name: "Lock with PIN" });
+  fireEvent.click(tile);
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      path: "/api/workspace/journal/lock",
+      method: "POST",
+      payload: { action: "lock" },
+    }),
+  );
+  expect(await screen.findByRole("heading", { name: "Journal locked" })).toBeInTheDocument();
 });

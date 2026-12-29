@@ -1391,6 +1391,11 @@ export function JournalPrivacySettingsDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <p className="rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          A journal PIN locks access to the journal screen on this account. It does
+          not encrypt entries — entry text is not encrypted by the PIN.
+        </p>
+
         {settingsQuery.isLoading && !settings ? (
           <div className="space-y-2" aria-hidden="true">
             <Skeleton className="h-16 w-full rounded-xl" />
@@ -1399,15 +1404,16 @@ export function JournalPrivacySettingsDialog({
           </div>
         ) : (
           <div className="space-y-4">
+            {hasPin ? (
             <section className="space-y-2 rounded-xl border border-border/70 p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="font-serif text-base font-medium">Journal PIN</h3>
                   <p className="text-xs text-muted-foreground">
-                    {hasPin ? "A PIN is set for this journal." : "No PIN is set."}
+                    A PIN is set for this journal.
                   </p>
                 </div>
-                {hasPin && !editingPin ? (
+                {!editingPin ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -1422,7 +1428,12 @@ export function JournalPrivacySettingsDialog({
                 ) : null}
               </div>
 
-              {editingPin || !hasPin ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                This PIN locks access to the journal screen. It does not encrypt
+                entries — your entry text itself is not encrypted by the PIN.
+              </p>
+
+              {editingPin ? (
                 <form onSubmit={(event) => void handleSavePin(event)} className="space-y-2">
                   <div className="grid gap-1.5">
                     <label htmlFor="journal-settings-pin" className="text-xs font-medium">
@@ -1493,48 +1504,47 @@ export function JournalPrivacySettingsDialog({
                 </form>
               ) : null}
 
-              {hasPin ? (
-                confirmRemove ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">
-                    <span>Remove the PIN? Your journal will no longer be locked.</span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleRemovePin()}
-                      className="inline-flex min-h-11 items-center rounded-lg px-2 font-semibold underline underline-offset-4"
-                    >
-                      Confirm remove
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmRemove(false)}
-                      className="inline-flex min-h-11 items-center rounded-lg px-2 font-medium"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setConfirmRemove(true)}
-                      className="inline-flex min-h-11 items-center rounded-xl border border-destructive/30 px-3 text-xs font-medium text-destructive hover:bg-destructive/10"
-                    >
-                      Remove PIN
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleLockNow()}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-medium hover:bg-muted"
-                    >
-                      <Lock className="size-3.5" aria-hidden="true" /> Lock journal now
-                    </button>
-                  </div>
-                )
-              ) : null}
+              {confirmRemove ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">
+                  <span>Remove the PIN? Your journal will no longer be locked.</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleRemovePin()}
+                    className="inline-flex min-h-11 items-center rounded-lg px-2 font-semibold underline underline-offset-4"
+                  >
+                    Confirm remove
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemove(false)}
+                    className="inline-flex min-h-11 items-center rounded-lg px-2 font-medium"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmRemove(true)}
+                    className="inline-flex min-h-11 items-center rounded-xl border border-destructive/30 px-3 text-xs font-medium text-destructive hover:bg-destructive/10"
+                  >
+                    Remove PIN
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleLockNow()}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-medium hover:bg-muted"
+                  >
+                    <Lock className="size-3.5" aria-hidden="true" /> Lock journal now
+                  </button>
+                </div>
+              )}
             </section>
+            ) : null}
 
             <section className="space-y-3 rounded-xl border border-border/70 p-3">
               <div className="flex items-center justify-between gap-3">
@@ -1558,22 +1568,32 @@ export function JournalPrivacySettingsDialog({
                 </select>
               </div>
 
-              <div className="flex min-h-11 items-center justify-between gap-3">
-                <label htmlFor="journal-settings-blur" className="text-sm font-medium">
-                  Blur previews
-                </label>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {settings?.blurPreviews ? "On" : "Off"}
-                  </span>
-                  <Switch
-                    id="journal-settings-blur"
-                    checked={settings?.blurPreviews ?? false}
-                    disabled={busy || !settings}
-                    onCheckedChange={(checked) => update.mutate({ blurPreviews: checked })}
-                    aria-label="Blur previews"
-                  />
+              <div className="space-y-1.5">
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <label htmlFor="journal-settings-blur" className="text-sm font-medium">
+                    Blur previews
+                  </label>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {settings?.blurPreviews ? "On" : "Off"}
+                    </span>
+                    <Switch
+                      id="journal-settings-blur"
+                      checked={settings?.blurPreviews ?? false}
+                      disabled={busy || !settings}
+                      onCheckedChange={(checked) => update.mutate({ blurPreviews: checked })}
+                      aria-label="Blur previews"
+                      aria-describedby="journal-settings-blur-description"
+                    />
+                  </div>
                 </div>
+                <p
+                  id="journal-settings-blur-description"
+                  className="text-xs leading-relaxed text-muted-foreground"
+                >
+                  Blur only hides entry previews on screen. It is not encryption —
+                  anyone who can open or unlock an entry can read it.
+                </p>
               </div>
 
               <div className="flex min-h-11 items-center justify-between gap-3">
