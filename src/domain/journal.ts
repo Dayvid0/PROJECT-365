@@ -415,7 +415,10 @@ export interface JournalArchiveFilters {
 export interface JournalArchiveResult {
   items: JournalEntryPreview[];
   nextCursor: string | null;
+  /** Published entries only (drafts are counted separately in `draftCount`). */
   totalMatching: number;
+  /** Matching drafts under the same filters/search (also present in `items`). */
+  draftCount: number;
   facets: JournalFacets;
 }
 

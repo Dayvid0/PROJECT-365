@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import type { FinanceSummary } from "@/domain/finance/types";
 import { db } from "@/server/db";
 import { focusSessions, goalMilestones, goals, journalEntries, readingSessions, tasks } from "@/server/db/schema";
@@ -56,7 +56,7 @@ export class InsightsRepository {
       db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.status, "completed"), gte(sql`date(${tasks.completedAt}/1000,'unixepoch')`, today), lte(sql`date(${tasks.completedAt}/1000,'unixepoch')`, today))),
       db.select().from(goals).where(eq(goals.userId, userId)),
       db.select().from(goalMilestones).where(eq(goalMilestones.userId, userId)),
-      db.select({ id: journalEntries.id }).from(journalEntries).where(and(eq(journalEntries.userId, userId), gte(journalEntries.entryDate, from), lte(journalEntries.entryDate, to))),
+      db.select({ id: journalEntries.id }).from(journalEntries).where(and(eq(journalEntries.userId, userId), isNull(journalEntries.deletedAt), eq(journalEntries.isDraft, false), gte(journalEntries.entryDate, from), lte(journalEntries.entryDate, to))),
       db.select({ id: readingSessions.id }).from(readingSessions).where(and(eq(readingSessions.userId, userId), gte(readingSessions.date, from), lte(readingSessions.date, to))),
       db.select().from(focusSessions).where(and(eq(focusSessions.userId, userId), eq(focusSessions.status, "completed"), eq(focusSessions.kind, "focus"))),
       workspaceRepository.getSnapshot(userId, month).catch(() => null),

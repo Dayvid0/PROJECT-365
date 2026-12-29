@@ -34,6 +34,7 @@ import {
   JournalComposer,
   JournalComposerSheet,
   type JournalComposerController,
+  type JournalComposerSaveStatus,
 } from "@/components/journal/journal-composer";
 import { JournalArchive } from "@/components/journal/journal-archive";
 import {
@@ -198,6 +199,53 @@ function journalDayStreak(dates: Iterable<string>): number {
 
 const ACTION_BUTTON =
   "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/**
+ * Tools-header save indicator. Live for every composer session kind; idle
+ * falls back to local pending draft records for this user before claiming a
+ * clean server "Saved".
+ */
+function toolsSaveIndicator(
+  status: JournalComposerSaveStatus,
+  hasPendingLocalDrafts: boolean,
+): {
+  label: string;
+  dotClass: string;
+} {
+  if (status.state === "saved") {
+    return { label: "Saved", dotClass: "bg-[#2E9E5B]" };
+  }
+  if (status.state === "draft_saved") {
+    return { label: "Draft saved", dotClass: "bg-[#2E9E5B]" };
+  }
+  if (status.state === "saving") {
+    return { label: "Saving…", dotClass: "animate-pulse bg-[#E2B72A] dark:bg-[#F2C744]" };
+  }
+  if (status.state === "local_only") {
+    return { label: "Saved on this device only", dotClass: "bg-[#E2B72A] dark:bg-[#F2C744]" };
+  }
+  if (status.state === "not_saved") {
+    return { label: "Not saved", dotClass: "bg-destructive" };
+  }
+  if (hasPendingLocalDrafts) {
+    return { label: "Saved on this device only", dotClass: "bg-[#E2B72A] dark:bg-[#F2C744]" };
+  }
+  return { label: "Saved", dotClass: "bg-[#2E9E5B]" };
+}
+
+function hasPendingLocalDraftsForUser(userId: string): boolean {
+  if (typeof window === "undefined") return false;
+  const prefix = `ethos-journal-draft:${userId}:`;
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith(prefix)) return true;
+    }
+  } catch {
+    // Storage unavailable — treat as no local pending drafts.
+  }
+  return false;
+}
 const BLUR_CLASS = "blur-[5px] hover:blur-none focus-visible:blur-none transition";
 const BROWSE_PANEL_STYLE: CSSProperties = {
   top: "0",
@@ -347,6 +395,17 @@ export default function JournalPage() {
   const [futureLetterMode, setFutureLetterMode] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [composerDirty, setComposerDirty] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<JournalComposerSaveStatus>({
+    state: "idle",
+    localOnly: false,
+  });
+  const [hasPendingLocalDrafts, setHasPendingLocalDrafts] = useState(false);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setHasPendingLocalDrafts(hasPendingLocalDraftsForUser(userId));
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [userId, saveStatus]);
   const [viewerEntryId, setViewerEntryId] = useState<string | null>(null);
 
   const [mobileView, setMobileView] = useState<"home" | "archive" | "insights">("home");
@@ -544,6 +603,10 @@ export default function JournalPage() {
   const handleComposerDirtyChange = useCallback((next: boolean) => {
     setComposerDirty(next);
     if (next) leavingRef.current = false;
+  }, []);
+
+  const handleSaveStatusChange = useCallback((next: JournalComposerSaveStatus) => {
+    setSaveStatus(next);
   }, []);
 
   const requestExit = useCallback((proceed: () => void) => {
@@ -832,6 +895,7 @@ export default function JournalPage() {
             onChange={setFilters}
             facets={facets}
             totalMatching={archiveResult?.totalMatching ?? entries.length}
+            draftCount={archiveResult?.draftCount ?? 0}
             onShowResults={() => setMobileView("archive")}
           />
         </>
@@ -899,7 +963,11 @@ export default function JournalPage() {
   /* --------------------------- Mobile layout ----------------------------- */
 
   if (isMobile) {
-    const mobileStreak = summary?.currentStreak ?? journalDayStreak(entries.map((entry) => entry.entryDate));
+    const mobileStreak =
+      summary?.currentStreak ??
+      journalDayStreak(
+        entries.filter((entry) => !entry.isDraft).map((entry) => entry.entryDate),
+      );
     const mobileLongest = summary?.longestStreak ?? mobileStreak;
     const mobileFreezes = summary?.freezesRemaining ?? 0;
     return (
@@ -1077,6 +1145,13 @@ export default function JournalPage() {
                 <span className="size-2 rounded-full bg-[#E2B72A]" aria-hidden="true" />
               ) : null}
             </button>
+            {archiveResult ? (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {archiveResult.totalMatching}{" "}
+                {archiveResult.totalMatching === 1 ? "entry" : "entries"} ·{" "}
+                {archiveResult.draftCount} {archiveResult.draftCount === 1 ? "draft" : "drafts"}
+              </p>
+            ) : null}
             {summary ? (
               <JournalArchive
                 userId={userId}
@@ -1176,6 +1251,9 @@ export default function JournalPage() {
     "inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground transition-colors group-hover:text-foreground";
   const toolGroupLabel =
     "text-[0.625rem] font-semibold tracking-[0.16em] text-muted-foreground/80 uppercase";
+  // Live save indicator for the Tools header (draft/new sessions); idle falls
+  // back to the original neutral "Ready".
+  const toolsIndicator = toolsSaveIndicator(saveStatus, hasPendingLocalDrafts);
 
   return (
     <div className="mx-auto min-w-0 w-full max-w-[74rem] space-y-6">
@@ -1309,6 +1387,7 @@ export default function JournalPage() {
             onClose={handleComposerClose}
             onDirtyChange={handleComposerDirtyChange}
             onFocusModeChange={handleFocusModeChange}
+            onSaveStatusChange={handleSaveStatusChange}
             onJournalLocked={handleJournalLocked}
             variant="card"
           />
@@ -1344,9 +1423,16 @@ export default function JournalPage() {
           >
             <div className="flex min-w-0 items-center justify-between gap-2">
               <p className={statLabel}>Journal tools</p>
-              <span className="inline-flex items-center gap-1.5 text-[0.625rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                <span className="size-1.5 rounded-full bg-[#2E9E5B]" aria-hidden="true" />
-                Ready
+              <span
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 text-[0.625rem] font-semibold tracking-[0.12em] text-muted-foreground uppercase"
+              >
+                <span
+                  className={cn("size-1.5 rounded-full", toolsIndicator.dotClass)}
+                  aria-hidden="true"
+                />
+                {toolsIndicator.label}
               </span>
             </div>
 
@@ -1509,6 +1595,7 @@ export default function JournalPage() {
               onChange={setFilters}
               facets={facets}
               totalMatching={archiveResult?.totalMatching}
+              draftCount={archiveResult?.draftCount ?? 0}
             />
             {summary ? (
               <>

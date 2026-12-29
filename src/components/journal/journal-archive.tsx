@@ -74,6 +74,7 @@ function archiveQueryString(filters: JournalArchiveFilters): string {
 interface ArchivePagesState {
   items: JournalEntryPreview[];
   totalMatching: number;
+  draftCount: number;
   nextCursor: string | null;
   isLoading: boolean;
   isLoadingMore: boolean;
@@ -148,6 +149,7 @@ function useArchivePages(
   return {
     items,
     totalMatching: firstData?.totalMatching ?? items.length,
+    draftCount: firstData?.draftCount ?? 0,
     nextCursor,
     isLoading: isInitialLoading,
     isLoadingMore,
@@ -259,6 +261,11 @@ function ArchiveRow({
             {item.isStarred ? "★ " : ""}
             {parts.weekday}
           </span>
+          {item.isDraft ? (
+            <span className="inline-flex items-center rounded-full border border-[#EAD9A8] bg-[#FBF3DE]/70 px-1.5 py-0.5 text-[0.5625rem] font-semibold tracking-[0.12em] text-[#7A5C0E] uppercase dark:border-[#F2C744]/30 dark:bg-[#F2C744]/10 dark:text-[#F6D77A]">
+              Draft
+            </span>
+          ) : null}
           {item.isOneLine ? <span>One-line</span> : null}
           <span className="ml-auto shrink-0 tabular-nums">{wordLabel(item.wordCount)}</span>
         </span>
@@ -459,7 +466,10 @@ function MonthSection({
                 <LoadMoreButton
                   loading={pages.isLoadingMore}
                   onClick={pages.loadMore}
-                  remaining={Math.max(0, pages.totalMatching - pages.items.length)}
+                  remaining={Math.max(
+                    0,
+                    pages.totalMatching + pages.draftCount - pages.items.length,
+                  )}
                 />
               ) : null}
             </>
@@ -523,7 +533,8 @@ function FlatArchiveList({
   return (
     <div className="min-w-0 space-y-3">
       <p className="text-xs text-muted-foreground tabular-nums">
-        {pages.totalMatching} {pages.totalMatching === 1 ? "entry" : "entries"}
+        {pages.totalMatching} {pages.totalMatching === 1 ? "entry" : "entries"} ·{" "}
+        {pages.draftCount} {pages.draftCount === 1 ? "draft" : "drafts"}
       </p>
       <ul className="min-w-0 space-y-2">
         {pages.items.map((item) => (
@@ -544,7 +555,7 @@ function FlatArchiveList({
         <LoadMoreButton
           loading={pages.isLoadingMore}
           onClick={pages.loadMore}
-          remaining={Math.max(0, pages.totalMatching - pages.items.length)}
+          remaining={Math.max(0, pages.totalMatching + pages.draftCount - pages.items.length)}
         />
       ) : null}
     </div>

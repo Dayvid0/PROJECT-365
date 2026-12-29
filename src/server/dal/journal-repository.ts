@@ -673,15 +673,19 @@ export class JournalRepository {
         updatedAt: now,
       })
       .returning();
-    await this.saveVersionSnapshot(
-      userId,
-      row!.id,
-      1,
-      row!.title,
-      row!.body,
-      now,
-      !isDraft,
-    );
+    // Drafts never write version history: autosave would otherwise spam a
+    // snapshot per edit. History starts at publish (`isDraft: false`).
+    if (!isDraft) {
+      await this.saveVersionSnapshot(
+        userId,
+        row!.id,
+        1,
+        row!.title,
+        row!.body,
+        now,
+        true,
+      );
+    }
     invalidateJournalInsightsCache(userId);
     if (input.markJournalDone !== false && !isDraft) {
       await this.checkInLinkedJournalHabit(userId, input.entryDate);
@@ -696,6 +700,14 @@ export class JournalRepository {
   ): Promise<JournalEntry> {
     const existingRow = await this.getRow(userId, id);
     const existing = toEntry(existingRow);
+    // Safety invariant (defense in depth): a draft autosave payload must never be
+    // able to turn an already-published entry back into a draft. Explicit
+    // publish/update flows (`isDraft: false`) are unaffected.
+    if (patch.isDraft === true && existingRow.isDraft === false) {
+      throw new ValidationError(
+        "Published journal entries cannot be turned back into drafts.",
+      );
+    }
     if (patch.version !== undefined && patch.version !== existing.version) {
       throw new VersionConflictError(existing);
     }
@@ -732,6 +744,10 @@ export class JournalRepository {
       values.unlockAt = patch.unlockAt ? new Date(patch.unlockAt) : null;
     }
     const nextIsDraft = patch.isDraft ?? existing.isDraft ?? false;
+    // Draft autosaves never bump the version: OCC still works because the
+    // version stays stable and any concurrent publish bumps it out from under
+    // the autosave (which then gets a 409 and stops). Published writes keep the
+    // existing increment so history stays linear.
     let nextVersion = existing.version ?? 1;
     if (!nextIsDraft) {
       nextVersion = nextVersion + 1;
@@ -742,15 +758,20 @@ export class JournalRepository {
       .set(values)
       .where(and(eq(journalEntries.userId, userId), eq(journalEntries.id, id)));
     const savedRow = await this.getRow(userId, id);
-    await this.saveVersionSnapshot(
-      userId,
-      id,
-      nextVersion,
-      savedRow.title,
-      savedRow.body,
-      now,
-      !nextIsDraft,
-    );
+    // Draft→draft updates never create a version-history snapshot (autosave
+    // must not spam history). Publishing (draft→published) still snapshots.
+    const skipDraftSnapshot = existingRow.isDraft === true && nextIsDraft === true;
+    if (!skipDraftSnapshot) {
+      await this.saveVersionSnapshot(
+        userId,
+        id,
+        nextVersion,
+        savedRow.title,
+        savedRow.body,
+        now,
+        !nextIsDraft,
+      );
+    }
     invalidateJournalInsightsCache(userId);
     if (patch.markJournalDone !== false && !savedRow.isDraft) {
       await this.checkInLinkedJournalHabit(userId, savedRow.entryDate);
@@ -1368,6 +1389,8 @@ export class JournalRepository {
     const matching = archiveRows.filter((row) =>
       rowMatchesArchiveFilters(row, filters, undefined, nowMs),
     );
+    const publishedMatching = matching.filter((row) => !row.isDraft);
+    const draftCount = matching.length - publishedMatching.length;
     const query = filters.q?.trim() ?? "";
     const sorted = [...matching].sort((a, b) => {
       if (query) {
@@ -1394,8 +1417,12 @@ export class JournalRepository {
     const nextCursor =
       offset + limit < sorted.length ? encodeCursor(offset + limit) : null;
 
+    // Facets describe published entries only; drafts are reported separately
+    // via `draftCount` so draft metadata never inflates filter counts.
     const facetRows = (skip: "feelings" | "tags" | "influences") =>
-      archiveRows.filter((row) => rowMatchesArchiveFilters(row, filters, skip, nowMs));
+      archiveRows.filter(
+        (row) => !row.isDraft && rowMatchesArchiveFilters(row, filters, skip, nowMs),
+      );
 
     const tagCounts = new Map<string, number>();
     for (const row of facetRows("tags")) {
@@ -1426,7 +1453,7 @@ export class JournalRepository {
     }
     const facetYears = [
       ...new Set(
-        matching
+        publishedMatching
           .map((row) => Number(row.entryDate.slice(0, 4)))
           .filter((value) => Number.isFinite(value)),
       ),
@@ -1457,7 +1484,8 @@ export class JournalRepository {
     return {
       items,
       nextCursor,
-      totalMatching: sorted.length,
+      totalMatching: publishedMatching.length,
+      draftCount,
       facets,
     };
   }

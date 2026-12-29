@@ -57,12 +57,14 @@ import {
 import { countWords } from "@/domain/journal-utils";
 import { WorkspaceHttpError, errorMessage } from "@/lib/api";
 import {
+  useCreateJournalDraft,
   useCreateJournalEntry,
   useJournalArchive,
   useJournalPrompts,
   useJournalSettings,
   useJournalTodaySnapshot,
   useTogglePinJournalPrompt,
+  useUpdateJournalDraft,
   useUpdateJournalEntry,
 } from "@/lib/hooks/use-journal";
 import { useGoals } from "@/lib/hooks/use-goals";
@@ -210,7 +212,124 @@ function draftKeyFor(userId: string, entryId: string | null): string {
   return `ethos-journal-draft:${userId}:${entryId ?? "new"}`;
 }
 
-function readDraft(key: string, base: ComposerState): ComposerDraft | null {
+/* -------------------------------------------------------------------------- */
+/*                          Draft autosave + status                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Debounce window for server-side draft autosave: the request fires
+ * ~1000ms after the last edit (spec window is 800–1200ms). Deliberately a
+ * named constant so the timing is auditable in one place.
+ */
+const AUTOSAVE_DEBOUNCE_MS = 1000;
+
+/** Local (device-only) draft mirror debounce, unchanged from earlier builds. */
+const LOCAL_DRAFT_DEBOUNCE_MS = 500;
+
+export type JournalComposerSaveState =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "draft_saved"
+  | "local_only"
+  | "not_saved";
+
+export interface JournalComposerSaveStatus {
+  state: JournalComposerSaveState;
+  /** True when the latest content only exists in this browser's localStorage. */
+  localOnly: boolean;
+}
+
+/**
+ * Session metadata persisted alongside the local draft record so a remount
+ * (including after the PIN auto-lock unmounts the composer) resumes the same
+ * server row and detects server-side changes instead of silently overwriting.
+ */
+interface LocalDraftMeta {
+  /** Server version the local edits are based on (OCC base). */
+  baseVersion: number | null;
+  /** Server updatedAt the local edits are based on. */
+  baseUpdatedAt: string | null;
+  /** Server id for an autosaved draft session (new entries). */
+  serverDraftId: string | null;
+  /** Server version of that autosaved draft row. */
+  serverDraftVersion: number | null;
+  /** Content signature of the persisted local state. */
+  signature: string | null;
+}
+
+function parseDraftMeta(value: unknown): LocalDraftMeta {
+  const record =
+    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const numberOrNull = (input: unknown) =>
+    typeof input === "number" && Number.isFinite(input) ? input : null;
+  const stringOrNull = (input: unknown) =>
+    typeof input === "string" && input.length > 0 ? input : null;
+  return {
+    baseVersion: numberOrNull(record.baseVersion),
+    baseUpdatedAt: stringOrNull(record.baseUpdatedAt),
+    serverDraftId: stringOrNull(record.serverDraftId),
+    serverDraftVersion: numberOrNull(record.serverDraftVersion),
+    signature: stringOrNull(record.signature),
+  };
+}
+
+/**
+ * Stable content fingerprint used to decide whether the server has the
+ * latest typing. `markJournalDone` is intentionally excluded: it is a
+ * publish-time linked-habit check-in, never part of a draft autosave.
+ */
+function contentSignature(state: ComposerState): string {
+  return JSON.stringify([
+    state.entryDate,
+    state.title,
+    state.body,
+    state.feelings,
+    state.feelingIntensity,
+    state.energy,
+    state.influences,
+    state.tags,
+    state.linkedGoalId,
+    state.linkedHabitId,
+    state.isOneLine,
+    state.unlockAt,
+  ]);
+}
+
+/**
+ * Absolute server draft autosave payload for a composer state. Always the full
+ * current content (never a diff against the baseline) so every field lands on
+ * the same draft row and retries stay idempotent. `markJournalDone` is excluded
+ * on purpose — the linked-habit check-in belongs to publishing.
+ */
+function buildJournalDraftPayload(
+  source: ComposerState,
+  version: number | null,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    entryDate: source.entryDate,
+    title: source.title.trim() || null,
+    body: source.body.trim(),
+    tags: parseTags(source.tags),
+    feelings: source.feelings,
+    feeling: source.feelings[0] ?? null,
+    feelingIntensity: source.feelingIntensity,
+    energy: source.energy,
+    influences: source.influences,
+    linkedGoalId: source.linkedGoalId || null,
+    linkedHabitId: source.linkedHabitId || null,
+    isOneLine: source.isOneLine,
+    unlockAt: source.unlockAt ? unlockDateToIso(source.unlockAt) : null,
+    isDraft: true,
+  };
+  if (version !== null) payload.version = version;
+  return payload;
+}
+
+function readDraftRecord(
+  key: string,
+  base: ComposerState,
+): { draft: ComposerDraft; meta: LocalDraftMeta } | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(key);
@@ -267,19 +386,82 @@ function readDraft(key: string, base: ComposerState): ComposerDraft | null {
     if (typeof record.markJournalDone === "boolean") {
       restored.markJournalDone = record.markJournalDone;
     }
-    return restored;
+    return { draft: restored, meta: parseDraftMeta(record.meta) };
   } catch {
     return null;
   }
 }
 
-function writeDraft(key: string, draft: ComposerDraft): boolean {
+function writeDraft(
+  key: string,
+  draft: ComposerDraft,
+  meta?: LocalDraftMeta | null,
+): boolean {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(key, JSON.stringify({ state: draft, markJournalDone: draft.markJournalDone }));
+    const metaPayload: LocalDraftMeta = {
+      baseVersion: meta?.baseVersion ?? null,
+      baseUpdatedAt: meta?.baseUpdatedAt ?? null,
+      serverDraftId: meta?.serverDraftId ?? null,
+      serverDraftVersion: meta?.serverDraftVersion ?? null,
+      signature: meta?.signature ?? null,
+    };
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        state: draft,
+        markJournalDone: draft.markJournalDone,
+        meta: metaPayload,
+      }),
+    );
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Update only the metadata of an existing local draft record, preserving the
+ * persisted content. Used when an autosave settles after the composer
+ * unmounted: its returned server id/version/signature must survive even though
+ * React state is gone, without clobbering text typed after the request left.
+ */
+function mergeDraftMeta(
+  key: string,
+  meta: LocalDraftMeta,
+  fallback: { state: ComposerDraft; markJournalDone: boolean },
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(key);
+    let storedState: ComposerDraft = fallback.state;
+    let storedMark = fallback.markJournalDone;
+    let storedSignature = meta.signature;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const recordState =
+        parsed.state && typeof parsed.state === "object"
+          ? (parsed.state as ComposerDraft)
+          : null;
+      if (recordState) {
+        storedState = recordState;
+        storedMark =
+          typeof parsed.markJournalDone === "boolean"
+            ? parsed.markJournalDone
+            : Boolean(recordState.markJournalDone);
+        storedSignature = contentSignature(recordState);
+      }
+    }
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        state: { ...storedState, markJournalDone: storedMark },
+        markJournalDone: storedMark,
+        meta: { ...meta, signature: storedSignature ?? meta.signature },
+      }),
+    );
+  } catch {
+    // Storage unavailable — nothing we can persist.
   }
 }
 
@@ -398,6 +580,8 @@ export interface JournalComposerProps {
   onRequestClose?: (proceed: () => void) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onFocusModeChange?: (enabled: boolean) => void;
+  /** Live save status for draft/new sessions (drives the Tools header). */
+  onSaveStatusChange?: (status: JournalComposerSaveStatus) => void;
   onJournalLocked?: () => void;
   controllerRef?: RefObject<JournalComposerController | null>;
   className?: string;
@@ -484,6 +668,7 @@ function JournalComposerInner({
   onRequestClose,
   onDirtyChange,
   onFocusModeChange,
+  onSaveStatusChange,
   onJournalLocked,
   controllerRef,
   className,
@@ -504,6 +689,9 @@ function JournalComposerInner({
 
   const createEntry = useCreateJournalEntry(userId);
   const updateEntry = useUpdateJournalEntry(userId);
+  // Silent autosave mutations: same endpoints, no toast spam, no query churn.
+  const createDraft = useCreateJournalDraft(userId);
+  const updateDraft = useUpdateJournalDraft();
   const { habits: allHabits, user: profile } = useHabits(userId);
   const linkedJournalHabitId = profile?.journalHabitId ?? null;
 
@@ -515,9 +703,36 @@ function JournalComposerInner({
   const [markDoneBaseline, setMarkDoneBaseline] = useState(() =>
     Boolean(linkedJournalHabitId),
   );
-  const [draftSaved, setDraftSaved] = useState(false);
-  const [draftOffline, setDraftOffline] = useState(false);
-  const [restoreBanner, setRestoreBanner] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState<
+    "none" | "restored" | "server_changed"
+  >("none");
+  const [restoreDiscardOpen, setRestoreDiscardOpen] = useState(false);
+  // True once the post-mount localStorage restore pass has completed; until
+  // then the clean-state effect must not wipe a pending device draft.
+  const [restoreChecked, setRestoreChecked] = useState(false);
+  // --- Server draft autosave session (new entry / existing server draft) ---
+  /** Server id for this session. Starts as the opened entry's id and is filled
+   * in by the first successful draft POST for a brand-new entry. */
+  const [serverDraftId, setServerDraftId] = useState<string | null>(entryId);
+  const [serverDraftVersion, setServerDraftVersion] = useState<number | null>(
+    entry?.version ?? null,
+  );
+  /** Set once an explicit publish lands: the session is a normal published
+   * entry from then on and never draft-autosaves again in this slice. */
+  const [publishDone, setPublishDone] = useState(false);
+  /** Fingerprint of the content the SERVER has confirmed. `null` = never. */
+  const [serverSignature, setServerSignature] = useState<string | null>(() =>
+    entryId && entry?.isDraft === true ? contentSignature(baseFromProps) : null,
+  );
+  /** Fingerprint of the content mirrored into localStorage (device only). */
+  const [localMirrorSignature, setLocalMirrorSignature] = useState<string | null>(null);
+  /** Fingerprint whose autosave failed, so it retries once per new edit. */
+  const [failedSignature, setFailedSignature] = useState<string | null>(null);
+  /** Signature of a localStorage-restored draft; autosave waits for a real edit. */
+  const [restoredSignature, setRestoredSignature] = useState<string | null>(null);
+  /** Permanent stop: version conflict (409) or PIN lock (423). */
+  const [autosaveHalted, setAutosaveHalted] = useState(false);
+  const [autosaveInFlight, setAutosaveInFlight] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -547,6 +762,31 @@ function JournalComposerInner({
   const inFlightRef = useRef(false);
   const guardProceedRef = useRef<(() => void) | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  // Autosave bookkeeping: one request at a time; a pending timer is tracked as
+  // state so the status label can show "Saving…" during the debounce window.
+  const autosaveTimerRef = useRef<number | null>(null);
+  const autosaveInFlightRef = useRef(false);
+  /** Set when autosave must stop permanently (version conflict / PIN lock). */
+  const autosaveHaltedRef = useRef(false);
+  /** Mutable mirrors of the draft session for the async autosave closure. */
+  const serverDraftIdRef = useRef<string | null>(entryId);
+  const serverDraftVersionRef = useRef<number | null>(entry?.version ?? null);
+  const serverSignatureRef = useRef<string | null>(
+    entryId && entry?.isDraft === true ? contentSignature(baseFromProps) : null,
+  );
+  /** OCC base for published edits (stale after a server-side change). */
+  const baseVersionRef = useRef<number | null>(entry?.version ?? null);
+  const baseUpdatedAtRef = useRef<string | null>(entry?.updatedAt ?? null);
+  /** Version/updatedAt of the entry prop at mount (for restore comparisons). */
+  const initialEntryVersionRef = useRef<number | null>(entry?.version ?? null);
+  const initialEntryUpdatedAtRef = useRef<string | null>(entry?.updatedAt ?? null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const todayKey = localDateKey();
   const dirty =
@@ -554,14 +794,49 @@ function JournalComposerInner({
   const dateValid = Boolean(state.entryDate) && state.entryDate <= todayKey;
   const unlockValid =
     state.unlockAt === baseline.unlockAt || (Boolean(state.unlockAt) && state.unlockAt > todayKey);
+  const isDraftSession = !publishDone && (entryId === null || entry?.isDraft === true);
+  // Autosave eligibility — published entries (existing server row with
+  // `isDraft=false`) and sessions that already published are OUT of this
+  // slice: typing in them must never trigger a server autosave mutation.
+  const autosaveEligible = isDraftSession;
+  /**
+   * Explicit Save/Publish. `canSave` (below) gates on `dirty`, keeping the
+   * published-entry gate exactly as before. An autosaved draft is "clean" vs
+   * its draft baseline, so in draft mode the button must still be usable —
+   * otherwise the user would be trapped in draft with no way to publish.
+   */
   const canSave =
     dirty &&
     dateValid &&
     unlockValid &&
     Boolean(state.body.trim()) &&
     !submitting;
+  const canSubmit =
+    canSave || (isDraftSession && dateValid && unlockValid && Boolean(state.body.trim()) && !submitting);
   const busy = submitting || createEntry.isPending || updateEntry.isPending;
   const wordCount = useMemo(() => countWords(state.body), [state.body]);
+  const currentSignature = contentSignature(state);
+  const serverConfirmedLatest =
+    serverSignature !== null && serverSignature === currentSignature;
+  const localMirrorLatest =
+    dirty && localMirrorSignature !== null && localMirrorSignature === currentSignature;
+  /**
+   * True when the current content still owes the server a write AND is allowed
+   * to send one: eligible session, valid content, no confirmation for this
+   * exact content yet, no failure recorded for it, no conflict/PIN halt, and no
+   * request in flight. This is the same predicate the debounce effect arms on,
+   * so the status label and the timer can never disagree.
+   */
+  const autosavePending =
+    autosaveEligible &&
+    !serverConfirmedLatest &&
+    !autosaveInFlight &&
+    !autosaveHalted &&
+    currentSignature !== failedSignature &&
+    dateValid &&
+    unlockValid &&
+    Boolean(state.body.trim()) &&
+    !(restoredSignature !== null && currentSignature === restoredSignature);
 
   const activeGoals = useMemo(() => {
     const list = Array.isArray(goalsQuery.data?.goals) ? goalsQuery.data.goals : [];
@@ -650,59 +925,270 @@ function JournalComposerInner({
     return Array.from(new Set([...current, ...facetTags])).filter(Boolean).slice(0, 40);
   }, [archiveQuery.data, state.tags]);
 
-  const statusText = busy
-    ? "Saving…"
-    : dirty
-      ? draftSaved
-        ? draftOffline
-          ? "Offline: saved on this device"
-          : "Draft saved"
-        : "Unsaved changes"
-      : entryId || savedOnce
+  /**
+   * Contractual save status for draft/new sessions:
+   * - `saving`      : a server autosave is in flight, or the latest edits are
+   *                   waiting on the debounce timer.
+   * - `draft_saved` : ONLY after the server confirmed the LATEST draft content
+   *                   (never bare "Saved" — that means published).
+   * - `not_saved`   : server failure, version conflict, or PIN lock; or a
+   *                   session restored from localStorage never confirmed.
+   * - `idle`        : nothing typed yet in a brand-new entry.
+   */
+  const draftAutosaveStatus: JournalComposerSaveState = useMemo(() => {
+    // Server already has exactly this draft content: nothing left to confirm.
+    if (serverConfirmedLatest) return "draft_saved";
+    if (autosaveInFlight) return "saving";
+    if (autosaveHalted) return "not_saved";
+    if (currentSignature === failedSignature) return "not_saved";
+    // Brand-new entry with nothing meaningful typed: nothing to save yet.
+    if (entryId === null && !state.body.trim() && !state.title.trim()) return "idle";
+    // Content is valid and pending a debounce tick → in-progress save.
+    if (autosavePending) return "saving";
+    return "not_saved";
+  }, [
+    serverConfirmedLatest,
+    autosaveInFlight,
+    autosavePending,
+    autosaveHalted,
+    currentSignature,
+    failedSignature,
+    entryId,
+    state.body,
+    state.title,
+  ]);
+
+  /**
+   * Unified status for all session kinds. Published edits never claim a server
+   * save: once mirrored locally they are "Saved on this device only — not
+   * published" (amber), until the user explicitly publishes.
+   */
+  const autosaveStatus: JournalComposerSaveState = useMemo(() => {
+    if (busy) return "saving";
+    if (autosaveEligible) return draftAutosaveStatus;
+    if (!dirty) return entryId || savedOnce || publishDone ? "saved" : "idle";
+    if (saveError) return "not_saved";
+    if (localMirrorLatest) return "local_only";
+    return "not_saved";
+  }, [
+    autosaveEligible,
+    draftAutosaveStatus,
+    busy,
+    dirty,
+    entryId,
+    savedOnce,
+    publishDone,
+    saveError,
+    localMirrorLatest,
+  ]);
+
+  const saveStatusLabel: string | null =
+    autosaveStatus === "saving"
+      ? "Saving…"
+      : autosaveStatus === "saved"
         ? "Saved"
-        : null;
+        : autosaveStatus === "draft_saved"
+          ? "Draft saved"
+          : autosaveStatus === "local_only"
+            ? "Saved on this device only — not published"
+            : autosaveStatus === "not_saved"
+              ? "Not saved"
+              : null;
+  /** Secondary wording: the content also survived in localStorage (device only). */
+  const saveStatusDetail =
+    autosaveStatus === "not_saved" && localMirrorLatest ? "Kept on this device only" : null;
+  const saveStatusDotClass =
+    autosaveStatus === "saved" || autosaveStatus === "draft_saved"
+      ? "bg-[#2E9E5B]"
+      : autosaveStatus === "not_saved"
+        ? "bg-destructive"
+        : "bg-[#E2B72A] dark:bg-[#F2C744]";
+  /**
+   * "Draft — not published" indicator: shown for eligible draft/new sessions
+   * once there is content (a brand-new empty composer is not a draft yet).
+   */
+  const showDraftChip =
+    autosaveEligible && (Boolean(serverDraftId) || Boolean(state.body.trim()) || Boolean(state.title.trim()));
+
+  function localMetaFor(signature: string, draftSession: boolean): LocalDraftMeta {
+    return {
+      baseVersion: baseVersionRef.current,
+      baseUpdatedAt: baseUpdatedAtRef.current,
+      serverDraftId: draftSession ? serverDraftIdRef.current : null,
+      serverDraftVersion: draftSession ? serverDraftVersionRef.current : null,
+      signature,
+    };
+  }
 
   // Restore a saved local draft once mounted (after hydration).
   useEffect(() => {
     if (typeof window === "undefined") return;
     const timeout = window.setTimeout(() => {
-      const restored = readDraft(draftKey, baseline);
-      if (!restored) return;
+      const record = readDraftRecord(draftKey, baseline);
+      if (!record) {
+        setRestoreChecked(true);
+        return;
+      }
+      const { draft: restored, meta } = record;
       const { markJournalDone: restoredMark, ...restoredState } = restored;
+      // Resume server-draft association so a remount (incl. after auto-lock)
+      // PATCHes the same draft row instead of creating a duplicate.
+      if (meta.serverDraftId) {
+        serverDraftIdRef.current = meta.serverDraftId;
+        setServerDraftId(meta.serverDraftId);
+      }
+      if (meta.serverDraftVersion !== null) {
+        serverDraftVersionRef.current = meta.serverDraftVersion;
+        setServerDraftVersion(meta.serverDraftVersion);
+      }
+      if (meta.baseVersion !== null) {
+        baseVersionRef.current = meta.baseVersion;
+      }
+      if (meta.baseUpdatedAt !== null) {
+        baseUpdatedAtRef.current = meta.baseUpdatedAt;
+      }
       if (statesEqual(restoredState, baseline)) {
         removeDraft(draftKey);
+        setRestoreChecked(true);
         return;
       }
       setState(restoredState);
       if (typeof restoredMark === "boolean") {
         setMarkJournalDone(restoredMark);
       }
-      setRestoreBanner(true);
-      setDraftSaved(true);
+      const serverChanged =
+        entryId !== null &&
+        ((meta.baseVersion !== null &&
+          initialEntryVersionRef.current !== null &&
+          meta.baseVersion !== initialEntryVersionRef.current) ||
+          (meta.baseUpdatedAt !== null &&
+            Boolean(initialEntryUpdatedAtRef.current) &&
+            meta.baseUpdatedAt !== initialEntryUpdatedAtRef.current));
+      if (serverChanged) {
+        setRestoreNotice("server_changed");
+        if (isDraftSession) {
+          // Never autosave over a server-changed draft: stay halted until the
+          // user explicitly rebases ("Use my version") or discards.
+          autosaveHaltedRef.current = true;
+          setAutosaveHalted(true);
+        }
+      } else {
+        setRestoreNotice("restored");
+      }
+      // The restored text lives in localStorage only — never claim it was
+      // confirmed by the server (the server signature stays untouched).
+      const restoredSignature = contentSignature(restoredState);
+      setLocalMirrorSignature(restoredSignature);
+      // Opening/restoring a draft must not immediately autosave: wait for a
+      // real edit before the debounce can fire.
+      setRestoredSignature(restoredSignature);
+      setRestoreChecked(true);
     }, 0);
     return () => window.clearTimeout(timeout);
-  }, [draftKey, baseline]);
+  }, [draftKey, baseline, entryId, isDraftSession]);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
-  // Debounced local draft persistence (no server draft writes).
+  /**
+   * Latest-values mirror for the synchronous, non-React handlers below
+   * (pagehide/visibility-change/unmount local flush, and the debounce timer
+   * callback, which must always send the freshest text even if it fires
+   * between a keystroke and the next render).
+   */
+  const autosaveRef = useRef({
+    state,
+    markJournalDone,
+    dirty,
+    signature: currentSignature,
+    eligible: autosaveEligible,
+    dateValid,
+    unlockValid,
+    serverConfirmed: serverConfirmedLatest,
+  });
   useEffect(() => {
+    autosaveRef.current = {
+      state,
+      markJournalDone,
+      dirty,
+      signature: currentSignature,
+      eligible: autosaveEligible,
+      dateValid,
+      unlockValid,
+      serverConfirmed: serverConfirmedLatest,
+    };
+  });
+
+  // Debounced local draft persistence (device mirror, eligible + published).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    // Wait for the post-mount restore pass so a pending record is not deleted
+    // before it can be read into the composer.
+    if (!restoreChecked) return;
     if (!dirty) {
       removeDraft(draftKey);
       return;
     }
-    if (typeof window === "undefined") return;
+    const signature = currentSignature;
     const timeout = window.setTimeout(() => {
-      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-      if (writeDraft(draftKey, { ...state, markJournalDone })) {
-        setDraftSaved(true);
-        setDraftOffline(offline);
+      if (writeDraft(draftKey, { ...state, markJournalDone }, localMetaFor(signature, autosaveEligible))) {
+        if (mountedRef.current) setLocalMirrorSignature(signature);
       }
-    }, 500);
+    }, LOCAL_DRAFT_DEBOUNCE_MS);
     return () => window.clearTimeout(timeout);
-  }, [dirty, draftKey, state, markJournalDone]);
+  }, [
+    restoreChecked,
+    autosaveEligible,
+    dirty,
+    draftKey,
+    state,
+    markJournalDone,
+    currentSignature,
+  ]);
+
+  // Immediate local flush for ALL modes (published edits included) so a <500ms
+  // burst of typing survives unmount (e.g. PIN auto-lock), pagehide, or a
+  // backgrounded tab.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const flush = (updateState: boolean) => {
+      const latest = autosaveRef.current;
+      if (!latest.dirty) return;
+      if (
+        writeDraft(
+          draftKey,
+          { ...latest.state, markJournalDone: latest.markJournalDone },
+          localMetaFor(latest.signature, latest.eligible),
+        ) &&
+        updateState &&
+        mountedRef.current
+      ) {
+        setLocalMirrorSignature(latest.signature);
+      }
+    };
+    const handlePageHide = () => flush(true);
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") flush(true);
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      flush(false);
+    };
+  }, [draftKey]);
+
+  // Drain any remaining timer when the composer goes away.
+  useEffect(() => {
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Auto-grow the ruled textarea on desktop unless One-line mode is active.
   useEffect(() => {
@@ -745,9 +1231,109 @@ function JournalComposerInner({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [focusMode]);
 
+  /**
+   * One serialized server draft autosave. Never runs concurrently with itself
+   * (`autosaveInFlightRef`), never creates history versions on draft→draft
+   * updates (server-side), and always sends `isDraft: true` so it can never
+   * publish. On success it records the confirmed fingerprint; on 409/423 it
+   * halts autosave permanently; on any other failure it records the failed
+   * fingerprint so it retries only after the next edit.
+   */
+  async function runDraftAutosave() {
+    if (autosaveInFlightRef.current || autosaveHaltedRef.current) return;
+    const snapshot = autosaveRef.current;
+    if (!snapshot.eligible || !snapshot.dirty) return;
+    const body = snapshot.state.body.trim();
+    if (!body) return;
+    const signature = snapshot.signature;
+    autosaveInFlightRef.current = true;
+    if (mountedRef.current) setAutosaveInFlight(true);
+    try {
+      const payload = buildJournalDraftPayload(snapshot.state, serverDraftVersionRef.current);
+      const result = serverDraftIdRef.current
+        ? await updateDraft.mutateAsync({
+            id: serverDraftIdRef.current,
+            ...(payload as Record<string, unknown>),
+          } as Parameters<typeof updateDraft.mutateAsync>[0])
+        : await createDraft.mutateAsync(
+            payload as Parameters<typeof createDraft.mutateAsync>[0],
+          );
+      const saved = result && result.entry ? result.entry : null;
+      if (saved?.id) {
+        // First POST of a brand-new entry: switch the session to the returned
+        // server id + version WITHOUT touching the user's in-progress text.
+        serverDraftIdRef.current = saved.id;
+        if (mountedRef.current) setServerDraftId(saved.id);
+        if (saved.version !== undefined) {
+          serverDraftVersionRef.current = saved.version;
+          baseVersionRef.current = saved.version;
+          if (mountedRef.current) setServerDraftVersion(saved.version);
+        }
+        if (saved.updatedAt) baseUpdatedAtRef.current = saved.updatedAt;
+      }
+      serverSignatureRef.current = signature;
+      if (mountedRef.current) {
+        setServerSignature(signature);
+        setFailedSignature(null);
+      }
+      // Persist returned id/version/signature into the local record even if the
+      // composer unmounted while this request was in flight (auto-lock), so a
+      // remount resumes the same draft row instead of POSTing a duplicate.
+      mergeDraftMeta(
+        draftKey,
+        localMetaFor(signature, true),
+        {
+          state: { ...snapshot.state, markJournalDone: snapshot.markJournalDone },
+          markJournalDone: snapshot.markJournalDone,
+        },
+      );
+    } catch (error) {
+      const halted =
+        error instanceof WorkspaceHttpError &&
+        (error.status === 423 || error.code === "JOURNAL_LOCKED");
+      const conflict = extractVersionConflict(error);
+      if (halted || conflict) {
+        // STOP autosaving: never overwrite what the server has, and leave the
+        // user's text intact locally.
+        autosaveHaltedRef.current = true;
+        if (mountedRef.current) setAutosaveHalted(true);
+      }
+      if (mountedRef.current) setFailedSignature(signature);
+      if (halted) onJournalLocked?.();
+    } finally {
+      autosaveInFlightRef.current = false;
+      if (mountedRef.current) setAutosaveInFlight(false);
+    }
+  }
+
+  // Debounced, serialized server draft autosave (new entry + existing drafts).
+  // Arms only when `autosavePending` is true, i.e. when the current content
+  // still owes the server a write and is allowed to send one — so the status
+  // label ("Saving…") and the armed timer can never disagree. While a request
+  // is in flight the predicate is false, which serializes the queue: when the
+  // request settles, `autosaveInFlight` flips and this effect re-arms for any
+  // edits typed in the meantime.
+  useEffect(() => {
+    if (typeof window === "undefined" || !autosavePending) return;
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
+      void runDraftAutosave();
+    }, AUTOSAVE_DEBOUNCE_MS);
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+    // `currentSignature` is the debounce key: every edit re-runs this effect,
+    // whose cleanup clears the armed timer and re-arms a fresh one, so a burst
+    // of typing sends exactly one request ~1s after the last keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runDraftAutosave reads refs only; re-arming is driven by autosavePending + currentSignature
+  }, [autosavePending, currentSignature]);
+
   function updateState(patch: Partial<ComposerState>) {
     setState((previous) => ({ ...previous, ...patch }));
-    setDraftSaved(false);
     setSaveError(null);
   }
 
@@ -1018,10 +1604,22 @@ function JournalComposerInner({
     if (state.unlockAt !== base.unlockAt || (initialLock && !entry && state.unlockAt)) {
       payload.unlockAt = state.unlockAt ? unlockDateToIso(state.unlockAt) : null;
     }
-    if (entry && entry.version !== undefined) {
-      payload.version = versionOverride ?? entry.version;
-    } else if (versionOverride !== undefined) {
-      payload.version = versionOverride;
+    // OCC version: drafts use the live draft session version (after autosave
+    // created the row the `entry` prop is stale); published edits use the
+    // captured base version so a stale local copy hits the 409 conflict dialog.
+    const version =
+      versionOverride ??
+      (isDraftSession ? serverDraftVersion : baseVersionRef.current) ??
+      entry?.version;
+    if (version !== undefined) {
+      payload.version = version;
+    }
+    // Explicit submit from a draft session PUBLISHES. The server keeps
+    // `isDraft` when a patch omits it, so it has to be sent explicitly or an
+    // autosaved draft could never be published. Published-entry payloads are
+    // left byte-for-byte unchanged in this slice.
+    if (isDraftSession) {
+      payload.isDraft = false;
     }
     if (linkedJournalHabitId || markJournalDone !== markDoneBaseline) {
       payload.markJournalDone = markJournalDone;
@@ -1031,8 +1629,8 @@ function JournalComposerInner({
 
   function clearDraftState() {
     removeDraft(draftKey);
-    setDraftSaved(false);
-    setRestoreBanner(false);
+    setRestoreNotice("none");
+    setRestoreDiscardOpen(false);
   }
 
   function resetToBaseline(base: ComposerState) {
@@ -1064,11 +1662,15 @@ function JournalComposerInner({
     setConflict(null);
     const current = state;
     const currentMark = markJournalDone;
+    // An explicit Save/Publish from a draft session targets the autosaved draft
+    // row when one exists — the `entry` prop may still be null for a brand-new
+    // entry that autosave already persisted.
+    const targetId = entryId ?? serverDraftIdRef.current;
     try {
       const payload = buildPayload(options?.versionOverride);
-      const result = entryId
+      const result = targetId
         ? await updateEntry.mutateAsync({
-            id: entryId,
+            id: targetId,
             ...(payload as Record<string, unknown>),
           } as Parameters<typeof updateEntry.mutateAsync>[0])
         : await createEntry.mutateAsync(
@@ -1081,6 +1683,29 @@ function JournalComposerInner({
       setMarkDoneBaseline(currentMark);
       setSavedOnce(true);
       clearDraftState();
+      // This session is now a normal published entry: no more draft autosave.
+      setPublishDone(true);
+      if (saved?.id) {
+        serverDraftIdRef.current = saved.id;
+        setServerDraftId(saved.id);
+      }
+      if (saved?.version !== undefined) {
+        serverDraftVersionRef.current = saved.version;
+        baseVersionRef.current = saved.version;
+        setServerDraftVersion(saved.version);
+      }
+      if (saved?.updatedAt) {
+        baseUpdatedAtRef.current = saved.updatedAt;
+      }
+      // Treat the published content as confirmed so the status stays truthful.
+      const publishedSignature = contentSignature(nextBase);
+      serverSignatureRef.current = publishedSignature;
+      setServerSignature(publishedSignature);
+      setFailedSignature(null);
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
       setGuardOpen(false);
       setPendingTemplateId(null);
       setConflict(null);
@@ -1139,6 +1764,22 @@ function JournalComposerInner({
     setMarkJournalDone(Boolean(linkedJournalHabitId));
     setSavedOnce(true);
     clearDraftState();
+    // The server content is now what we show, so it is also what the server
+    // has confirmed — and its version is the current OCC base.
+    if (serverEntry.id) {
+      serverDraftIdRef.current = serverEntry.id;
+      setServerDraftId(serverEntry.id);
+    }
+    if (serverEntry.version !== undefined) {
+      serverDraftVersionRef.current = serverEntry.version;
+      setServerDraftVersion(serverEntry.version);
+    }
+    const adopted = contentSignature(base);
+    serverSignatureRef.current = adopted;
+    setServerSignature(adopted);
+    setFailedSignature(null);
+    setAutosaveHalted(false);
+    autosaveHaltedRef.current = false;
     onSaved?.(serverEntry);
   }
 
@@ -1202,9 +1843,64 @@ function JournalComposerInner({
   }
 
   function discardRestoredDraft() {
+    // Confirmed discard of on-device edits: load the server/baseline content
+    // and clear the local record and restore notices.
     resetToBaseline(baseline);
     setMarkJournalDone(markDoneBaseline);
-    clearDraftState();
+    removeDraft(draftKey);
+    setRestoreNotice("none");
+    setLocalMirrorSignature(null);
+    setRestoredSignature(null);
+    setFailedSignature(null);
+    if (entryId) {
+      serverDraftIdRef.current = entryId;
+      baseVersionRef.current = entry?.version ?? initialEntryVersionRef.current;
+      baseUpdatedAtRef.current = entry?.updatedAt ?? initialEntryUpdatedAtRef.current;
+      setServerDraftId(entryId);
+      const version = entry?.version ?? null;
+      serverDraftVersionRef.current = version;
+      setServerDraftVersion(version);
+    }
+    // New draft sessions keep any server draft id/version already associated
+    // with this key so a later edit PATCHes the same row (no duplicate POST).
+    const serverSig =
+      entryId && entry?.isDraft === true ? contentSignature(baseline) : null;
+    serverSignatureRef.current = serverSig;
+    setServerSignature(serverSig);
+    if (isDraftSession) {
+      autosaveHaltedRef.current = false;
+      setAutosaveHalted(false);
+    }
+    setRestoreDiscardOpen(false);
+  }
+
+  /**
+   * Draft session with server-side changes: rebase onto the current server
+   * version so the next autosave can overwrite it deliberately.
+   */
+  function rebaseOntoServerVersion() {
+    const version = initialEntryVersionRef.current;
+    baseVersionRef.current = version;
+    baseUpdatedAtRef.current = initialEntryUpdatedAtRef.current;
+    serverDraftVersionRef.current = version;
+    setServerDraftVersion(version);
+    autosaveHaltedRef.current = false;
+    setAutosaveHalted(false);
+    setFailedSignature(null);
+    setRestoreNotice("restored");
+    if (entryId) {
+      mergeDraftMeta(
+        draftKey,
+        localMetaFor(contentSignature(state), true),
+        { state: { ...state, markJournalDone }, markJournalDone },
+      );
+    }
+  }
+
+  function keepLocalEditsOnServerChange() {
+    // Published edits: keep the stale base version so an explicit publish hits
+    // the existing 409 Keep-mine / Use-server conflict dialog.
+    setRestoreNotice("restored");
   }
 
   function selectLinkedGoal(value: string) {
@@ -1226,7 +1922,6 @@ function JournalComposerInner({
 
   function toggleTodo(checked: boolean) {
     setMarkJournalDone(checked);
-    setDraftSaved(false);
     setSaveError(null);
   }
 
@@ -1265,6 +1960,14 @@ function JournalComposerInner({
       if (controllerRef.current === controller) controllerRef.current = null;
     };
   });
+
+  // Publish the live status to the journal page (Tools header dot + label).
+  useEffect(() => {
+    onSaveStatusChange?.({
+      state: autosaveStatus,
+      localOnly: Boolean(saveStatusDetail),
+    });
+  }, [autosaveStatus, saveStatusDetail, onSaveStatusChange]);
 
   const lockEnabled = state.unlockAt !== "";
   const sortedTemplates = JOURNAL_TEMPLATES;
@@ -1311,25 +2014,31 @@ function JournalComposerInner({
               <Lock className="size-3" aria-hidden="true" />
               Private
             </span>
+            {showDraftChip ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#EAD9A8] bg-[#FBF3DE]/70 px-2 py-0.5 text-[0.625rem] font-semibold tracking-[0.12em] text-[#7A5C0E] uppercase dark:border-[#F2C744]/30 dark:bg-[#F2C744]/10 dark:text-[#F6D77A]">
+                Draft — not published
+              </span>
+            ) : null}
           </div>
           <div className="flex min-w-0 shrink-0 items-center gap-2">
-            <p
-              role="status"
-              aria-live="polite"
-              className="text-xs text-muted-foreground"
-            >
-              {dirty ? (
-                <span className="inline-flex items-center gap-1.5">
+            {/* Live status for ALL sessions: draft autosave ("Draft saved"),
+                explicit publish ("Saved"), in-flight ("Saving…"), published
+                local-only edits ("Saved on this device only — not published"),
+                and failures ("Not saved"). */}
+            <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+              {saveStatusLabel ? (
+                <span className="inline-flex flex-wrap items-center gap-1.5">
                   <span
-                    className="size-1.5 rounded-full bg-[#E2B72A] dark:bg-[#F2C744]"
+                    className={cn("size-1.5 rounded-full", saveStatusDotClass)}
                     aria-hidden="true"
                   />
-                  <span>Draft in progress</span>
-                  <span className="sr-only">{` · ${statusText ?? ""}`}</span>
+                  <span>
+                    {saveStatusDetail
+                      ? `${saveStatusLabel} · ${saveStatusDetail}`
+                      : saveStatusLabel}
+                  </span>
                 </span>
-              ) : (
-                statusText
-              )}
+              ) : null}
             </p>
             {variant === "sheet" || entry || onRequestClose ? (
               <button
@@ -1346,24 +2055,61 @@ function JournalComposerInner({
           </div>
         </header>
 
-        {restoreBanner ? (
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 px-3 py-2 text-xs text-foreground dark:border-[#F2C744]/30 dark:bg-[#F2C744]/10">
-            <span className="min-w-0 flex-1">Draft restored from this device.</span>
+        {restoreNotice === "restored" ? (
+          <div
+            role="region"
+            aria-label="Restored from this device"
+            className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAD9A8] bg-[#FBF3DE]/70 px-3 py-2 text-xs text-foreground dark:border-[#F2C744]/30 dark:bg-[#F2C744]/10"
+          >
+            <span className="min-w-0 flex-1">
+              {isDraftSession
+                ? "Draft restored from this device."
+                : "Unpublished changes restored from this device."}
+            </span>
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                onClick={discardRestoredDraft}
+                onClick={() => setRestoreDiscardOpen(true)}
                 className="min-h-11 rounded-full px-3 text-xs font-semibold text-[var(--label-accent)] underline underline-offset-4"
               >
-                Discard draft
+                Discard
               </button>
               <button
                 type="button"
                 aria-label="Dismiss restored draft notice"
-                onClick={() => setRestoreBanner(false)}
+                onClick={() => setRestoreNotice("none")}
                 className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
               >
                 <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {restoreNotice === "server_changed" ? (
+          <div
+            role="alert"
+            className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2B72A] bg-[#FBEFC0]/70 px-3 py-2 text-xs text-foreground dark:border-[#F2C744]/50 dark:bg-[#F2C744]/10"
+          >
+            <span className="min-w-0 flex-1">
+              This entry changed on the server since these on-device edits were made.
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setRestoreDiscardOpen(true)}
+                className="min-h-11 rounded-full px-3 text-xs font-semibold text-[var(--label-accent)] underline underline-offset-4"
+              >
+                Discard my edits
+              </button>
+              <button
+                type="button"
+                onClick={
+                  isDraftSession ? rebaseOntoServerVersion : keepLocalEditsOnServerChange
+                }
+                className="min-h-11 rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                {isDraftSession ? "Use my version" : "Keep my edits"}
               </button>
             </div>
           </div>
@@ -1686,10 +2432,10 @@ function JournalComposerInner({
           <div className="flex min-w-0 items-center justify-end gap-2">
             <button
               type="submit"
-              disabled={!canSave}
+              disabled={!canSubmit}
               className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F2C744] px-5 text-sm font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-50 sm:flex-none"
             >
-              {busy ? "Saving…" : isEdit ? "Save changes" : "Save entry"}
+              {busy ? "Saving…" : isDraftSession ? "Publish entry" : isEdit ? "Save changes" : "Save entry"}
               {!busy ? <Check className="size-4" aria-hidden="true" /> : null}
             </button>
           </div>
@@ -2059,6 +2805,38 @@ function JournalComposerInner({
           </details>
         ) : null}
       </form>
+
+      <Dialog
+        open={restoreDiscardOpen}
+        onOpenChange={setRestoreDiscardOpen}
+      >
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Discard on-device edits?</DialogTitle>
+            <DialogDescription>
+              {isDraftSession
+                ? "This removes the draft kept on this device and returns the entry to its last saved state."
+                : "This removes the unpublished changes kept on this device and returns the entry to its server version."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setRestoreDiscardOpen(false)}
+              className="min-h-11 rounded-xl border border-border bg-card px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={discardRestoredDraft}
+              className="min-h-11 rounded-xl border border-destructive/40 bg-destructive/10 px-4 text-sm font-medium text-destructive"
+            >
+              Discard
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={guardOpen}

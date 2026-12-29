@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { getDailyConquestScoresForRange } from "@/domain/conquest";
 import {
   addDays,
@@ -205,7 +205,7 @@ export async function getYearInReview(userId: string, year: number, now = new Da
     db
       .select({ id: journalEntries.id })
       .from(journalEntries)
-      .where(and(eq(journalEntries.userId, userId), gte(journalEntries.entryDate, from), lte(journalEntries.entryDate, to))),
+      .where(and(eq(journalEntries.userId, userId), isNull(journalEntries.deletedAt), eq(journalEntries.isDraft, false), gte(journalEntries.entryDate, from), lte(journalEntries.entryDate, to))),
     db
       .select({ id: tasks.id })
       .from(tasks)

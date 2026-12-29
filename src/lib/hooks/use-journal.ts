@@ -53,6 +53,40 @@ export function useCreateJournalEntry(userId: string) {
   });
 }
 
+/**
+ * Silent server draft autosave (composer draft sessions only).
+ *
+ * Hits the same POST endpoint with `isDraft: true`, but unlike
+ * `useCreateJournalEntry` it never toasts: the composer renders its own live
+ * status ("Saving…" / "Saved" / "Not saved") and a toast per debounce tick
+ * would be noise. Journal queries are invalidated once, when the draft row is
+ * first created, so the new draft becomes discoverable in the archive.
+ */
+export function useCreateJournalDraft(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: (input: CreateJournalEntryInput) =>
+      apiFetch<{ entry: JournalEntry }>("/api/workspace/journal", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: workspaceKeys.journalRoot(userId) }); },
+  });
+}
+
+/**
+ * Silent server draft autosave for an existing draft entry (`isDraft: true`).
+ *
+ * No cache invalidation: autosave fires on every ~1s pause, and refetching the
+ * summary/archive/insights on each tick would be wasteful. Explicit publish
+ * still goes through `useUpdateJournalEntry`, which invalidates as before.
+ */
+export function useUpdateJournalDraft() {
+  return useMutation({
+    networkMode: "always",
+    mutationFn: ({ id, ...patch }: { id: string } & UpdateJournalEntryInput) =>
+      apiFetch<{ entry: JournalEntry }>(`/api/workspace/journal/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  });
+}
+
 export function useUpdateJournalEntry(userId: string) {
   const qc = useQueryClient();
   return useMutation({

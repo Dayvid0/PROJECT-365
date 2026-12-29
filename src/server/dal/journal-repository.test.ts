@@ -56,6 +56,7 @@ const userIds = [
   "repo-main-b",
   "repo-locked-a",
   "repo-archive-a",
+  "repo-archive-draft",
   "repo-summary-a",
   "repo-snapshot-a",
   "repo-insights-a",
@@ -64,6 +65,10 @@ const userIds = [
   "repo-prompts-b",
   "repo-iso-a",
   "repo-iso-b",
+  "repo-draft-a",
+  "repo-draft-b",
+  "repo-draft-c",
+  "repo-draft-publish",
 ];
 
 beforeAll(async () => {
@@ -91,8 +96,7 @@ function dateKey(year: number, month: number, day: number): string {
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
-describe("journal repository lifecycle and versioning", () => {
-  it("creates, updates, versions, restores, soft-deletes, and hard-deletes with user scoping", async () => {
+describe("journal repository lifecycle and versioning", () => {  it("creates, updates, versions, restores, soft-deletes, and hard-deletes with user scoping", async () => {
     const user = "repo-main-a";
     const other = "repo-main-b";
     const created = await journalRepository.create(user, {
@@ -337,6 +341,7 @@ describe("journal archive", () => {
 
     const firstPage = await journalRepository.listArchive(user, { limit: 50 }, now);
     expect(firstPage.totalMatching).toBe(22);
+    expect(firstPage.draftCount).toBe(0);
     expect(firstPage.items).toHaveLength(20);
     expect(firstPage.nextCursor).toBeTruthy();
     expect(firstPage.items[0]?.entryDate).toBe("2026-04-22");
@@ -377,6 +382,58 @@ describe("journal archive", () => {
       { feeling: "tired", count: 11 },
     ]);
     expect(facets.years).toEqual([2026]);
+  });
+
+  it("counts published entries and drafts separately while keeping drafts listed and searchable", async () => {
+    const user = "repo-archive-draft";
+    const now = new Date("2026-06-01T12:00:00.000Z");
+    await journalRepository.create(user, {
+      entryDate: "2026-05-01",
+      title: "Shared title",
+      body: "Alpha published body",
+      feelings: ["calm"],
+      tags: ["alpha"],
+    });
+    await journalRepository.create(user, {
+      entryDate: "2026-05-02",
+      title: "Shared title",
+      body: "Alpha draft body",
+      feelings: ["anxious"],
+      tags: ["beta"],
+      isDraft: true,
+    });
+
+    const all = await journalRepository.listArchive(user, { limit: 50 }, now);
+    expect(all.totalMatching).toBe(1);
+    expect(all.draftCount).toBe(1);
+    expect(all.items).toHaveLength(2);
+    expect(all.items.some((item) => item.isDraft === true)).toBe(true);
+    expect(all.items.some((item) => item.isDraft !== true)).toBe(true);
+    expect(all.facets.tags).toEqual([{ tag: "alpha", count: 1 }]);
+    expect(all.facets.feelings).toEqual([{ feeling: "calm", count: 1 }]);
+    expect(all.facets.years).toEqual([2026]);
+
+    const sharedTitle = await journalRepository.listArchive(user, { q: "Shared title" }, now);
+    expect(sharedTitle.totalMatching).toBe(1);
+    expect(sharedTitle.draftCount).toBe(1);
+    expect(sharedTitle.items).toHaveLength(2);
+    expect(sharedTitle.facets.tags).toEqual([{ tag: "alpha", count: 1 }]);
+
+    const draftOnly = await journalRepository.listArchive(user, { q: "Alpha draft" }, now);
+    expect(draftOnly.totalMatching).toBe(0);
+    expect(draftOnly.draftCount).toBe(1);
+    expect(draftOnly.items).toHaveLength(1);
+    expect(draftOnly.items[0]?.isDraft).toBe(true);
+    expect(draftOnly.facets.tags).toEqual([]);
+    expect(draftOnly.facets.years).toEqual([]);
+
+    const publishedOnly = await journalRepository.listArchive(user, {
+      q: "Alpha published",
+    }, now);
+    expect(publishedOnly.totalMatching).toBe(1);
+    expect(publishedOnly.draftCount).toBe(0);
+    expect(publishedOnly.items).toHaveLength(1);
+    expect(publishedOnly.items[0]?.isDraft).not.toBe(true);
   });
 });
 
@@ -750,5 +807,179 @@ describe("cross-user repository isolation", () => {
     );
     expect(exported.entryCount).toBe(0);
     expect(exported.content).not.toContain("Private A body");
+  });
+});
+
+describe("server draft autosave invariants", () => {
+  it("rejects a draft payload targeting a published entry and writes nothing", async () => {
+    const user = "repo-draft-a";
+    const published = await journalRepository.create(user, {
+      entryDate: "2026-07-01",
+      body: "Published writing",
+    });
+    expect(published.isDraft).toBe(false);
+
+    await expect(
+      journalRepository.update(user, published.id, {
+        version: published.version,
+        body: "Autosave should not land here",
+        isDraft: true,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    // Neither published→draft nor a content write happened.
+    const after = await journalRepository.get(user, published.id);
+    expect(after.isDraft).toBe(false);
+    expect(after.body).toBe("Published writing");
+    expect(after.version).toBe(published.version);
+
+    // Explicit publish/update (`isDraft: false`) is untouched.
+    const updated = await journalRepository.update(user, published.id, {
+      version: published.version,
+      body: "Explicit edit",
+      isDraft: false,
+    });
+    expect(updated.isDraft).toBe(false);
+    expect(updated.body).toBe("Explicit edit");
+    expect(updated.version).toBe(2);
+  });
+
+  it("draft→draft autosave creates no version snapshot and does not bump the version", async () => {
+    const user = "repo-draft-b";
+    const draft = await journalRepository.create(user, {
+      entryDate: "2026-07-02",
+      body: "Draft v1",
+      isDraft: true,
+    });
+    expect(draft.isDraft).toBe(true);
+    expect(draft.version).toBe(1);
+    // Creating a draft writes no history snapshot at all.
+    expect((await journalRepository.getWithDetails(user, draft.id)).versions).toHaveLength(0);
+
+    const autosaved = await journalRepository.update(user, draft.id, {
+      version: 1,
+      body: "Draft v2 (autosaved)",
+      isDraft: true,
+    });
+    expect(autosaved.isDraft).toBe(true);
+    expect(autosaved.version).toBe(1);
+    expect(
+      (await journalRepository.getWithDetails(user, draft.id)).versions,
+    ).toHaveLength(0);
+
+    // A second autosave is still snapshot-free and version-stable.
+    await journalRepository.update(user, draft.id, {
+      version: 1,
+      body: "Draft v3 (autosaved)",
+      isDraft: true,
+    });
+    expect(
+      (await journalRepository.getWithDetails(user, draft.id)).versions,
+    ).toHaveLength(0);
+
+    // Publishing still bumps the version and writes the first snapshot.
+    const published = await journalRepository.update(user, draft.id, {
+      version: 1,
+      body: "Draft published",
+      isDraft: false,
+    });
+    expect(published.version).toBe(2);
+    expect(
+      (await journalRepository.getWithDetails(user, draft.id)).versions.length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("keeps drafts out of year summary, streaks, heatmap, today snapshot, and insights", async () => {
+    const user = "repo-draft-c";
+    const now = new Date("2026-07-10T12:00:00.000Z");
+    // Disable streak freezes so a gap day cannot be bridged by an auto-freeze:
+    // that makes the draft-exclusion proof about the draft alone.
+    await journalRepository.updateSettings(user, { freezesPerMonth: 0 });
+    const day8 = await journalRepository.create(user, {
+      entryDate: "2026-07-08",
+      body: "Published day eight",
+      feelings: ["calm"],
+      energy: 4,
+    });
+    await journalRepository.create(user, {
+      entryDate: "2026-07-10",
+      body: "Published day ten",
+      feelings: ["calm"],
+      energy: 4,
+    });
+    // A draft on the gap date would bridge 07-08 → 07-10 into a 3-day streak
+    // and add a heatmap day if drafts were counted anywhere.
+    await journalRepository.create(user, {
+      entryDate: "2026-07-09",
+      body: "Draft should never be counted",
+      feelings: ["anxious"],
+      energy: 1,
+      isDraft: true,
+    });
+
+    const summary = await journalRepository.getYearSummary(user, 2026, now);
+    expect(summary.totalEntries).toBe(2);
+    expect(summary.activeDays).toBe(2);
+    expect(summary.totalWords).toBe(6);
+    // Streak proof: without the draft the two published days are not adjacent.
+    expect(summary.longestStreak).toBe(1);
+    const draftDay = summary.days.find((day) => day.date === "2026-07-09");
+    expect(draftDay?.entryCount ?? 0).toBe(0);
+    expect(draftDay?.wordCount ?? 0).toBe(0);
+    expect(draftDay?.level ?? 0).toBe(0);
+    const july = summary.months.find((month) => month.month === "2026-07")!;
+    expect(july).toMatchObject({ entries: 2, activeDays: 2, words: 6 });
+    expect(JSON.stringify(summary)).not.toContain("Draft should never be counted");
+
+    // Draft-only date contributes nothing to the today snapshot.
+    const snapshot = await journalRepository.getTodaySnapshot(user, "2026-07-09", now);
+    expect(snapshot.hasEntry).toBe(false);
+    expect(snapshot.entryCount).toBe(0);
+    expect(snapshot.wordCount).toBe(0);
+
+    // Insights are computed from published entries only (no throw, no leak).
+    const insights = await journalRepository.getInsights(user, now);
+    expect(JSON.stringify(insights)).not.toContain("Draft should never be counted");
+    expect(day8.isDraft).toBe(false);
+  });
+
+  it("publishing a draft makes it count toward summary, streaks, heatmap, and today snapshot", async () => {
+    const user = "repo-draft-publish";
+    const now = new Date("2026-08-05T12:00:00.000Z");
+    await journalRepository.updateSettings(user, { freezesPerMonth: 0 });
+    const draft = await journalRepository.create(user, {
+      entryDate: "2026-08-05",
+      body: "Draft today published later",
+      feelings: ["hopeful"],
+      energy: 4,
+      isDraft: true,
+    });
+
+    const before = await journalRepository.getYearSummary(user, 2026, now);
+    expect(before.totalEntries).toBe(0);
+    expect(before.activeDays).toBe(0);
+    expect(before.currentStreak).toBe(0);
+    expect(before.longestStreak).toBe(0);
+    const beforeSnapshot = await journalRepository.getTodaySnapshot(user, "2026-08-05", now);
+    expect(beforeSnapshot.hasEntry).toBe(false);
+
+    const published = await journalRepository.update(user, draft.id, {
+      version: draft.version,
+      body: "Draft today published later",
+      isDraft: false,
+    });
+    expect(published.isDraft).toBe(false);
+
+    const after = await journalRepository.getYearSummary(user, 2026, now);
+    expect(after.totalEntries).toBe(1);
+    expect(after.activeDays).toBe(1);
+    expect(after.currentStreak).toBe(1);
+    expect(after.longestStreak).toBe(1);
+    expect(after.totalWords).toBe(4);
+    expect(after.days.find((day) => day.date === "2026-08-05")?.entryCount).toBe(1);
+    const afterSnapshot = await journalRepository.getTodaySnapshot(user, "2026-08-05", now);
+    expect(afterSnapshot.hasEntry).toBe(true);
+    expect(afterSnapshot.entryCount).toBe(1);
+    expect(afterSnapshot.wordCount).toBe(4);
   });
 });

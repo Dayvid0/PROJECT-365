@@ -708,6 +708,7 @@ export interface DesktopSearchFiltersCardProps {
   onChange: (next: JournalFilterState) => void;
   facets?: JournalFacets;
   totalMatching?: number;
+  draftCount?: number;
   className?: string;
 }
 
@@ -716,6 +717,7 @@ export function DesktopSearchFiltersCard({
   onChange,
   facets,
   totalMatching,
+  draftCount,
   className,
 }: DesktopSearchFiltersCardProps) {
   const idBase = useId();
@@ -761,6 +763,9 @@ export function DesktopSearchFiltersCard({
         {typeof totalMatching === "number" ? (
           <span className="text-xs text-muted-foreground tabular-nums">
             {totalMatching} {totalMatching === 1 ? "entry" : "entries"}
+            {typeof draftCount === "number"
+              ? ` · ${draftCount} ${draftCount === 1 ? "draft" : "drafts"}`
+              : null}
           </span>
         ) : null}
       </div>
@@ -811,6 +816,7 @@ export interface MobileSearchFiltersSheetProps {
   onChange: (next: JournalFilterState) => void;
   facets?: JournalFacets;
   totalMatching?: number;
+  draftCount?: number;
   onShowResults?: () => void;
 }
 
@@ -822,6 +828,7 @@ export function MobileSearchFiltersSheet({
   onChange,
   facets,
   totalMatching = 0,
+  draftCount = 0,
   onShowResults,
 }: MobileSearchFiltersSheetProps) {
   const idBase = useId();
@@ -937,7 +944,10 @@ export function MobileSearchFiltersSheet({
             }}
             className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#F2C744] px-4 text-base font-semibold text-[#1C1B18] transition-colors hover:bg-[#EAB308] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:opacity-50"
           >
-            Show {totalMatching} entries
+            Show {totalMatching} {totalMatching === 1 ? "entry" : "entries"}
+            {draftCount > 0
+              ? ` · ${draftCount} ${draftCount === 1 ? "draft" : "drafts"}`
+              : ""}
           </button>
         </div>
       </DialogContent>
