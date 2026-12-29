@@ -1241,11 +1241,16 @@ export default function JournalPage() {
             </div>
             <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-4 py-2 shadow-sm">
               <span className="text-sm font-medium">Blur previews</span>
-              <Switch
-                checked={blurPreviews}
-                onCheckedChange={handleToggleBlur}
-                aria-label="Blur previews"
-              />
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {blurPreviews ? "On" : "Off"}
+                </span>
+                <Switch
+                  checked={blurPreviews}
+                  onCheckedChange={handleToggleBlur}
+                  aria-label="Blur previews"
+                />
+              </div>
             </div>
             <button
               type="button"
@@ -1548,13 +1553,18 @@ export default function JournalPage() {
                       Hide entry previews
                     </span>
                   </span>
-                  <Switch
-                    id="journal-tool-blur-previews"
-                    aria-label="Blur previews"
-                    aria-describedby="journal-tool-blur-previews-hint"
-                    checked={blurPreviews}
-                    onCheckedChange={handleToggleBlur}
-                  />
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {blurPreviews ? "On" : "Off"}
+                    </span>
+                    <Switch
+                      id="journal-tool-blur-previews"
+                      aria-label="Blur previews"
+                      aria-describedby="journal-tool-blur-previews-hint"
+                      checked={blurPreviews}
+                      onCheckedChange={handleToggleBlur}
+                    />
+                  </div>
                 </div>
                 <button type="button" onClick={() => setSettingsOpen(true)} className={toolRow}>
                   <span className={toolIcon}>

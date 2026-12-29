@@ -1562,13 +1562,18 @@ export function JournalPrivacySettingsDialog({
                 <label htmlFor="journal-settings-blur" className="text-sm font-medium">
                   Blur previews
                 </label>
-                <Switch
-                  id="journal-settings-blur"
-                  checked={settings?.blurPreviews ?? false}
-                  disabled={busy || !settings}
-                  onCheckedChange={(checked) => update.mutate({ blurPreviews: checked })}
-                  aria-label="Blur previews"
-                />
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {settings?.blurPreviews ? "On" : "Off"}
+                  </span>
+                  <Switch
+                    id="journal-settings-blur"
+                    checked={settings?.blurPreviews ?? false}
+                    disabled={busy || !settings}
+                    onCheckedChange={(checked) => update.mutate({ blurPreviews: checked })}
+                    aria-label="Blur previews"
+                  />
+                </div>
               </div>
 
               <div className="flex min-h-11 items-center justify-between gap-3">
