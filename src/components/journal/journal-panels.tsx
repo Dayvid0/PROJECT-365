@@ -816,8 +816,10 @@ export function JournalOnThisDayCard({
 
   const title = entryTitle({
     title: item.title,
-    preview: item.preview,
+    preview: item.isLocked ? "" : item.preview,
     entryDate: item.entryDate,
+    isLocked: item.isLocked,
+    unlockAt: item.unlockAt,
   });
   const blurClass = blurPreviews ? BLUR_CLASS : undefined;
 

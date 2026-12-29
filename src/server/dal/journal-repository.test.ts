@@ -78,6 +78,8 @@ const userIds = [
   "repo-reschedule-a",
   "repo-reschedule-b",
   "repo-sealed-guard-a",
+  "repo-sealed-audit-a",
+  "repo-sealed-audit-weekly",
   "repo-weekly-import-a",
   "repo-weekly-import-b",
   "repo-weekly-import-c",
@@ -871,6 +873,289 @@ describe("cross-user repository isolation", () => {
     );
     expect(exported.entryCount).toBe(0);
     expect(exported.content).not.toContain("Private A body");
+  });
+});
+
+describe("sealed-letter sentinel audit", () => {
+  it("keeps a sealed sentinel out of every repository surface while listing metadata only", async () => {
+    const user = "repo-sealed-audit-a";
+    const weeklyUser = "repo-sealed-audit-weekly";
+    const sentinel = "SEALED_SENTINEL_9f3";
+    const now = new Date("2026-03-12T12:00:00.000Z");
+    const unlockIso = "2030-01-15T12:00:00.000Z";
+    const db = testState.connection!.db;
+    const assertNoSentinel = (value: unknown) => {
+      expect(JSON.stringify(value)).not.toContain(sentinel);
+    };
+
+    const sealed = await journalRepository.create(user, {
+      entryDate: "2026-03-12",
+      title: "Distinct sealed title",
+      body: `Body with ${sentinel} and matching words`,
+      feelings: ["calm"],
+      tags: ["letter"],
+      energy: 3,
+      unlockAt: unlockIso,
+    });
+    const sealedDraft = await journalRepository.create(user, {
+      entryDate: "2026-03-12",
+      title: "Distinct sealed draft title",
+      body: `Draft body with ${sentinel}`,
+      isDraft: true,
+      unlockAt: unlockIso,
+    });
+    const olderSealed = await journalRepository.create(user, {
+      entryDate: "2025-03-12",
+      title: "Older sealed title",
+      body: `Older body ${sentinel}`,
+      unlockAt: unlockIso,
+    });
+    const visible = await journalRepository.create(user, {
+      entryDate: "2026-03-12",
+      title: "Visible title",
+      body: "visible matching words",
+      feelings: ["grateful"],
+    });
+
+    // Version snapshots really do contain the sentinel; only redacted reads are allowed.
+    const versionRows = await db
+      .select()
+      .from(journalEntryVersions)
+      .where(eq(journalEntryVersions.entryId, sealed.id));
+    expect(versionRows.length).toBeGreaterThan(0);
+    expect(versionRows.every((row) => row.body.includes(sentinel))).toBe(true);
+
+    const sealedEntry = await journalRepository.get(user, sealed.id);
+    assertNoSentinel(sealedEntry);
+    expect(sealedEntry).toMatchObject({
+      title: "Distinct sealed title",
+      body: "",
+      bodyPlain: "",
+      preview: "",
+      wordCount: 0,
+      isLocked: true,
+      isDraft: false,
+    });
+    const sealedDraftEntry = await journalRepository.get(user, sealedDraft.id);
+    assertNoSentinel(sealedDraftEntry);
+    expect(sealedDraftEntry).toMatchObject({
+      title: "Distinct sealed draft title",
+      body: "",
+      bodyPlain: "",
+      preview: "",
+      wordCount: 0,
+      isLocked: true,
+      isDraft: true,
+    });
+
+    const all = await journalRepository.list(user);
+    assertNoSentinel(all);
+    expect(all.find((entry) => entry.id === sealed.id)).toMatchObject({
+      body: "",
+      bodyPlain: "",
+      preview: "",
+      wordCount: 0,
+    });
+    expect(all.find((entry) => entry.id === sealedDraft.id)).toMatchObject({
+      body: "",
+      bodyPlain: "",
+      preview: "",
+      wordCount: 0,
+      isDraft: true,
+    });
+    const sealedBodySearch = await journalRepository.list(user, { q: sentinel });
+    expect(
+      sealedBodySearch.some((entry) =>
+        [sealed.id, sealedDraft.id, olderSealed.id].includes(entry.id),
+      ),
+    ).toBe(false);
+    assertNoSentinel(sealedBodySearch);
+    const sealedTitleSearch = await journalRepository.list(user, {
+      q: "Distinct sealed title",
+    });
+    assertNoSentinel(sealedTitleSearch);
+    expect(sealedTitleSearch.some((entry) => entry.id === sealed.id)).toBe(true);
+    const bodyWordSearch = await journalRepository.list(user, { q: "matching words" });
+    expect(bodyWordSearch.some((entry) => entry.id === sealed.id)).toBe(false);
+
+    const archive = await journalRepository.listArchive(user, {}, now);
+    assertNoSentinel(archive);
+    expect(archive.items.find((item) => item.id === sealed.id)).toMatchObject({
+      preview: "",
+      wordCount: 0,
+      isLocked: true,
+    });
+    expect(archive.items.find((item) => item.id === sealedDraft.id)).toMatchObject({
+      preview: "",
+      wordCount: 0,
+      isLocked: true,
+      isDraft: true,
+    });
+    const archiveSentinel = await journalRepository.listArchive(
+      user,
+      { q: sentinel },
+      now,
+    );
+    assertNoSentinel(archiveSentinel);
+    expect(
+      archiveSentinel.items.some((item) =>
+        [sealed.id, sealedDraft.id, olderSealed.id].includes(item.id),
+      ),
+    ).toBe(false);
+    const archiveTitle = await journalRepository.listArchive(
+      user,
+      { q: "Distinct sealed title" },
+      now,
+    );
+    assertNoSentinel(archiveTitle);
+    expect(archiveTitle.items.some((item) => item.id === sealed.id)).toBe(true);
+    const archiveBodyWords = await journalRepository.listArchive(
+      user,
+      { q: "matching words" },
+      now,
+    );
+    expect(archiveBodyWords.items.some((item) => item.id === sealed.id)).toBe(false);
+
+    const details = await journalRepository.getWithDetails(user, sealed.id);
+    assertNoSentinel(details);
+    expect(details.versions.length).toBeGreaterThan(0);
+    expect(details.versions.every((version) => version.body === "")).toBe(true);
+
+    const versionId = details.versions[0]!.id;
+    await expect(
+      journalRepository.restoreVersion(user, sealed.id, versionId),
+    ).rejects.toBeInstanceOf(ValidationError);
+    const [afterRestoreAttempt] = await db
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.id, sealed.id));
+    expect(afterRestoreAttempt!.body).toContain(sentinel);
+    expect(afterRestoreAttempt!.version).toBe(sealed.version);
+    assertNoSentinel(await journalRepository.get(user, sealed.id));
+
+    await expect(
+      journalRepository.update(user, sealed.id, {
+        version: sealed.version,
+        body: "replacement",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.update(user, sealed.id, {
+        version: sealed.version,
+        isDraft: true,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      journalRepository.update(user, sealedDraft.id, {
+        version: sealedDraft.version,
+        isDraft: true,
+        body: "replacement",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    const [afterUpdateAttempts] = await db
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.id, sealed.id));
+    expect(afterUpdateAttempts!.body).toContain(sentinel);
+    expect(afterUpdateAttempts!.isDraft).toBe(false);
+
+    const sealedLetters = await journalRepository.listSealedLetters(user, now);
+    assertNoSentinel(sealedLetters);
+    expect(sealedLetters.map((letter) => letter.id)).toEqual(
+      expect.arrayContaining([sealed.id, sealedDraft.id, olderSealed.id]),
+    );
+    expect(sealedLetters.find((letter) => letter.id === sealedDraft.id)).toMatchObject({
+      title: "Distinct sealed draft title",
+      isDraft: true,
+      unlockAt: unlockIso,
+    });
+    const dueLetters = await journalRepository.listDueLetters(user, now);
+    assertNoSentinel(dueLetters);
+
+    const exported = await journalRepository.exportEntries(user, now);
+    assertNoSentinel(exported);
+    expect(exported.entryCount).toBe(1);
+    expect(exported.excludedLockedCount).toBe(3);
+    expect(exported.excludedSealedLetters.map((letter) => letter.id).sort()).toEqual(
+      [sealed.id, sealedDraft.id, olderSealed.id].sort(),
+    );
+    for (const letter of exported.excludedSealedLetters) {
+      expect(Object.keys(letter).sort()).toEqual([
+        "entryDate",
+        "id",
+        "title",
+        "unlockAt",
+      ]);
+    }
+    expect(exported.content).not.toContain(sentinel);
+    expect(exported.content).toContain("Visible title");
+    expect(exported.content).toContain("Status: Published");
+    expect(exported.content).not.toContain("Distinct sealed title");
+    expect(exported.content).not.toContain("Distinct sealed draft title");
+
+    const summary = await journalRepository.getYearSummary(user, 2026, now);
+    assertNoSentinel(summary);
+    expect(summary.totalEntries).toBe(2);
+    expect(summary.totalWords).toBe(3);
+    expect(summary.months.find((month) => month.month === "2026-03")?.words).toBe(3);
+    expect(summary.onThisDay).toMatchObject({
+      id: olderSealed.id,
+      preview: "",
+      wordCount: 0,
+      isLocked: true,
+    });
+
+    const snapshot = await journalRepository.getTodaySnapshot(
+      user,
+      "2026-03-12",
+      now,
+    );
+    assertNoSentinel(snapshot);
+    expect(snapshot).toMatchObject({
+      hasEntry: true,
+      entryCount: 2,
+      wordCount: 3,
+      isLocked: true,
+    });
+    expect(snapshot.hasEntry).toBe(true);
+
+    const insights = await journalRepository.getInsights(user, now);
+    assertNoSentinel(insights);
+
+    const weekStart = "2026-03-02";
+    const firstImport = await journalRepository.importFromWeeklyReviewResult(
+      weeklyUser,
+      weekStart,
+      `Weekly frozen ${sentinel}`,
+    );
+    expect(firstImport.alreadyImported).toBe(false);
+    await db
+      .update(journalEntries)
+      .set({ unlockAt: new Date(unlockIso), updatedAt: now })
+      .where(eq(journalEntries.id, firstImport.entry.id));
+    const duplicateImport = await journalRepository.importFromWeeklyReviewResult(
+      weeklyUser,
+      weekStart,
+      "Different snapshot that must not overwrite",
+    );
+    assertNoSentinel(duplicateImport);
+    expect(duplicateImport.alreadyImported).toBe(true);
+    expect(duplicateImport.entry).toMatchObject({
+      id: firstImport.entry.id,
+      body: "",
+      bodyPlain: "",
+      preview: "",
+      wordCount: 0,
+      isLocked: true,
+    });
+    const weeklySentinelArchive = await journalRepository.listArchive(
+      weeklyUser,
+      { q: sentinel },
+      now,
+    );
+    assertNoSentinel(weeklySentinelArchive);
+    expect(weeklySentinelArchive.items).toEqual([]);
+    expect(visible.id).toBeTruthy();
   });
 });
 

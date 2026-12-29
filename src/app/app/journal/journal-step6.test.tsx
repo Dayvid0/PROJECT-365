@@ -65,6 +65,8 @@ let requests: Array<{
 }>;
 let failPublish: boolean;
 let lettersResponse: { sealed: JournalLetterMetadata[]; due: JournalLetterMetadata[] };
+let sealedEntryResponse: JournalEntry;
+let sealedVersionBody: string;
 
 function jsonRequest(path: string, init?: RequestInit) {
   return {
@@ -90,15 +92,15 @@ function installDefaultFetch() {
       }
       if (path.includes("/journal/sealed-one?details=1")) {
         return Response.json({
-          entry: sealedEntry,
+          entry: sealedEntryResponse,
           versions: [
             {
               id: "version-1",
-              entryId: sealedEntry.id,
+              entryId: sealedEntryResponse.id,
               userId: USER_ID,
               version: 1,
-              title: sealedEntry.title,
-              body: "",
+              title: sealedEntryResponse.title,
+              body: sealedVersionBody,
               savedAt: "2026-12-20T03:00:00.000Z",
             },
           ],
@@ -141,7 +143,7 @@ function installDefaultFetch() {
           },
         });
       }
-      return Response.json({ entries: [sealedEntry] });
+      return Response.json({ entries: [sealedEntryResponse] });
     }),
   );
 }
@@ -186,6 +188,8 @@ beforeEach(() => {
   requests = [];
   failPublish = false;
   lettersResponse = { sealed: [], due: [] };
+  sealedEntryResponse = sealedEntry;
+  sealedVersionBody = "";
   window.localStorage.clear();
   useWorkspaceUIStore.setState({ journalFocusMode: false });
   installDefaultFetch();
@@ -287,6 +291,21 @@ describe("locked letters never open an editable composer", () => {
     });
   });
 
+  it("hides a raw locked body in the browse list", async () => {
+    const sentinel = "SEALED_SENTINEL_9f3";
+    sealedEntryResponse = {
+      ...sealedEntry,
+      body: sentinel,
+      bodyPlain: sentinel,
+      preview: sentinel,
+    };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Browse entries" }));
+    const browseDialog = await screen.findByRole("dialog", { name: "Browse entries" });
+    expect(await within(browseDialog).findByText("Sealed future")).toBeInTheDocument();
+    expect(within(browseDialog).queryByText(sentinel)).not.toBeInTheDocument();
+  });
+
   it("purges a stale draft when the viewer opens a sealed entry directly", async () => {
     window.localStorage.setItem(
       draftKey(sealedEntry.id),
@@ -328,6 +347,56 @@ describe("locked letters never open an editable composer", () => {
     expect(screen.queryByLabelText("Journal entry")).not.toBeInTheDocument();
     expect(screen.queryByText("STALE_RESTORE_SENTINEL")).not.toBeInTheDocument();
     await waitFor(() => expect(window.localStorage.getItem(draftKey(sealedEntry.id))).toBeNull());
+  });
+
+  it("never renders a sealed sentinel or fires autosave even when a raw locked record arrives", async () => {
+    const sentinel = "SEALED_SENTINEL_9f3";
+    sealedEntryResponse = {
+      ...sealedEntry,
+      body: sentinel,
+      bodyPlain: sentinel,
+      preview: sentinel,
+      wordCount: 12,
+    };
+    sealedVersionBody = sentinel;
+    window.localStorage.setItem(
+      draftKey(sealedEntry.id),
+      JSON.stringify({ state: { body: sentinel } }),
+    );
+
+    renderComposer(sealedEntryResponse);
+    expect(await screen.findByText(/This letter is sealed until/)).toBeInTheDocument();
+    expect(screen.queryByText(sentinel)).not.toBeInTheDocument();
+    await waitFor(() => expect(window.localStorage.getItem(draftKey(sealedEntry.id))).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(requests).toHaveLength(0);
+
+    render(
+      <WorkspaceProvider userId={USER_ID}>
+        <QueryClientProvider client={client}>
+          <JournalEntryViewer
+            userId={USER_ID}
+            entryId={sealedEntry.id}
+            open
+            onOpenChange={vi.fn()}
+          />
+        </QueryClientProvider>
+      </WorkspaceProvider>,
+    );
+    const viewer = await screen.findByRole("dialog", { name: sealedEntry.title! });
+    expect(
+      await within(viewer).findByText(/This letter is sealed until/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(sentinel)).not.toBeInTheDocument();
+    expect(within(viewer).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole("button", { name: "Version history" }));
+    expect(
+      await within(viewer).findByText(
+        "Version body is hidden while this letter is locked.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(viewer).getByRole("button", { name: /Restore/ })).toBeDisabled();
+    expect(screen.queryByText(sentinel)).not.toBeInTheDocument();
   });
 });
 

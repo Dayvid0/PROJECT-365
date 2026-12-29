@@ -150,11 +150,24 @@ function computeRowWordCount(row: { wordCount?: number | null }, bodyPlain: stri
   return countWords(bodyPlain);
 }
 
+function computeVisibleRowWordCount(
+  row: {
+    wordCount?: number | null;
+    body?: string | null;
+    bodyPlain?: string | null;
+    unlockAt?: Date | null;
+  },
+  nowMs: number,
+): number {
+  if (isRowLocked(row, nowMs)) return 0;
+  return computeRowWordCount(row, computeRowBodyPlain(row));
+}
+
 function toEntry(row: JournalEntryRow): JournalEntry {
   const feelings = resolveRowFeelings(row);
   const isLocked = isRowLocked(row);
   const bodyPlain = computeRowBodyPlain(row);
-  const wordCount = computeRowWordCount(row, bodyPlain);
+  const wordCount = isLocked ? 0 : computeRowWordCount(row, bodyPlain);
   const preview = isLocked ? "" : deriveJournalPreview(bodyPlain);
   return {
     id: row.id,
@@ -338,7 +351,7 @@ function toPreview(row: ArchiveRow, q?: string, nowMs: number = Date.now()): Jou
   const isLocked = isRowLocked(row, nowMs);
   const feelings = resolveRowFeelings(row);
   const bodyPlain = computeRowBodyPlain(row);
-  const wordCount = computeRowWordCount(row, bodyPlain);
+  const wordCount = isLocked ? 0 : computeRowWordCount(row, bodyPlain);
   const title = isLocked
     ? deriveJournalTitle(row.title, "", row.entryDate)
     : deriveJournalTitle(row.title, bodyPlain, row.entryDate);
@@ -897,6 +910,12 @@ export class JournalRepository {
     versionId: string,
   ): Promise<JournalEntry> {
     const row = await this.getRow(userId, entryId);
+    const now = new Date();
+    if (isRowLocked(row, now.getTime())) {
+      throw new ValidationError(
+        "This letter is sealed. Versions cannot be restored until it opens.",
+      );
+    }
     const [version] = await db
       .select()
       .from(journalEntryVersions)
@@ -909,7 +928,6 @@ export class JournalRepository {
       )
       .limit(1);
     if (!version) throw new NotFoundError("Journal version not found.");
-    const now = new Date();
     const body = version.body;
     const bodyPlain = stripMarkdownToPlain(body);
     const currentVersion = row.version ?? 1;
@@ -1294,7 +1312,7 @@ export class JournalRepository {
     const yearEntries = entryRows.filter((row) => row.entryDate.startsWith(yearPrefix));
 
     const totalWords = yearEntries.reduce(
-      (total, row) => total + computeRowWordCount(row, computeRowBodyPlain(row)),
+      (total, row) => total + computeVisibleRowWordCount(row, nowMs),
       0,
     );
     const activeDateSet = new Set(yearEntries.map((row) => row.entryDate));
@@ -1310,7 +1328,7 @@ export class JournalRepository {
       if (typeof row.energy === "number" && Number.isFinite(row.energy)) {
         yearEnergies.push(row.energy);
       }
-      const words = computeRowWordCount(row, computeRowBodyPlain(row));
+      const words = computeVisibleRowWordCount(row, nowMs);
       const existing = dayStats.get(row.entryDate) ?? { words: 0, count: 0 };
       existing.words += words;
       existing.count += 1;
@@ -1362,7 +1380,7 @@ export class JournalRepository {
       const activeDays = new Set<string>();
       for (const row of monthEntries) {
         activeDays.add(row.entryDate);
-        words += computeRowWordCount(row, computeRowBodyPlain(row));
+        words += computeVisibleRowWordCount(row, nowMs);
         for (const feeling of resolveRowFeelings(row)) {
           feelingCounts.set(feeling, (feelingCounts.get(feeling) ?? 0) + 1);
         }
@@ -1468,7 +1486,7 @@ export class JournalRepository {
         entryDate: onRow.entryDate,
         title: deriveJournalTitle(onRow.title, isLocked ? "" : bodyPlain, onRow.entryDate),
         preview: isLocked ? "" : deriveJournalPreview(bodyPlain),
-        wordCount: computeRowWordCount(onRow, bodyPlain),
+        wordCount: isLocked ? 0 : computeRowWordCount(onRow, bodyPlain),
         feelings: resolveRowFeelings(onRow),
         energy: onRow.energy ?? null,
         tags: (onRow.tags ?? []) as string[],
@@ -1698,7 +1716,11 @@ export class JournalRepository {
       if (typeof row.energy === "number" && Number.isFinite(row.energy)) {
         todayEnergies.push(row.energy);
       }
-      wordCount += typeof row.wordCount === "number" ? row.wordCount : 0;
+      wordCount += isRowLocked(row, nowMs)
+        ? 0
+        : typeof row.wordCount === "number"
+          ? row.wordCount
+          : 0;
       if (isRowLocked(row, nowMs)) anyLocked = true;
       if (row.linkedGoalId) linkedGoalIds.add(row.linkedGoalId);
     }

@@ -207,7 +207,7 @@ function wordLabel(count: number): string {
 function displayTitle(item: JournalEntryPreview): string {
   const explicit = item.title?.trim();
   if (explicit && explicit !== "Untitled entry") return explicit;
-  return deriveJournalTitle(null, item.preview, item.entryDate);
+  return deriveJournalTitle(null, item.isLocked ? "" : item.preview, item.entryDate);
 }
 
 function ArchiveRow({

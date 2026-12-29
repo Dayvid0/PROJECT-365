@@ -52,6 +52,20 @@ const sealed = makeEntry({
   isLocked: true,
   unlockAt: SEALED_UNLOCK_AT,
 });
+// A sealed draft is constructible through the API (isDraft + future unlockAt).
+// It is treated as sealed everywhere, never as a labelled draft with a body.
+const sealedDraft = makeEntry({
+  id: "sealed-draft",
+  entryDate: "2026-12-04",
+  title: "Sealed Draft Letter",
+  body: SEALED_SENTINEL,
+  bodyPlain: SEALED_SENTINEL,
+  preview: SEALED_SENTINEL,
+  tags: [],
+  isDraft: true,
+  isLocked: false,
+  unlockAt: SEALED_UNLOCK_AT,
+});
 
 function zipFileNames(zip: JSZip): string[] {
   return Object.keys(zip.files).filter((name) => !zip.files[name]!.dir);
@@ -101,11 +115,26 @@ describe("single-entry export builders", () => {
     const sealedJson = JSON.parse(sealedJsonRaw) as Record<string, unknown>;
     expect(sealedJson.locked).toBe(true);
     expect(sealedJson.body).toBeNull();
+
+    // Single-entry builders hide a sealed draft's body as well, even when only
+    // its future unlockAt marks it sealed.
+    const sealedDraftMarkdown = buildEntryMarkdown(sealedDraft);
+    expect(sealedDraftMarkdown).toContain("Locked letter — body hidden until");
+    expect(sealedDraftMarkdown).not.toContain(SEALED_SENTINEL);
+    const sealedDraftText = buildEntryText(sealedDraft);
+    expect(sealedDraftText).toContain("Locked letter — body hidden until");
+    expect(sealedDraftText).not.toContain(SEALED_SENTINEL);
+    const sealedDraftJsonRaw = buildEntryJson(sealedDraft);
+    expect(sealedDraftJsonRaw).not.toContain(SEALED_SENTINEL);
+    expect(JSON.parse(sealedDraftJsonRaw)).toMatchObject({
+      locked: true,
+      body: null,
+    });
   });
 });
 
 describe("range Markdown/JSON/Print exports", () => {
-  const entries = [published, draft, sealed];
+  const entries = [published, draft, sealed, sealedDraft];
 
   it("labels drafts and lists sealed letters by open date without leaking bodies", () => {
     const markdown = buildRangeMarkdown(entries, "2026-12-01", "2026-12-31");
@@ -113,6 +142,7 @@ describe("range Markdown/JSON/Print exports", () => {
     expect(markdown).toContain("Status: Draft");
     expect(markdown).toContain("## Sealed letters");
     expect(markdown).toContain("Sealed Letter");
+    expect(markdown).toContain("Sealed Draft Letter");
     expect(markdown).toContain(formatUnlockDate(SEALED_UNLOCK_AT));
     expect(markdown).not.toContain(SEALED_SENTINEL);
 
@@ -127,11 +157,18 @@ describe("range Markdown/JSON/Print exports", () => {
       "published",
     );
     expect(json.entries.find((entry) => entry.id === "sealed")?.body).toBeNull();
+    expect(json.entries.find((entry) => entry.id === "sealed-draft")?.body).toBeNull();
     expect(json.excludedSealedLetters).toEqual([
       {
         id: "sealed",
         title: "Sealed Letter",
         entryDate: "2026-12-03",
+        unlockAt: SEALED_UNLOCK_AT,
+      },
+      {
+        id: "sealed-draft",
+        title: "Sealed Draft Letter",
+        entryDate: "2026-12-04",
         unlockAt: SEALED_UNLOCK_AT,
       },
     ]);
@@ -141,6 +178,7 @@ describe("range Markdown/JSON/Print exports", () => {
     expect(html).toContain("Status: Draft");
     expect(html).toContain("Sealed letters excluded");
     expect(html).toContain("Sealed Letter");
+    expect(html).toContain("Sealed Draft Letter");
     expect(html).toContain(formatUnlockDate(SEALED_UNLOCK_AT));
     expect(html).not.toContain(SEALED_SENTINEL);
   });
@@ -162,7 +200,7 @@ describe("range Markdown/JSON/Print exports", () => {
 describe("range ZIP export", () => {
   it("exports labelled drafts, unique filenames, index, and sealed list without bodies", async () => {
     const bytes = await buildRangeZipBytes(
-      [published, draft, sealed],
+      [published, draft, sealed, sealedDraft],
       "2026-12-01",
       "2026-12-31",
     );
@@ -183,6 +221,9 @@ describe("range ZIP export", () => {
     expect(
       names.filter((name) => !name.startsWith("_")).some((name) => name.includes("2026-12-03")),
     ).toBe(false);
+    expect(
+      names.filter((name) => !name.startsWith("_")).some((name) => name.includes("2026-12-04")),
+    ).toBe(false);
 
     const draftMarkdown = await zip.file("2026-12-02__draft-idea__draft.md")!.async("string");
     expect(draftMarkdown).toContain("Status: Draft");
@@ -190,7 +231,7 @@ describe("range ZIP export", () => {
 
     const index = await zip.file("_index.md")!.async("string");
     expect(index).toContain("Entries exported: 2 (1 published, 1 draft)");
-    expect(index).toContain("Sealed letters excluded: 1");
+    expect(index).toContain("Sealed letters excluded: 2");
     expect(index).toContain("`2026-12-01__morning-pages.md`");
     expect(index).toContain("Status: Published");
     expect(index).toContain("`2026-12-02__draft-idea__draft.md`");
@@ -200,7 +241,9 @@ describe("range ZIP export", () => {
       .file("_sealed-letters-excluded.md")!
       .async("string");
     expect(sealedList).toContain("Sealed Letter");
+    expect(sealedList).toContain("Sealed Draft Letter");
     expect(sealedList).toContain("2026-12-03");
+    expect(sealedList).toContain("2026-12-04");
     expect(sealedList).toContain(formatUnlockDate(SEALED_UNLOCK_AT));
 
     for (const name of names) {

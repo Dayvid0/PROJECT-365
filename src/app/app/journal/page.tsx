@@ -357,7 +357,7 @@ function LegacyEntryList({
                     blurPreviews && BLUR_CLASS,
                   )}
                 >
-                  {entry.body}
+                  {isEntryLocked(entry) ? "" : entry.body}
                 </span>
                 {entry.tags.length ? (
                   <span className="mt-1 block truncate text-xs text-[var(--label-accent)]">
