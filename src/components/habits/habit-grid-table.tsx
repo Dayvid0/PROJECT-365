@@ -43,6 +43,7 @@ function rateTone(rate: number | null): string | undefined {
 export function HabitGridTable({
   month,
   weekStartsOn = 1,
+  today,
   habits,
   logs,
   schedules,
@@ -52,6 +53,7 @@ export function HabitGridTable({
 }: {
   month: string;
   weekStartsOn?: WeekStart;
+  today?: string;
   habits: Habit[];
   logs: HabitLog[];
   schedules: HabitSchedule[];
@@ -250,25 +252,32 @@ export function HabitGridTable({
                     const dayLogs = logsByDate.get(date) ?? [];
                     const occurrences = occurrencesByDate.get(date) ?? [];
                     const excused = isExceptionDate(habitExceptions, date);
+                    const future = Boolean(today && date > today);
                     const status = gridDayStatus(occurrences, dayLogs);
                     const statusLabel = excused ? "Excused — not counted" : status === undefined
                       ? occurrences.length ? "No log" : "Not scheduled" : CHECK_IN_STATUS_LABEL[status];
                     const detail = excused || occurrences.length < 2 ? "" :
                       ` · ${dayLogs.filter((log) => log.status === 1 && occurrences.includes(log.occurrence ?? 1)).length} of ${occurrences.length} complete`;
-                    const label = `${habit.name} on ${format(day, "MMM d")}: ${statusLabel}${detail}`;
+                    const label = future
+                      ? `${habit.name} on ${format(day, "MMM d")}: Future date — check-ins open on this day`
+                      : `${habit.name} on ${format(day, "MMM d")}: ${statusLabel}${detail}`;
                     return (
                       <button
                         key={date}
                         type="button"
-                        onClick={(event) => onOpenCell(habit.id, date, event.currentTarget)}
+                        disabled={future}
+                        onClick={(event) => {
+                          if (!future) onOpenCell(habit.id, date, event.currentTarget);
+                        }}
                         aria-label={label}
-                        aria-haspopup="dialog"
+                        aria-haspopup={future ? undefined : "dialog"}
                         title={label}
                         className={cn(
                           "m-0.5 flex size-10 shrink-0 items-center justify-center rounded border text-[13px] font-bold transition-transform focus-visible:outline-2 focus-visible:outline-ring",
                           styles.gridCell,
                           excused ? styles.gridExcused : statusTone(status),
-                          date === selectedDate && "outline-1 -outline-offset-1 outline-ring"
+                          date === selectedDate && "outline-1 -outline-offset-1 outline-ring",
+                          future && "cursor-not-allowed opacity-45"
                         )}
                       >
                         {excused ? <TriangleAlert className="size-4" aria-hidden="true" /> : <span aria-hidden="true">{statusIcon(status)}</span>}

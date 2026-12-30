@@ -5,15 +5,16 @@ import { dedupeLogs } from "./calculations";
 import type { HabitLog } from "./types";
 
 describe("latestAllowedLogDate", () => {
-  it("uses the user's timezone around midnight (Africa/Kampala, UTC+3)", () => {
+  it("returns today in the user's timezone around midnight (Africa/Kampala, UTC+3)", () => {
     // 2026-12-15T21:30Z is already 2026-12-16 00:30 in Kampala.
     const afterMidnightLocal = new Date("2026-12-15T21:30:00.000Z");
-    expect(latestAllowedLogDate("Africa/Kampala", afterMidnightLocal)).toBe("2026-12-17");
-    expect(latestAllowedLogDate("UTC", afterMidnightLocal)).toBe("2026-12-16");
+    expect(latestAllowedLogDate("Africa/Kampala", afterMidnightLocal)).toBe("2026-12-16");
+    expect(latestAllowedLogDate("UTC", afterMidnightLocal)).toBe("2026-12-15");
 
     // 2026-12-15T20:59Z is still 2026-12-15 23:59 in Kampala.
     const beforeMidnightLocal = new Date("2026-12-15T20:59:00.000Z");
-    expect(latestAllowedLogDate("Africa/Kampala", beforeMidnightLocal)).toBe("2026-12-16");
+    expect(latestAllowedLogDate("Africa/Kampala", beforeMidnightLocal)).toBe("2026-12-15");
+    expect(latestAllowedLogDate("UTC", beforeMidnightLocal)).toBe("2026-12-15");
   });
 });
 
