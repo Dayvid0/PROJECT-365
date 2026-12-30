@@ -51,15 +51,24 @@ function openGrid(options: {
       if (options.failSave) {
         return Response.json({ error: { code: "REQUEST_FAILED", message: "Could not save." } }, { status: 400 });
       }
+      const results: Array<{
+        key: string; habitId: string; date: string; occurrence: number;
+        outcome: "applied"; log: HabitLog;
+      }> = [];
       for (const edit of JSON.parse(String(init.body)) as HabitLogEdit[]) {
         writes.push(edit);
         const index = logs.findIndex((log) => log.habitId === edit.habitId && log.date === edit.date &&
           (log.occurrence ?? 1) === (edit.occurrence ?? 1));
-        const next = { status: 0 as const, ...logs[index], ...edit };
+        const next = { status: 0 as const, ...logs[index], ...edit, version: (logs[index]?.version ?? 0) + 1 };
         if (index < 0) logs = [...logs, next];
         else logs = logs.map((log, i) => i === index ? next : log);
+        results.push({
+          key: `${next.date}_${next.habitId}_${next.occurrence ?? 1}`,
+          habitId: next.habitId, date: next.date, occurrence: next.occurrence ?? 1,
+          outcome: "applied", log: next,
+        });
       }
-      return Response.json({ saved: 1 });
+      return Response.json({ saved: results.length, results });
     }
     if (path === "/api/workspace/exceptions" && init?.method === "POST") {
       const { exception, clearBareMisses } = JSON.parse(String(init.body));
