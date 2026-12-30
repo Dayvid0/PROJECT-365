@@ -70,17 +70,11 @@ export function GridCheckInDialog({
               }
               const edit = { habitId: habit.id, date, occurrence, updatedAt: new Date().toISOString(), baseVersion: previous?.version, ...fields };
               const log = { status: 0 as const, ...previous, ...edit };
+              if (fields.status === 1) {
+                celebrateCompletion({ emoji: "🔥", label: `${habit.name} complete` });
+              }
               // QA D10: close immediately and let the optimistic mutation settle in the background.
-              upsert.mutate(
-                { month: date.slice(0, 7), updates: [{ edit, log }] },
-                {
-                  onSuccess: () => {
-                    if (fields.status === 1) {
-                      celebrateCompletion({ emoji: "🔥", label: `${habit.name} complete` });
-                    }
-                  },
-                }
-              );
+              upsert.mutate({ month: date.slice(0, 7), updates: [{ edit, log }] });
               return true;
             }}
             onRemove={(occurrence) => removeLog.mutateAsync({ month: date.slice(0, 7), habitId: habit.id, date, occurrence })}

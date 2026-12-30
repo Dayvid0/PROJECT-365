@@ -7,6 +7,7 @@ import { WorkspaceQueryProvider } from "@/components/providers/query-provider";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
 import type { Habit, HabitLog, HabitLogEdit, HabitSchedule, ScheduleException } from "@/domain/types";
 import { getBrowserQueryClient } from "@/lib/query/query-client";
+import { CELEBRATION_EVENT, type CelebrationDetail } from "@/lib/rewards/celebrate";
 import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 import GridPage from "./page";
 
@@ -158,22 +159,60 @@ it("edits only the selected occurrence and aggregates both occurrences in the ce
   expect(third.cell).toHaveAccessibleName(cellName("Done"));
 });
 
+function listenForCelebrations() {
+  const celebrations: CelebrationDetail[] = [];
+  const listener = (event: Event) => {
+    celebrations.push((event as CustomEvent<CelebrationDetail>).detail);
+  };
+  window.addEventListener(CELEBRATION_EVENT, listener);
+  return {
+    celebrations,
+    stop: () => window.removeEventListener(CELEBRATION_EVENT, listener),
+  };
+}
+
 it("closes immediately while the check-in save is still in flight and restores focus", async () => {
   let finishSave!: () => void;
-  const { writes } = openGrid({ waitForSave: new Promise<void>((resolve) => { finishSave = resolve; }) });
-  const { cell, dialog } = await openCell("No log");
-  fireEvent.click(dialog.getByRole("button", { name: "Done" }));
-  fireEvent.click(dialog.getByRole("button", { name: "Save check-in" }));
+  const celebrations = listenForCelebrations();
+  try {
+    const { writes } = openGrid({ waitForSave: new Promise<void>((resolve) => { finishSave = resolve; }) });
+    const { cell, dialog } = await openCell("No log");
+    fireEvent.click(dialog.getByRole("button", { name: "Done" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Save check-in" }));
 
-  // The dialog closes and the grid updates optimistically before the delayed PUT resolves.
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
-  await waitFor(() => expect(cell).toHaveFocus());
-  await waitFor(() => expect(cell).toHaveAccessibleName(cellName("Partial")));
-  expect(writes).toHaveLength(0);
+    // The dialog closes, the celebration plays, and the grid updates optimistically
+    // before the delayed PUT resolves.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
+    await waitFor(() => expect(cell).toHaveFocus());
+    await waitFor(() => expect(cell).toHaveAccessibleName(cellName("Partial")));
+    expect(celebrations.celebrations).toEqual([{ emoji: "🔥", label: "Walk complete" }]);
+    expect(writes).toHaveLength(0);
 
-  finishSave();
-  await waitFor(() => expect(writes).toHaveLength(1));
-  expect(writes[0]).toMatchObject({ occurrence: 1, status: 1 });
+    finishSave();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ occurrence: 1, status: 1 });
+    expect(celebrations.celebrations).toEqual([{ emoji: "🔥", label: "Walk complete" }]);
+  } finally {
+    celebrations.stop();
+  }
+});
+
+it("does not celebrate partial saves or note-only edits", async () => {
+  const celebrations = listenForCelebrations();
+  try {
+    openGrid();
+    const { dialog } = await openCell("No log");
+    fireEvent.click(dialog.getByRole("button", { name: "Partial" }));
+    await save(dialog);
+    expect(celebrations.celebrations).toEqual([]);
+
+    const noteOnly = await reopenCell();
+    fireEvent.change(noteOnly.dialog.getByRole("textbox", { name: "Note" }), { target: { value: "Progress note" } });
+    await save(noteOnly.dialog);
+    expect(celebrations.celebrations).toEqual([]);
+  } finally {
+    celebrations.stop();
+  }
 });
 
 it("rolls back the optimistic check-in if a background save fails", async () => {
