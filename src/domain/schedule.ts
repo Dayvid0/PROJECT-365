@@ -111,12 +111,11 @@ export function localDateForInstant(
 }
 
 /**
- * Latest check-in date the server accepts: tomorrow in the user's timezone.
- * (A UTC-only check would wrongly reject legitimate late-evening logs in
- * timezones ahead of UTC, e.g. Africa/Kampala.)
+ * Latest check-in date accepted: today in the user's timezone. Using the
+ * account timezone keeps the client and server cutoff aligned around midnight.
  */
 export function latestAllowedLogDate(timezone: string, now: Date = new Date()): string {
-  return addDays(localDateForInstant(now, timezone), 1);
+  return localDateForInstant(now, timezone);
 }
 
 function isScheduledDate(schedule: HabitSchedule, date: string): boolean {

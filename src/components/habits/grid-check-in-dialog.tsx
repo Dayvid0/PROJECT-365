@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { statusFromValue } from "@/domain/calculations";
-import { latestAllowedLogDate, scheduledOpportunitiesForRange, scheduleVersionForDate } from "@/domain/schedule";
+import { scheduledOpportunitiesForRange, scheduleVersionForDate } from "@/domain/schedule";
 import type { Habit, HabitLog, HabitLogEdit, HabitSchedule, HabitStatus, ScheduleException } from "@/domain/types";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import { useLocalTimer, type TimerState } from "@/lib/hooks/use-local-timer";
@@ -20,9 +20,10 @@ type CheckInFields = Omit<HabitLogEdit, "habitId" | "date" | "occurrence" | "upd
 type Selection = { habit: Habit; date: string };
 
 export function GridCheckInDialog({
-  userId, selection, logs, schedules, exceptions, opener, fallbackFocus, onClose,
+  userId, today, selection, logs, schedules, exceptions, opener, fallbackFocus, onClose,
 }: {
   userId: string;
+  today?: string;
   selection: Selection | null;
   logs: HabitLog[];
   schedules: HabitSchedule[];
@@ -55,24 +56,26 @@ export function GridCheckInDialog({
             key={`${habit.id}:${date}`}
             habit={habit}
             date={date}
+            today={today}
             logs={logs.filter((log) => log.habitId === habit.id && log.date === date)}
             schedules={schedules.filter((schedule) => schedule.habitId === habit.id)}
             exceptions={exceptions.filter((entry) => entry.habitId === habit.id && entry.startDate <= date && date <= entry.endDate)}
             busy={busy}
             online={online}
             syncing={pending.some(({ log }) => log.habitId === habit.id && log.date === date)}
-            onSave={async (occurrence, fields, previous) => {
-              const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-              if (date > latestAllowedLogDate(deviceTimezone)) {
+            onSave={(occurrence, fields, previous) => {
+              if (today && date > today) {
                 toast.error("You can't check in a future date yet.");
-                return;
+                return false;
               }
               const edit = { habitId: habit.id, date, occurrence, updatedAt: new Date().toISOString(), baseVersion: previous?.version, ...fields };
               const log = { status: 0 as const, ...previous, ...edit };
-              await upsert.mutateAsync({ month: date.slice(0, 7), updates: [{ edit, log }] });
               if (fields.status === 1) {
                 celebrateCompletion({ emoji: "🔥", label: `${habit.name} complete` });
               }
+              // QA D10: close immediately and let the optimistic mutation settle in the background.
+              upsert.mutate({ month: date.slice(0, 7), updates: [{ edit, log }] });
+              return true;
             }}
             onRemove={(occurrence) => removeLog.mutateAsync({ month: date.slice(0, 7), habitId: habit.id, date, occurrence })}
             onExcuse={() => excuse.mutateAsync({ habitId: habit.id, startDate: date, endDate: date, kind: "skip", clearBareMisses: true })}
@@ -86,15 +89,16 @@ export function GridCheckInDialog({
 }
 
 function GridDayEditor({
-  habit, date, logs, schedules, exceptions, busy, online, syncing, onSave, onRemove, onExcuse, onUnexcuse, onClose,
+  habit, date, today, logs, schedules, exceptions, busy, online, syncing, onSave, onRemove, onExcuse, onUnexcuse, onClose,
 }: Selection & {
+  today?: string;
   logs: HabitLog[];
   schedules: HabitSchedule[];
   exceptions: ScheduleException[];
   busy: boolean;
   online: boolean;
   syncing: boolean;
-  onSave: (occurrence: number, fields: CheckInFields, previous: HabitLog | undefined) => Promise<void>;
+  onSave: (occurrence: number, fields: CheckInFields, previous: HabitLog | undefined) => boolean;
   onRemove: (occurrence: number) => Promise<unknown>;
   onExcuse: () => Promise<unknown>;
   onUnexcuse: (id: string) => Promise<unknown>;
@@ -113,7 +117,8 @@ function GridDayEditor({
   const oneDaySkip = exceptions.find((item) => item.kind === "skip" && item.startDate === date && item.endDate === date);
   const status = gridDayStatus(scheduled, logs);
   const completed = scheduled.filter((number) => logByOccurrence.get(number)?.status === 1).length;
-  const canChangeDay = online && !syncing && !busy;
+  const future = Boolean(today && date > today);
+  const canChangeDay = !future && online && !syncing && !busy;
   const schedule = scheduleVersionForDate(schedules, date);
   // An older day uses the goal from its own schedule, not today's updated goal.
   const tracking = {
@@ -204,14 +209,14 @@ function GridDayEditor({
             busy={busy}
             canRemove={canChangeDay}
             onSave={async (fields) => {
-              const saved = await run(() => onSave(occurrence, fields, log));
-              if (saved) {
+              const started = onSave(occurrence, fields, log);
+              if (started) {
                 clearDraft();
-                // QA D10: a successful save closes the dialog (like Tasks/Journal);
-                // failures stay open with the draft intact for retry.
+                // QA D10: close immediately; the optimistic mutation settles in
+                // the background and rolls back with a toast if the save fails.
                 onClose();
               }
-              return saved;
+              return started;
             }}
             onRemove={async () => {
               const removed = await run(() => onRemove(occurrence));

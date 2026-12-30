@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceQueryProvider } from "@/components/providers/query-provider";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
 import type { Habit, HabitLog, HabitLogEdit, HabitSchedule, ScheduleException } from "@/domain/types";
@@ -133,9 +133,68 @@ it("blocks a same-tick double save while the first PUT is in flight", async () =
   // Let any queued microtasks run so an unguarded second save would surface.
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   expect(putRequests).toHaveLength(1);
-  expect(screen.getByRole("dialog", { name: "Walk" })).toBeInTheDocument();
-  finishSave();
+  // PR #6 closes the dialog immediately on the first save while the PUT is in flight.
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
-  expect(writes).toHaveLength(1);
+  finishSave();
+  await waitFor(() => expect(writes).toHaveLength(1));
   expect(putRequests).toHaveLength(1);
+});
+
+describe("Today date navigation", () => {
+  it("stops Next day at today in the account timezone", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+      if (path === "/api/workspace/bootstrap") {
+        return Response.json({
+          user: { timezone: "UTC", weekStartsOn: 1 },
+          habits: [],
+          schedules: [],
+          exceptions: [],
+        });
+      }
+      if (path.startsWith("/api/workspace/logs?")) return Response.json({ logs: [] });
+      if (path.startsWith("/api/workspace/overview?")) return Response.json({});
+      if (path.startsWith("/api/quotes/today?")) {
+        return Response.json({
+          quote: {
+            id: 1,
+            text: "Test quote",
+            author: "Author",
+            tags: [],
+            date: "2026-12-30",
+            surface: "today",
+            attribution: "Attribution",
+            attributionUrl: "https://example.test",
+            license: "Test",
+            source: "Test",
+          },
+        });
+      }
+      if (path === "/api/quotes/favorites") return Response.json({ quotes: [] });
+      return Response.json({});
+    }));
+
+    render(
+      <WorkspaceProvider userId={userId}>
+        <WorkspaceQueryProvider><TodayPage /></WorkspaceQueryProvider>
+      </WorkspaceProvider>
+    );
+
+    const nextButtons = await screen.findAllByRole("button", { name: "Next day" });
+    expect(nextButtons.length).toBeGreaterThan(0);
+    for (const button of nextButtons) expect(button).toBeDisabled();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Previous day" })[0]!);
+    await waitFor(() => {
+      for (const button of screen.getAllByRole("button", { name: "Next day" })) {
+        expect(button).toBeEnabled();
+      }
+    });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Next day" })[0]!);
+    await waitFor(() => {
+      for (const button of screen.getAllByRole("button", { name: "Next day" })) {
+        expect(button).toBeDisabled();
+      }
+    });
+  });
 });

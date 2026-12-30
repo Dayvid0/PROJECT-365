@@ -3,7 +3,7 @@
  * owner, social, export, or RSC responses; never replay writes here.
  */
 const VERSION = "v9";
-const BUILD = "sw-2026-12-12-ethos";
+const BUILD = "sw-2026-12-30-ethos";
 const DEBUG = "daymark-debug";
 const LAST_PUSH = "/__daymark__/last-push";
 const STATIC = `daymark-static-${VERSION}`;
@@ -32,6 +32,15 @@ const isPublicAsset = (path) => PUBLIC.includes(path) || /^\/icons\/[A-Za-z0-9._
 // fallback; the network is always authoritative.
 const isNextAsset = (path) => path.startsWith("/_next/static/");
 const cacheName = (userId) => PRIVATE_PREFIX + encodeURIComponent(userId);
+const logKey = (log) => `${log.date}_${log.habitId}_${log.occurrence ?? 1}`;
+const isCachedLog = (log, month) => Boolean(
+  log && typeof log === "object" &&
+  typeof log.habitId === "string" && log.habitId &&
+  typeof log.date === "string" && log.date.startsWith(`${month}-`) &&
+  (log.occurrence === undefined || (Number.isInteger(log.occurrence) && log.occurrence > 0)) &&
+  (log.status === 0 || log.status === 0.5 || log.status === 1) &&
+  typeof log.updatedAt === "string"
+);
 
 let generation = 0;
 let workspaceChanges = Promise.resolve();
@@ -94,6 +103,39 @@ async function readPrivate(userId, key) {
   return withWorkspaceLock(async () => {
     if (!userId || (await lease())?.userId !== userId) return undefined;
     return (await caches.open(cacheName(userId))).match(key);
+  });
+}
+
+async function updateCachedLogs({ userId, month, logs }) {
+  if (
+    !USER_ID.test(userId) ||
+    typeof month !== "string" ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+    !Array.isArray(logs)
+  ) return;
+  const incoming = logs.slice(0, 10_000).filter((log) => isCachedLog(log, month));
+  if (!incoming.length) return;
+  const key = `/api/workspace/logs?month=${month}`;
+  await withWorkspaceLock(async () => {
+    if ((await lease())?.userId !== userId) return;
+    const cache = await caches.open(cacheName(userId));
+    const cached = await cache.match(key);
+    // Never create a partial month cache from an upsert response alone.
+    if (!cached) return;
+    let payload;
+    try { payload = await cached.json(); } catch { return; }
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.logs)) return;
+    const byKey = new Map();
+    for (const log of payload.logs) {
+      if (isCachedLog(log, month)) byKey.set(logKey(log), log);
+    }
+    for (const log of incoming) byKey.set(logKey(log), log);
+    const headers = new Headers(cached.headers);
+    headers.set("Content-Type", "application/json");
+    headers.delete("Content-Length");
+    headers.delete("Content-Encoding");
+    const updated = new Response(JSON.stringify({ ...payload, logs: [...byKey.values()] }), { status: 200, headers });
+    await cache.put(key, updated);
   });
 }
 
@@ -230,6 +272,8 @@ self.addEventListener("message", (event) => {
     event.waitUntil(withWorkspaceLock(clearWorkspace).then(() => event.ports[0]?.postMessage(true)));
   } else if (event.data?.type === "DAYMARK_PREPARE_WORKSPACE" && /^\/app(?:\/|$)/.test(new URL(source.url).pathname)) {
     event.waitUntil(prepareWorkspace(source, event.data).catch(() => undefined));
+  } else if (event.data?.type === "DAYMARK_UPDATE_LOGS" && /^\/app(?:\/|$)/.test(new URL(source.url).pathname)) {
+    event.waitUntil(updateCachedLogs(event.data).catch(() => undefined));
   } else if (event.data?.type === "DAYMARK_SW_INFO") {
     event.ports[0]?.postMessage({ build: BUILD, pushHandler: true });
   } else if (event.data?.type === "SKIP_WAITING") {

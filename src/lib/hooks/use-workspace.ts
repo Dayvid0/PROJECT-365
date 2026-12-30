@@ -28,6 +28,7 @@ import type {
   UpdateHabitInput,
 } from "@/domain/validation";
 import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
+import { postUpdatedLogsToServiceWorker } from "@/lib/offline-log-cache";
 import { workspaceKeys } from "@/lib/query/query-keys";
 import { usePendingCheckIns, useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 
@@ -244,7 +245,7 @@ export function useUpsertLogs(userId: string) {
       });
       toast.error("Could not save check-in", { description: errorMessage(error) });
     },
-    onSuccess: async ({ queued, results }, variables) => {
+    onSuccess: async ({ queued, results }, variables, context) => {
       if (queued) {
         toast.success("Check-in saved on this device", { description: "It will sync when ETHOS reconnects." });
         return;
@@ -252,18 +253,42 @@ export function useUpsertLogs(userId: string) {
       if (results?.some((result) => result.outcome === "stale")) {
         toast.info("Updated from another device");
       }
-      void queryClient.invalidateQueries({
-        queryKey: workspaceKeys.snapshot(userId, variables.month),
-      });
+      const confirmed = results?.flatMap((result) => result.log ? [result.log] : []) ?? [];
+      const hasCompleteResults = Boolean(
+        results?.length && confirmed.length === results.length && context?.previous
+      );
+      if (hasCompleteResults) {
+        const byMonth = new Map<string, HabitLog[]>();
+        for (const log of confirmed) {
+          const month = log.date.slice(0, 7);
+          byMonth.set(month, [...(byMonth.get(month) ?? []), log]);
+        }
+        for (const [month, monthLogs] of byMonth) {
+          queryClient.setQueryData<LogsResponse>(workspaceKeys.logs(userId, month), (current) => ({
+            logs: dedupeLogs([...(current?.logs ?? []), ...monthLogs], userId),
+          }));
+        }
+      } else {
+        // Older servers/mocks may omit result rows; fall back to a read so the
+        // month cache is never left optimistic-only or partial.
+        await queryClient.invalidateQueries({ queryKey: workspaceKeys.logs(userId, variables.month) });
+      }
+      if (confirmed.length) void postUpdatedLogsToServiceWorker(userId, confirmed);
+      // Check-ins affect the monthly snapshot for the edited month(s) and the
+      // analytics range. Bootstrap carries no log data, so refetching it here
+      // only adds load without changing anything visible.
+      const affectedMonths = new Set([
+        variables.month,
+        ...confirmed.map((log) => log.date.slice(0, 7)),
+      ]);
+      for (const month of affectedMonths) {
+        void queryClient.invalidateQueries({
+          queryKey: workspaceKeys.snapshot(userId, month),
+        });
+      }
       void queryClient.invalidateQueries({
         queryKey: workspaceKeys.analytics(userId, 12),
       });
-      void queryClient.invalidateQueries({
-        queryKey: workspaceKeys.bootstrap(userId),
-      });
-      // Optimistic updates only live in memory. Refetch so the worker stores
-      // the server-confirmed check-ins for the next offline visit, too.
-      await queryClient.invalidateQueries({ queryKey: workspaceKeys.logs(userId, variables.month) });
     },
   });
 }

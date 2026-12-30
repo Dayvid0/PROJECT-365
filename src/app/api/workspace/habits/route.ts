@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { createHabitSchema } from "@/domain/validation";
 import { recordAction } from "@/server/platform-usage/collection";
 import { requireSession } from "@/server/dal/auth-guard";
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
       ...input,
       order: position,
     });
-    await recordAction(request, "habit_created");
+    after(() => recordAction(request, "habit_created"));
     return Response.json({ habit }, { status: 201 });
   } catch (error) {
     return routeErrorResponse(error);

@@ -11,6 +11,16 @@ const fixture = await vi.hoisted(async () => {
   return { dir, userId: "timing-test-user" };
 });
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+const afterTasks = vi.hoisted(() => [] as Array<(() => unknown) | Promise<unknown>>);
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: (task: (() => unknown) | Promise<unknown>) => {
+      afterTasks.push(task);
+    },
+  };
+});
 vi.mock("@/server/auth", () => ({
   auth: {
     api: {
@@ -114,6 +124,8 @@ describe("opt-in server timing", () => {
       { habitId: habit.id, date, status: 1, updatedAt },
     ]));
     expect(response.status).toBe(200);
+    const tasks = afterTasks.splice(0);
+    await Promise.all(tasks.map((task) => Promise.resolve(typeof task === "function" ? task() : task)));
 
     const names = traceOf(response).steps.map((step) => step.name);
     expect(names).toEqual(expect.arrayContaining([

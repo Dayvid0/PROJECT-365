@@ -7,6 +7,7 @@ import { WorkspaceQueryProvider } from "@/components/providers/query-provider";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
 import type { Habit, HabitLog, HabitLogEdit, HabitSchedule, ScheduleException } from "@/domain/types";
 import { getBrowserQueryClient } from "@/lib/query/query-client";
+import { CELEBRATION_EVENT, type CelebrationDetail } from "@/lib/rewards/celebrate";
 import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 import GridPage from "./page";
 
@@ -30,6 +31,7 @@ function openGrid(options: {
   prevLogs?: HabitLog[];
   readWhileOffline?: () => HabitLog[];
   waitForSave?: Promise<void>;
+  failSave?: boolean;
 } = {}) {
   let logs = options.logs ?? [];
   let exceptions: ScheduleException[] = [];
@@ -50,15 +52,27 @@ function openGrid(options: {
       const edits = JSON.parse(String(init.body)) as HabitLogEdit[];
       putRequests.push(edits);
       if (options.waitForSave) await options.waitForSave;
+      if (options.failSave) {
+        return Response.json({ error: { code: "REQUEST_FAILED", message: "Could not save." } }, { status: 400 });
+      }
+      const results: Array<{
+        key: string; habitId: string; date: string; occurrence: number;
+        outcome: "applied"; log: HabitLog;
+      }> = [];
       for (const edit of edits) {
         writes.push(edit);
         const index = logs.findIndex((log) => log.habitId === edit.habitId && log.date === edit.date &&
           (log.occurrence ?? 1) === (edit.occurrence ?? 1));
-        const next = { status: 0 as const, ...logs[index], ...edit };
+        const next = { status: 0 as const, ...logs[index], ...edit, version: (logs[index]?.version ?? 0) + 1 };
         if (index < 0) logs = [...logs, next];
         else logs = logs.map((log, i) => i === index ? next : log);
+        results.push({
+          key: `${next.date}_${next.habitId}_${next.occurrence ?? 1}`,
+          habitId: next.habitId, date: next.date, occurrence: next.occurrence ?? 1,
+          outcome: "applied", log: next,
+        });
       }
-      return Response.json({ saved: 1 });
+      return Response.json({ saved: results.length, results });
     }
     if (path === "/api/workspace/exceptions" && init?.method === "POST") {
       const { exception, clearBareMisses } = JSON.parse(String(init.body));
@@ -148,24 +162,70 @@ it("edits only the selected occurrence and aggregates both occurrences in the ce
   expect(third.cell).toHaveAccessibleName(cellName("Done"));
 });
 
-it("disables Close while a check-in saves and restores focus when the dialog closes", async () => {
+function listenForCelebrations() {
+  const celebrations: CelebrationDetail[] = [];
+  const listener = (event: Event) => {
+    celebrations.push((event as CustomEvent<CelebrationDetail>).detail);
+  };
+  window.addEventListener(CELEBRATION_EVENT, listener);
+  return {
+    celebrations,
+    stop: () => window.removeEventListener(CELEBRATION_EVENT, listener),
+  };
+}
+
+it("closes immediately while the check-in save is still in flight and restores focus", async () => {
   let finishSave!: () => void;
-  openGrid({ waitForSave: new Promise<void>((resolve) => { finishSave = resolve; }) });
+  const celebrations = listenForCelebrations();
+  try {
+    const { writes } = openGrid({ waitForSave: new Promise<void>((resolve) => { finishSave = resolve; }) });
+    const { cell, dialog } = await openCell("No log");
+    fireEvent.click(dialog.getByRole("button", { name: "Done" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Save check-in" }));
+
+    // The dialog closes, the celebration plays, and the grid updates optimistically
+    // before the delayed PUT resolves.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
+    await waitFor(() => expect(cell).toHaveFocus());
+    await waitFor(() => expect(cell).toHaveAccessibleName(cellName("Partial")));
+    expect(celebrations.celebrations).toEqual([{ emoji: "🔥", label: "Walk complete" }]);
+    expect(writes).toHaveLength(0);
+
+    finishSave();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ occurrence: 1, status: 1 });
+    expect(celebrations.celebrations).toEqual([{ emoji: "🔥", label: "Walk complete" }]);
+  } finally {
+    celebrations.stop();
+  }
+});
+
+it("does not celebrate partial saves or note-only edits", async () => {
+  const celebrations = listenForCelebrations();
+  try {
+    openGrid();
+    const { dialog } = await openCell("No log");
+    fireEvent.click(dialog.getByRole("button", { name: "Partial" }));
+    await save(dialog);
+    expect(celebrations.celebrations).toEqual([]);
+
+    const noteOnly = await reopenCell();
+    fireEvent.change(noteOnly.dialog.getByRole("textbox", { name: "Note" }), { target: { value: "Progress note" } });
+    await save(noteOnly.dialog);
+    expect(celebrations.celebrations).toEqual([]);
+  } finally {
+    celebrations.stop();
+  }
+});
+
+it("rolls back the optimistic check-in if a background save fails", async () => {
+  openGrid({ failSave: true });
   const { cell, dialog } = await openCell("No log");
-  const close = dialog.getByRole("button", { name: "Close" });
-  expect(close).toBeEnabled();
   fireEvent.click(dialog.getByRole("button", { name: "Done" }));
   fireEvent.click(dialog.getByRole("button", { name: "Save check-in" }));
-  try {
-    await waitFor(() => expect(dialog.getByRole("textbox", { name: "Note" })).toBeDisabled());
-    expect(close).toBeDisabled();
-  } finally {
-    finishSave();
-  }
-  // QA D10: completing the save auto-closes and returns focus to the cell.
+
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
-  await waitFor(() => expect(cell).toHaveFocus());
-  expect(cell).toHaveAccessibleName(cellName("Partial"));
+  await waitFor(() => expect(cell).toHaveAccessibleName(cellName("No log")));
 });
 
 it("blocks a same-tick double save while the first PUT is in flight", async () => {
@@ -185,10 +245,10 @@ it("blocks a same-tick double save while the first PUT is in flight", async () =
   // Let any queued microtasks run so an unguarded second save would surface.
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   expect(putRequests).toHaveLength(1);
-  expect(screen.getByRole("dialog", { name: "Walk" })).toBeInTheDocument();
-  finishSave();
+  // PR #6 closes the dialog immediately on the first save while the PUT is in flight.
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
-  expect(writes).toHaveLength(1);
+  finishSave();
+  await waitFor(() => expect(writes).toHaveLength(1));
   expect(putRequests).toHaveLength(1);
 });
 

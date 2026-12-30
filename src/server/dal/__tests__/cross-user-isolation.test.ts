@@ -15,6 +15,15 @@ const fixture = await vi.hoisted(async () => {
   };
 });
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: (task: (() => unknown) | Promise<unknown>) => {
+      void Promise.resolve(typeof task === "function" ? task() : task).catch(() => undefined);
+    },
+  };
+});
 vi.mock("@/server/auth", () => ({
   auth: {
     api: {
