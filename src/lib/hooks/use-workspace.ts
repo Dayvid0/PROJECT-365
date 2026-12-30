@@ -274,14 +274,20 @@ export function useUpsertLogs(userId: string) {
         await queryClient.invalidateQueries({ queryKey: workspaceKeys.logs(userId, variables.month) });
       }
       if (confirmed.length) void postUpdatedLogsToServiceWorker(userId, confirmed);
-      void queryClient.invalidateQueries({
-        queryKey: workspaceKeys.snapshot(userId, variables.month),
-      });
+      // Check-ins affect the monthly snapshot for the edited month(s) and the
+      // analytics range. Bootstrap carries no log data, so refetching it here
+      // only adds load without changing anything visible.
+      const affectedMonths = new Set([
+        variables.month,
+        ...confirmed.map((log) => log.date.slice(0, 7)),
+      ]);
+      for (const month of affectedMonths) {
+        void queryClient.invalidateQueries({
+          queryKey: workspaceKeys.snapshot(userId, month),
+        });
+      }
       void queryClient.invalidateQueries({
         queryKey: workspaceKeys.analytics(userId, 12),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: workspaceKeys.bootstrap(userId),
       });
     },
   });

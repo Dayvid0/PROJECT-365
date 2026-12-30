@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HabitLog, HabitLogEdit, UpsertLogResult } from "@/domain/types";
 import { workspaceKeys } from "@/lib/query/query-keys";
 import { useWorkspaceUIStore } from "@/stores/workspace-ui-store";
-import { useLogs, useUpsertLogs } from "./use-workspace";
+import { useAnalytics, useBootstrap, useLogs, useSnapshot, useUpsertLogs } from "./use-workspace";
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
@@ -118,6 +118,66 @@ describe("useUpsertLogs cache reconciliation", () => {
       (call[0] as { queryKey?: unknown } | undefined)?.queryKey
     );
     expect(invalidatedKeys).not.toContainEqual(workspaceKeys.logs(userId, month));
+    expect(invalidatedKeys).not.toContainEqual(workspaceKeys.bootstrap(userId));
+    expect(invalidatedKeys).toContainEqual(workspaceKeys.snapshot(userId, month));
+    expect(invalidatedKeys).toContainEqual(workspaceKeys.analytics(userId, 12));
+  });
+
+  it("refetches only the affected month snapshot and analytics, never bootstrap or other months", async () => {
+    const client = setup();
+    const otherMonth = "2026-11";
+    const confirmed: HabitLog = {
+      ...existing,
+      status: 1,
+      version: 2,
+      updatedAt: `${date}T09:15:00.000Z`,
+    };
+    client.setQueryData(workspaceKeys.logs(userId, month), { logs: [existing] });
+    client.setQueryData(workspaceKeys.bootstrap(userId), { pendingLogCount: 0 });
+    client.setQueryData(workspaceKeys.snapshot(userId, month), { snapshot: { month } });
+    client.setQueryData(workspaceKeys.snapshot(userId, otherMonth), { snapshot: { month: otherMonth } });
+    client.setQueryData(workspaceKeys.analytics(userId, 12), {
+      habits: [], logs: [], schedules: [], exceptions: [], months: [],
+    });
+    const reads: string[] = [];
+    api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/workspace/logs" && init?.method === "PUT") {
+        return { saved: 1, results: [resultFor(confirmed)] };
+      }
+      reads.push(path);
+      if (path.startsWith("/api/workspace/snapshots/")) return { snapshot: { month } };
+      if (path.startsWith("/api/workspace/analytics")) {
+        return { habits: [], logs: [], schedules: [], exceptions: [], months: [] };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const { result } = renderHook(() => ({
+      bootstrap: useBootstrap(userId),
+      snapshot: useSnapshot(userId, month),
+      otherSnapshot: useSnapshot(userId, otherMonth),
+      analytics: useAnalytics(userId, 12),
+      upsert: useUpsertLogs(userId),
+    }), { wrapper: wrapperFor(client) });
+    expect(reads).toEqual([]);
+
+    const edit: HabitLogEdit = {
+      habitId: existing.habitId, date, occurrence: 1, updatedAt: confirmed.updatedAt, status: 1, baseVersion: 1,
+    };
+    await act(async () => {
+      await result.current.upsert.mutateAsync({
+        month,
+        updates: [{ edit, log: { ...existing, ...edit } }],
+      });
+    });
+
+    await waitFor(() => expect(reads).toHaveLength(2));
+    expect([...reads].sort()).toEqual([
+      "/api/workspace/analytics?months=12",
+      `/api/workspace/snapshots/${month}`,
+    ].sort());
+    expect(reads).not.toContain("/api/workspace/bootstrap");
+    expect(reads.some((path) => path.includes(otherMonth))).toBe(false);
+    expect(reads.some((path) => path.startsWith("/api/workspace/logs?month="))).toBe(false);
   });
 
   it("posts confirmed rows to the service worker offline logs cache", async () => {
