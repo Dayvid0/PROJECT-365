@@ -232,6 +232,8 @@ interface LocalDraftMeta {
   serverDraftId: string | null;
   /** Server version of that autosaved draft row. */
   serverDraftVersion: number | null;
+  /** True only when the associated server row is confirmed to be a draft. */
+  serverDraftIsDraft: boolean;
   /** Content signature of the persisted local state. */
   signature: string | null;
 }
@@ -248,6 +250,7 @@ function parseDraftMeta(value: unknown): LocalDraftMeta {
     baseUpdatedAt: stringOrNull(record.baseUpdatedAt),
     serverDraftId: stringOrNull(record.serverDraftId),
     serverDraftVersion: numberOrNull(record.serverDraftVersion),
+    serverDraftIsDraft: record.serverDraftIsDraft === true,
     signature: stringOrNull(record.signature),
   };
 }
@@ -283,6 +286,7 @@ function contentSignature(state: ComposerState): string {
 function buildJournalDraftPayload(
   source: ComposerState,
   version: number | null,
+  baseUpdatedAt: string | null = null,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     entryDate: source.entryDate,
@@ -304,6 +308,7 @@ function buildJournalDraftPayload(
     isDraft: true,
   };
   if (version !== null) payload.version = version;
+  if (baseUpdatedAt) payload.baseUpdatedAt = baseUpdatedAt;
   return payload;
 }
 
@@ -385,6 +390,7 @@ function writeDraft(
       baseUpdatedAt: meta?.baseUpdatedAt ?? null,
       serverDraftId: meta?.serverDraftId ?? null,
       serverDraftVersion: meta?.serverDraftVersion ?? null,
+      serverDraftIsDraft: meta?.serverDraftIsDraft ?? false,
       signature: meta?.signature ?? null,
     };
     window.localStorage.setItem(
@@ -569,6 +575,8 @@ export interface JournalComposerProps {
   /** "sheet" hides card chrome and keeps the footer pinned. */
   variant?: "card" | "sheet";
   closeButtonRef?: RefObject<HTMLButtonElement | null>;
+  /** Changes force a fresh composer session (e.g. starting another New entry). */
+  sessionKey?: number | string;
 }
 
 export interface JournalComposerSheetProps {
@@ -583,6 +591,7 @@ export interface JournalComposerSheetProps {
   onSaved?: (entry: JournalEntry) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onJournalLocked?: () => void;
+  sessionKey?: number | string;
 }
 
 const SHEET_STYLE: CSSProperties = {
@@ -671,7 +680,7 @@ export function JournalComposer(props: JournalComposerProps) {
   }
   return (
     <JournalComposerInner
-      key={`${props.userId}:${entryId ?? "new"}:${baseKey}`}
+      key={`${props.userId}:${entryId ?? "new"}:${props.sessionKey ?? 0}:${baseKey}`}
       {...props}
     />
   );
@@ -796,6 +805,9 @@ function JournalComposerInner({
   /** Mutable mirrors of the draft session for the async autosave closure. */
   const serverDraftIdRef = useRef<string | null>(entryId);
   const serverDraftVersionRef = useRef<number | null>(entry?.version ?? null);
+  const serverDraftIsDraftRef = useRef<boolean>(
+    entryId !== null ? entry?.isDraft === true : false,
+  );
   const serverSignatureRef = useRef<string | null>(
     entryId && entry?.isDraft === true ? contentSignature(baseFromProps) : null,
   );
@@ -1043,6 +1055,8 @@ function JournalComposerInner({
       baseUpdatedAt: baseUpdatedAtRef.current,
       serverDraftId: draftSession ? serverDraftIdRef.current : null,
       serverDraftVersion: draftSession ? serverDraftVersionRef.current : null,
+      serverDraftIsDraft:
+        draftSession && Boolean(serverDraftIdRef.current) && serverDraftIsDraftRef.current,
       signature,
     };
   }
@@ -1059,20 +1073,33 @@ function JournalComposerInner({
       const { draft: restored, meta } = record;
       const { markJournalDone: restoredMark, ...restoredState } = restored;
       // Resume server-draft association so a remount (incl. after auto-lock)
-      // PATCHes the same draft row instead of creating a duplicate.
-      if (meta.serverDraftId) {
-        serverDraftIdRef.current = meta.serverDraftId;
-        setServerDraftId(meta.serverDraftId);
+      // PATCHes the same draft row instead of creating a duplicate. For a
+      // new-entry session only resume when the stored association is confirmed
+      // to be a draft — legacy records may point at a published entry.
+      const resumeServerDraft =
+        meta.serverDraftId !== null &&
+        (entryId !== null
+          ? meta.serverDraftId === entryId
+          : meta.serverDraftIsDraft === true);
+      if (resumeServerDraft) {
+        if (meta.serverDraftId) {
+          serverDraftIdRef.current = meta.serverDraftId;
+          setServerDraftId(meta.serverDraftId);
+        }
+        if (meta.serverDraftVersion !== null) {
+          serverDraftVersionRef.current = meta.serverDraftVersion;
+          setServerDraftVersion(meta.serverDraftVersion);
+        }
+        serverDraftIsDraftRef.current =
+          entryId !== null ? entry?.isDraft === true : true;
       }
-      if (meta.serverDraftVersion !== null) {
-        serverDraftVersionRef.current = meta.serverDraftVersion;
-        setServerDraftVersion(meta.serverDraftVersion);
-      }
-      if (meta.baseVersion !== null) {
-        baseVersionRef.current = meta.baseVersion;
-      }
-      if (meta.baseUpdatedAt !== null) {
-        baseUpdatedAtRef.current = meta.baseUpdatedAt;
+      if (entryId !== null || resumeServerDraft) {
+        if (meta.baseVersion !== null) {
+          baseVersionRef.current = meta.baseVersion;
+        }
+        if (meta.baseUpdatedAt !== null) {
+          baseUpdatedAtRef.current = meta.baseUpdatedAt;
+        }
       }
       if (statesEqual(restoredState, baseline)) {
         removeDraft(draftKey);
@@ -1114,6 +1141,21 @@ function JournalComposerInner({
     return () => window.clearTimeout(timeout);
   }, [draftKey, baseline, entryId, isDraftSession]);
 
+  // Clearing a new-entry draft detaches it from any previous server draft row,
+  // so typing again creates a fresh draft instead of PATCHing the old row.
+  useEffect(() => {
+    if (entryId !== null) return;
+    if (state.body.trim() !== "" || state.title.trim() !== "") return;
+    if (
+      serverDraftIdRef.current !== null ||
+      serverDraftVersionRef.current !== null ||
+      serverDraftIsDraftRef.current ||
+      serverSignatureRef.current !== null
+    ) {
+      detachNewEntryServerDraft();
+    }
+  }, [entryId, state.body, state.title]);
+
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -1134,7 +1176,11 @@ function JournalComposerInner({
     unlockValid,
     serverConfirmed: serverConfirmedLatest,
   });
+  /** Set by clearDraftState so a stale pending mirror effect cannot re-arm
+   * the unmount flush with the content that was just published/discarded. */
+  const draftClearedRef = useRef(false);
   useEffect(() => {
+    if (draftClearedRef.current) return;
     autosaveRef.current = {
       state,
       markJournalDone,
@@ -1280,7 +1326,11 @@ function JournalComposerInner({
     autosaveInFlightRef.current = true;
     if (mountedRef.current) setAutosaveInFlight(true);
     try {
-      const payload = buildJournalDraftPayload(snapshot.state, serverDraftVersionRef.current);
+      const payload = buildJournalDraftPayload(
+        snapshot.state,
+        serverDraftVersionRef.current,
+        serverDraftIdRef.current ? baseUpdatedAtRef.current : null,
+      );
       const result = serverDraftIdRef.current
         ? await updateDraft.mutateAsync({
             id: serverDraftIdRef.current,
@@ -1290,6 +1340,7 @@ function JournalComposerInner({
             payload as Parameters<typeof createDraft.mutateAsync>[0],
           );
       const saved = result && result.entry ? result.entry : null;
+      serverDraftIsDraftRef.current = saved ? saved.isDraft !== false : true;
       if (saved?.id) {
         // First POST of a brand-new entry: switch the session to the returned
         // server id + version WITHOUT touching the user's in-progress text.
@@ -1329,6 +1380,19 @@ function JournalComposerInner({
         autosaveHaltedRef.current = true;
         if (mountedRef.current) setAutosaveHalted(true);
       }
+      if (conflict) {
+        const meta = localMetaFor(signature, true);
+        if (
+          writeDraft(
+            draftKey,
+            { ...snapshot.state, markJournalDone: snapshot.markJournalDone },
+            meta,
+          ) &&
+          mountedRef.current
+        ) {
+          setLocalMirrorSignature(signature);
+        }
+      }
       if (mountedRef.current) setFailedSignature(signature);
       if (halted) onJournalLocked?.();
     } finally {
@@ -1364,6 +1428,7 @@ function JournalComposerInner({
   }, [autosavePending, currentSignature]);
 
   function updateState(patch: Partial<ComposerState>) {
+    draftClearedRef.current = false;
     setState((previous) => ({ ...previous, ...patch }));
     setSaveError(null);
   }
@@ -1598,7 +1663,10 @@ function JournalComposerInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- start dictation once when opened in voice mode
   }, [initialVoice, speechSupported]);
 
-  function buildPayload(versionOverride?: number): Record<string, unknown> {
+  function buildPayload(
+    versionOverride?: number,
+    asNew?: boolean,
+  ): Record<string, unknown> {
     const base = baseline;
     const payload: Record<string, unknown> = {
       entryDate: state.entryDate,
@@ -1638,10 +1706,12 @@ function JournalComposerInner({
     // OCC version: drafts use the live draft session version (after autosave
     // created the row the `entry` prop is stale); published edits use the
     // captured base version so a stale local copy hits the 409 conflict dialog.
-    const version =
-      versionOverride ??
-      (isDraftSession ? serverDraftVersion : baseVersionRef.current) ??
-      entry?.version;
+    // Saving as a brand-new entry never sends a version.
+    const version = asNew
+      ? undefined
+      : versionOverride ??
+        (isDraftSession ? serverDraftVersion : baseVersionRef.current) ??
+        entry?.version;
     if (version !== undefined) {
       payload.version = version;
     }
@@ -1658,8 +1728,30 @@ function JournalComposerInner({
     return payload;
   }
 
+  function detachNewEntryServerDraft() {
+    serverDraftIdRef.current = null;
+    serverDraftVersionRef.current = null;
+    serverDraftIsDraftRef.current = false;
+    serverSignatureRef.current = null;
+    baseVersionRef.current = null;
+    baseUpdatedAtRef.current = null;
+    autosaveHaltedRef.current = false;
+    if (mountedRef.current) {
+      setServerDraftId(null);
+      setServerDraftVersion(null);
+      setServerSignature(null);
+      setFailedSignature(null);
+      setAutosaveHalted(false);
+    }
+  }
+
   function clearDraftState() {
     removeDraft(draftKey);
+    // Stop the unmount/pagehide flush from resurrecting the draft we just
+    // published or discarded.
+    draftClearedRef.current = true;
+    autosaveRef.current = { ...autosaveRef.current, dirty: false };
+    if (entryId === null) detachNewEntryServerDraft();
     setRestoreNotice("none");
     setRestoreDiscardOpen(false);
   }
@@ -1672,7 +1764,11 @@ function JournalComposerInner({
     setPendingTemplateId(null);
   }
 
-  async function submit(options?: { versionOverride?: number; fromGuard?: boolean }) {
+  async function submit(options?: {
+    versionOverride?: number;
+    fromGuard?: boolean;
+    asNew?: boolean;
+  }) {
     if (inFlightRef.current || busy) return false;
     if (!dateValid) {
       setSaveError("Choose today or an earlier date for this entry.");
@@ -1696,9 +1792,9 @@ function JournalComposerInner({
     // An explicit Save/Publish from a draft session targets the autosaved draft
     // row when one exists — the `entry` prop may still be null for a brand-new
     // entry that autosave already persisted.
-    const targetId = entryId ?? serverDraftIdRef.current;
+    const targetId = options?.asNew ? null : entryId ?? serverDraftIdRef.current;
     try {
-      const payload = buildPayload(options?.versionOverride);
+      const payload = buildPayload(options?.versionOverride, options?.asNew);
       const result = targetId
         ? await updateEntry.mutateAsync({
             id: targetId,
@@ -1730,6 +1826,7 @@ function JournalComposerInner({
       }
       // This session is now a normal published entry: no more draft autosave.
       setPublishDone(true);
+      serverDraftIsDraftRef.current = false;
       if (saved?.id) {
         serverDraftIdRef.current = saved.id;
         setServerDraftId(saved.id);
@@ -1801,6 +1898,15 @@ function JournalComposerInner({
   }
 
   function keepMine() {
+    if (entryId === null) {
+      // A new-entry conflict belongs to some other server entry. Never
+      // overwrite it — detach and save the local text as a brand-new entry.
+      setConflict(null);
+      setGuardError(null);
+      detachNewEntryServerDraft();
+      void submit({ asNew: true });
+      return;
+    }
     const serverEntry = conflict?.serverEntry;
     setConflict(null);
     setGuardError(null);
@@ -1812,6 +1918,12 @@ function JournalComposerInner({
     const serverEntry = conflict?.serverEntry;
     setConflict(null);
     setGuardError(null);
+    if (entryId === null) {
+      // Never import another entry's server version into a new-entry session.
+      resetToBaseline(baseline);
+      setMarkJournalDone(markDoneBaseline);
+      return;
+    }
     if (!serverEntry) {
       setSaveError("Reload this entry to fetch the latest version.");
       return;
@@ -1829,9 +1941,13 @@ function JournalComposerInner({
       serverDraftIdRef.current = serverEntry.id;
       setServerDraftId(serverEntry.id);
     }
+    serverDraftIsDraftRef.current = serverEntry.isDraft === true;
     if (serverEntry.version !== undefined) {
       serverDraftVersionRef.current = serverEntry.version;
       setServerDraftVersion(serverEntry.version);
+    }
+    if (serverEntry.updatedAt) {
+      baseUpdatedAtRef.current = serverEntry.updatedAt;
     }
     const adopted = contentSignature(base);
     serverSignatureRef.current = adopted;
@@ -1915,13 +2031,15 @@ function JournalComposerInner({
       serverDraftIdRef.current = entryId;
       baseVersionRef.current = entry?.version ?? initialEntryVersionRef.current;
       baseUpdatedAtRef.current = entry?.updatedAt ?? initialEntryUpdatedAtRef.current;
+      serverDraftIsDraftRef.current = entry?.isDraft === true;
       setServerDraftId(entryId);
       const version = entry?.version ?? null;
       serverDraftVersionRef.current = version;
       setServerDraftVersion(version);
     }
-    // New draft sessions keep any server draft id/version already associated
-    // with this key so a later edit PATCHes the same row (no duplicate POST).
+    // For new-entry sessions resetToBaseline/clearDraftState already detached
+    // any previous server draft association, so a later edit starts a fresh
+    // draft instead of PATCHing the old row.
     const serverSig =
       entryId && entry?.isDraft === true ? contentSignature(baseline) : null;
     serverSignatureRef.current = serverSig;
@@ -1980,6 +2098,7 @@ function JournalComposerInner({
   }
 
   function toggleTodo(checked: boolean) {
+    draftClearedRef.current = false;
     setMarkJournalDone(checked);
     setSaveError(null);
   }
@@ -2041,6 +2160,7 @@ function JournalComposerInner({
     ? sortedTemplates.find((template) => template.id === pendingTemplateId) ?? null
     : null;
   const isEdit = Boolean(entryId);
+  const isNewEntryConflict = entryId === null;
 
   const fieldId = `${userId}-${entryId ?? "new"}-composer`;
   const titleId = `${fieldId}-title`;
@@ -2466,23 +2586,41 @@ function JournalComposerInner({
               </div>
             </div>
             <div className="flex min-w-0 flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={keepMine}
-                className="min-h-11 rounded-full bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] disabled:opacity-50"
-              >
-                Keep mine
-              </button>
-              <button
-                type="button"
-                disabled={busy || !conflict.serverEntry}
-                onClick={useServerVersion}
-                className={cn(CHIP_BASE, CHIP_IDLE)}
-              >
-                Use server version
-              </button>
+              {isNewEntryConflict ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={keepMine}
+                  className="min-h-11 rounded-full bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] disabled:opacity-50"
+                >
+                  Save mine as new entry
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={keepMine}
+                    className="min-h-11 rounded-full bg-[#F2C744] px-4 text-xs font-semibold text-[#1C1B18] disabled:opacity-50"
+                  >
+                    Keep mine
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !conflict.serverEntry}
+                    onClick={useServerVersion}
+                    className={cn(CHIP_BASE, CHIP_IDLE)}
+                  >
+                    Use server version
+                  </button>
+                </>
+              )}
             </div>
+            <p className="text-xs text-muted-foreground">
+              {isNewEntryConflict
+                ? "Your local text is not saved yet. It will be saved as a new entry without changing the existing entry."
+                : "Keep mine overwrites this entry with your version."}
+            </p>
           </section>
         ) : null}
 
@@ -2988,6 +3126,7 @@ export function JournalComposerSheet({
   onSaved,
   onDirtyChange,
   onJournalLocked,
+  sessionKey,
 }: JournalComposerSheetProps) {
   const [dirty, setDirty] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -3042,6 +3181,7 @@ export function JournalComposerSheet({
             onClose={() => onOpenChange(false)}
             variant="sheet"
             closeButtonRef={closeRef}
+            sessionKey={sessionKey}
           />
         </div>
       </DialogContent>

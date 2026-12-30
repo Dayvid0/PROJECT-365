@@ -801,6 +801,7 @@ export const updateJournalEntrySchema = z.object({
   isDraft: z.boolean().optional(),
   unlockAt: z.string().datetime({ offset: true }).nullable().optional(),
   version: z.number().int().min(1).optional(),
+  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
   markJournalDone: z.boolean().optional(),
 }).strict().refine((v) => Object.keys(v).length > 0, "No changes supplied.");
 

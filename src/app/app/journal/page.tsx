@@ -399,6 +399,7 @@ export default function JournalPage() {
 
   const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null);
   const [futureLetterMode, setFutureLetterMode] = useState(false);
+  const [composerSession, setComposerSession] = useState(0);
   const focusMode = useWorkspaceUIStore((state) => state.journalFocusMode);
   const setJournalFocusMode = useWorkspaceUIStore((state) => state.setJournalFocusMode);
   const [composerDirty, setComposerDirty] = useState(false);
@@ -677,8 +678,15 @@ export default function JournalPage() {
   }, [userId]);
 
   const startNewEntry = useCallback(() => {
-    changeEntry(null);
-  }, [changeEntry]);
+    const apply = () => {
+      setSelectedEntry(null);
+      setFutureLetterMode(false);
+      setComposerSession((current) => current + 1);
+    };
+    const controller = composerController.current;
+    if (controller) controller.requestChange(apply);
+    else apply();
+  }, []);
 
   const handleComposerClose = useCallback(() => {
     setSelectedEntry(null);
@@ -715,6 +723,7 @@ export default function JournalPage() {
       setViewerEntryId(entry.id);
       return;
     }
+    if (entry === null) setComposerSession((current) => current + 1);
     setSelectedEntry(entry);
     setFutureLetterMode(false);
     setMobileComposerOneLine(false);
@@ -914,6 +923,7 @@ export default function JournalPage() {
               setMobileComposerVoice(false);
             }}
             onJournalLocked={handleJournalLocked}
+            sessionKey={composerSession}
           />
           <MobileSearchFiltersSheet
             userId={userId}
@@ -1413,6 +1423,7 @@ export default function JournalPage() {
             onSaveStatusChange={handleSaveStatusChange}
             onJournalLocked={handleJournalLocked}
             variant="card"
+            sessionKey={composerSession}
           />
         </div>
 

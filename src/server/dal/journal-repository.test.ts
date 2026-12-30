@@ -73,6 +73,7 @@ const userIds = [
   "repo-draft-b",
   "repo-draft-c",
   "repo-draft-publish",
+  "repo-draft-occ",
   "repo-sealed-list-a",
   "repo-sealed-list-b",
   "repo-reschedule-a",
@@ -1191,6 +1192,53 @@ describe("server draft autosave invariants", () => {
     expect(updated.isDraft).toBe(false);
     expect(updated.body).toBe("Explicit edit");
     expect(updated.version).toBe(2);
+  });
+
+  it("rejects a stale draft autosave from another device using baseUpdatedAt", async () => {
+    const user = "repo-draft-occ";
+    const draft = await journalRepository.create(user, {
+      entryDate: "2026-07-03",
+      body: "Device A initial text",
+      isDraft: true,
+    });
+    // Device B saves first from the base it loaded.
+    const deviceB = await journalRepository.update(user, draft.id, {
+      version: draft.version,
+      body: "Device B text",
+      isDraft: true,
+      baseUpdatedAt: draft.updatedAt,
+    });
+    expect(deviceB.body).toBe("Device B text");
+    expect(deviceB.updatedAt).not.toBe(draft.updatedAt);
+
+    // Device A still holds the original updatedAt: stale write must conflict
+    // and leave Device B's text untouched.
+    const conflict = await journalRepository
+      .update(user, draft.id, {
+        version: draft.version,
+        body: "Device A follow-up",
+        isDraft: true,
+        baseUpdatedAt: draft.updatedAt,
+      })
+      .catch((error: unknown) => error);
+    expect(conflict).toBeInstanceOf(VersionConflictError);
+    expect((conflict as VersionConflictError).serverEntry).toMatchObject({
+      id: draft.id,
+      body: "Device B text",
+      isDraft: true,
+    });
+    const after = await journalRepository.get(user, draft.id);
+    expect(after.body).toBe("Device B text");
+    expect(after.updatedAt).toBe(deviceB.updatedAt);
+
+    // A client that has the latest updatedAt can still save.
+    const retried = await journalRepository.update(user, draft.id, {
+      version: draft.version,
+      body: "Device A follow-up",
+      isDraft: true,
+      baseUpdatedAt: deviceB.updatedAt,
+    });
+    expect(retried.body).toBe("Device A follow-up");
   });
 
   it("draft→draft autosave creates no version snapshot and does not bump the version", async () => {

@@ -237,6 +237,7 @@ it("new entry: typing autosaves a draft (POST isDraft) then PATCHes the same dra
     path: "/api/workspace/journal",
     payload: { isDraft: true, body: "Autosaved draft body" },
   });
+  expect(first[0]!.payload.baseUpdatedAt).toBeUndefined();
 
   // Second edit PATCHes the returned draft id — no second create, no publish.
   fill("Journal entry", "Second edit of the draft");
@@ -245,7 +246,11 @@ it("new entry: typing autosaves a draft (POST isDraft) then PATCHes the same dra
   expect(all).toHaveLength(2);
   expect(all[1]).toMatchObject({
     path: "/api/workspace/journal/new",
-    payload: { isDraft: true, body: "Second edit of the draft" },
+    payload: {
+      isDraft: true,
+      body: "Second edit of the draft",
+      baseUpdatedAt: entry.updatedAt,
+    },
   });
   expect(writes.filter((write) => write.payload.isDraft !== true)).toEqual([]);
   expect(field("Journal entry")).toHaveValue("Second edit of the draft");
@@ -293,6 +298,39 @@ it("a version conflict (409) halts autosave and never overwrites the server copy
   const afterConflict = writes.length;
   // Autosave is halted: further typing must not send anything.
   fill("Journal entry", "Conflicting draft body, typed again");
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(writes.length).toBe(afterConflict);
+});
+
+it("draft autosave sends baseUpdatedAt and halts on a multi-device 409 while keeping the local draft", async () => {
+  await showJournalNoOpen();
+  await openNewComposer();
+  fill("Journal entry", "Device A initial text");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  conflictWrite = true;
+  fill("Journal entry", "Device A follow-up");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Not saved"), AUTOSAVE_WAIT);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toMatchObject({
+    path: "/api/workspace/journal/new",
+    payload: {
+      isDraft: true,
+      body: "Device A follow-up",
+      version: 1,
+      baseUpdatedAt: entry.updatedAt,
+    },
+  });
+  // User text is preserved in the editor and in the local draft record.
+  expect(field("Journal entry")).toHaveValue("Device A follow-up");
+  await waitFor(() => {
+    const raw = window.localStorage.getItem(draftRecordKey(null));
+    expect(raw).toBeTruthy();
+    expect(JSON.parse(raw!).state.body).toBe("Device A follow-up");
+  });
+  // Autosave is halted: further edits do not overwrite the server copy.
+  const afterConflict = writes.length;
+  fill("Journal entry", "Device A follow-up again");
   await new Promise((resolve) => setTimeout(resolve, 1500));
   expect(writes.length).toBe(afterConflict);
 });
@@ -363,7 +401,12 @@ it("an existing server draft autosaves with PATCH isDraft and publishes with isD
   expect(draftWrites()).toHaveLength(1);
   expect(draftWrites()[0]).toMatchObject({
     path: `/api/workspace/journal/${DRAFT_ENTRY.id}`,
-    payload: { isDraft: true, body: "Existing draft, edited", version: 1 },
+    payload: {
+      isDraft: true,
+      body: "Existing draft, edited",
+      version: 1,
+      baseUpdatedAt: DRAFT_ENTRY.updatedAt,
+    },
   });
 
   // Explicit publish remains available for a valid autosaved draft.
@@ -836,6 +879,119 @@ it("mobile composer sheet hides page chrome in focus mode, keeps Exit and status
   ).toBeInTheDocument();
   expect(sheet.getByLabelText("Journal entry")).toHaveValue("Mobile focus draft");
   expect(sheet.getByRole("status")).toBeVisible();
+});
+
+it("publishing a new entry does not resurrect a local draft or overwrite it on the next New entry", async () => {
+  await showJournalNoOpen();
+  await openNewComposer();
+  fill("Journal entry", "Publish this new entry");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  fireEvent.click(screen.getByRole("button", { name: "Publish entry" }));
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Saved"), AUTOSAVE_WAIT);
+  await waitFor(() => expect(window.localStorage.getItem(draftRecordKey(null))).toBeNull());
+
+  fireEvent.click(screen.getByRole("button", { name: "New entry" }));
+  expect(field("Journal entry")).toHaveValue("");
+  fill("Journal entry", "Fresh entry after publish");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  const drafts = draftWrites();
+  expect(drafts[drafts.length - 1]).toMatchObject({
+    path: "/api/workspace/journal",
+    payload: { isDraft: true, body: "Fresh entry after publish" },
+  });
+  expect(writes.some((write) => write.path === "/api/workspace/journal/new" && write.payload.isDraft === true)).toBe(false);
+});
+
+it("clearing a new-entry draft then typing creates a new draft instead of PATCHing the old row", async () => {
+  await showJournalNoOpen();
+  await openNewComposer();
+  fill("Journal entry", "First autosaved draft");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  fill("Journal entry", "");
+  fill("Journal entry", "Fresh after clearing");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  const drafts = draftWrites();
+  expect(drafts).toHaveLength(2);
+  expect(drafts[1]).toMatchObject({
+    path: "/api/workspace/journal",
+    payload: { isDraft: true, body: "Fresh after clearing" },
+  });
+});
+
+it("clicking New entry while already in a new-entry draft session starts a fresh draft after discard", async () => {
+  await showJournalNoOpen();
+  await openNewComposer();
+  fill("Journal entry", "Old draft row");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  fireEvent.click(screen.getByRole("button", { name: "New entry" }));
+  const prompt = within(await screen.findByRole("dialog", { name: "Unsaved journal changes" }));
+  fireEvent.click(prompt.getByRole("button", { name: "Discard" }));
+  expect(field("Journal entry")).toHaveValue("");
+
+  fill("Journal entry", "Fresh after new entry discard");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  const drafts = draftWrites();
+  expect(drafts).toHaveLength(2);
+  expect(drafts[1]).toMatchObject({
+    path: "/api/workspace/journal",
+    payload: { isDraft: true, body: "Fresh after new entry discard" },
+  });
+});
+
+it("restoring a legacy local draft never PATCHes a previously associated published entry", async () => {
+  seedLocalDraft(null, "Legacy local text", {
+    baseVersion: 2,
+    baseUpdatedAt: entry.updatedAt,
+    serverDraftId: "published-one",
+    serverDraftVersion: 3,
+    signature: null,
+  });
+  await showJournalNoOpen();
+  expect(await screen.findByText("Draft restored from this device.")).toBeInTheDocument();
+  expect(field("Journal entry")).toHaveValue("Legacy local text");
+
+  fill("Journal entry", "Legacy local text edited");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  const drafts = draftWrites();
+  expect(drafts).toHaveLength(1);
+  expect(drafts[0]).toMatchObject({
+    path: "/api/workspace/journal",
+    payload: { isDraft: true, body: "Legacy local text edited" },
+  });
+  expect(writes.some((write) => write.path === "/api/workspace/journal/published-one")).toBe(false);
+});
+
+it("new-entry conflict offers saving local text as a new entry without overwriting the server entry", async () => {
+  await showJournalNoOpen();
+  await openNewComposer();
+  fill("Journal entry", "My local conflict text");
+  await waitFor(() => expect(composerStatus()).toHaveTextContent("Draft saved"), AUTOSAVE_WAIT);
+
+  conflictWrite = true;
+  fireEvent.click(screen.getByRole("button", { name: "Publish entry" }));
+  expect(await screen.findByText("Version conflict")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save mine as new entry" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Use server version" })).not.toBeInTheDocument();
+
+  conflictWrite = false;
+  fireEvent.click(screen.getByRole("button", { name: "Save mine as new entry" }));
+  await waitFor(() =>
+    expect(writes.some((write) => write.payload.isDraft === false)).toBe(true),
+  );
+  const published = writes.filter((write) => write.payload.isDraft === false);
+  expect(published[published.length - 1]).toMatchObject({
+    path: "/api/workspace/journal",
+    payload: { isDraft: false, body: "My local conflict text" },
+  });
+  expect(published[published.length - 1]!.payload.version).toBeUndefined();
+  expect(writes.some((write) => write.path === `/api/workspace/journal/${entry.id}`)).toBe(false);
 });
 
 it("mobile Escape closes the composer sheet first, keeps focus mode with an Exit control, and a second Escape exits", async () => {

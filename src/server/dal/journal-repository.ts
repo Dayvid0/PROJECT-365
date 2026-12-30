@@ -730,6 +730,16 @@ export class JournalRepository {
     if (patch.version !== undefined && patch.version !== existing.version) {
       throw new VersionConflictError(existing);
     }
+    // Drafts keep a stable version across autosaves, so `version` alone cannot
+    // detect a second device updating the same draft. When the client sends the
+    // `updatedAt` it last saw, reject the stale write instead of silently
+    // overwriting newer draft text.
+    if (patch.baseUpdatedAt !== undefined) {
+      const baseMs = new Date(patch.baseUpdatedAt).getTime();
+      if (baseMs !== existingRow.updatedAt.getTime()) {
+        throw new VersionConflictError(existing);
+      }
+    }
     const now = new Date();
     // A sealed letter is immutable until it opens: only the dedicated
     // reschedule operation and delete may modify it.
