@@ -28,6 +28,7 @@ vi.mock("@/server/auth", () => ({
 
 import { GET as readLogs, PUT as saveLogs } from "@/app/api/workspace/logs/route";
 import { WORKSPACE_SCOPE_HEADER } from "@/domain/offline";
+import { addDays, latestAllowedLogDate } from "@/domain/schedule";
 import type { HabitLog, UpsertLogResult } from "@/domain/types";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { db, libsqlClient, users } from "@/server/db";
@@ -124,11 +125,14 @@ describe("habit log versioning and conflict outcomes", () => {
     expect(stored).toBeLessThanOrEqual(Date.now() + 6 * 60_000);
   });
 
-  it("rejects future-dated logs beyond tomorrow in the user's timezone", async () => {
+  it("rejects future-dated logs beyond today in the user's timezone", async () => {
+    const today = latestAllowedLogDate("Africa/Kampala");
+    const tomorrow = addDays(today, 1);
+    const accepted = await put([{ habitId, date: today, occurrence: 1, status: 1, updatedAt: new Date().toISOString() }]);
+    expect(accepted.status).toBe(200);
+    const near = await put([{ habitId, date: tomorrow, occurrence: 1, status: 1, updatedAt: new Date().toISOString() }]);
+    expect(near.status).toBe(400);
     const far = await put([{ habitId, date: "2099-01-01", occurrence: 1, status: 1, updatedAt: "2026-12-05T08:00:00.000Z" }]);
     expect(far.status).toBe(400);
-    const plus2 = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
-    const near = await put([{ habitId, date: plus2, occurrence: 1, status: 1, updatedAt: new Date().toISOString() }]);
-    expect(near.status).toBe(400);
   });
 });

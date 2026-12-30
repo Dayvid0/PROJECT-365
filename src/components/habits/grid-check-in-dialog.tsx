@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { statusFromValue } from "@/domain/calculations";
-import { latestAllowedLogDate, scheduledOpportunitiesForRange, scheduleVersionForDate } from "@/domain/schedule";
+import { scheduledOpportunitiesForRange, scheduleVersionForDate } from "@/domain/schedule";
 import type { Habit, HabitLog, HabitLogEdit, HabitSchedule, HabitStatus, ScheduleException } from "@/domain/types";
 import { useExternalClock } from "@/lib/hooks/use-external-clock";
 import { useLocalTimer, type TimerState } from "@/lib/hooks/use-local-timer";
@@ -20,9 +20,10 @@ type CheckInFields = Omit<HabitLogEdit, "habitId" | "date" | "occurrence" | "upd
 type Selection = { habit: Habit; date: string };
 
 export function GridCheckInDialog({
-  userId, selection, logs, schedules, exceptions, opener, fallbackFocus, onClose,
+  userId, today, selection, logs, schedules, exceptions, opener, fallbackFocus, onClose,
 }: {
   userId: string;
+  today?: string;
   selection: Selection | null;
   logs: HabitLog[];
   schedules: HabitSchedule[];
@@ -55,6 +56,7 @@ export function GridCheckInDialog({
             key={`${habit.id}:${date}`}
             habit={habit}
             date={date}
+            today={today}
             logs={logs.filter((log) => log.habitId === habit.id && log.date === date)}
             schedules={schedules.filter((schedule) => schedule.habitId === habit.id)}
             exceptions={exceptions.filter((entry) => entry.habitId === habit.id && entry.startDate <= date && date <= entry.endDate)}
@@ -62,8 +64,7 @@ export function GridCheckInDialog({
             online={online}
             syncing={pending.some(({ log }) => log.habitId === habit.id && log.date === date)}
             onSave={(occurrence, fields, previous) => {
-              const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-              if (date > latestAllowedLogDate(deviceTimezone)) {
+              if (today && date > today) {
                 toast.error("You can't check in a future date yet.");
                 return false;
               }
@@ -94,8 +95,9 @@ export function GridCheckInDialog({
 }
 
 function GridDayEditor({
-  habit, date, logs, schedules, exceptions, busy, online, syncing, onSave, onRemove, onExcuse, onUnexcuse, onClose,
+  habit, date, today, logs, schedules, exceptions, busy, online, syncing, onSave, onRemove, onExcuse, onUnexcuse, onClose,
 }: Selection & {
+  today?: string;
   logs: HabitLog[];
   schedules: HabitSchedule[];
   exceptions: ScheduleException[];
@@ -121,7 +123,8 @@ function GridDayEditor({
   const oneDaySkip = exceptions.find((item) => item.kind === "skip" && item.startDate === date && item.endDate === date);
   const status = gridDayStatus(scheduled, logs);
   const completed = scheduled.filter((number) => logByOccurrence.get(number)?.status === 1).length;
-  const canChangeDay = online && !syncing && !busy;
+  const future = Boolean(today && date > today);
+  const canChangeDay = !future && online && !syncing && !busy;
   const schedule = scheduleVersionForDate(schedules, date);
   // An older day uses the goal from its own schedule, not today's updated goal.
   const tracking = {

@@ -265,7 +265,8 @@ function TodaySchedule({ now }: { now: number }) {
             variant="ghost"
             size="icon-sm"
             aria-label="Next day"
-            onClick={() => setManualDate(addDays(date, 1))}
+            disabled={date >= accountToday}
+            onClick={() => { if (date < accountToday) setManualDate(addDays(date, 1)); }}
           >
             <ChevronRight />
           </Button>
@@ -617,8 +618,9 @@ function TodaySchedule({ now }: { now: number }) {
             <button
               type="button"
               aria-label="Next day"
-              onClick={() => setManualDate(addDays(date, 1))}
-              className="flex size-11 items-center justify-center rounded-full border border-border/70 bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308]"
+              disabled={date >= accountToday}
+              onClick={() => { if (date < accountToday) setManualDate(addDays(date, 1)); }}
+              className="flex size-11 items-center justify-center rounded-full border border-border/70 bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EAB308] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-card"
             >
               <ChevronRight className="size-5" aria-hidden="true" />
             </button>
@@ -801,6 +803,7 @@ function TodaySchedule({ now }: { now: number }) {
 
       <GridCheckInDialog
         userId={userId}
+        today={accountToday}
         selection={cell}
         logs={logs}
         schedules={schedules}

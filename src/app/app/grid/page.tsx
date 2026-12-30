@@ -51,7 +51,7 @@ export default function GridPage() {
   const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash, () => "");
   const selectedDate = gridDateFromHash(hash);
   const now = useExternalClock(60_000);
-  const today = now === null || !user ? undefined : localDateForInstant(new Date(now), user.timezone, 0);
+  const today = now === null ? undefined : localDateForInstant(new Date(now), user?.timezone ?? "UTC", 0);
   const month = manualMonth ?? (selectedDate ?? today)?.slice(0, 7) ?? "";
   const { logs, isLoading: logsLoading, isError: logsError, refetch: refetchLogs } = useLogs(userId, month, Boolean(month));
   // Previous month's logs distinguish in-use habits from long-abandoned
@@ -144,6 +144,7 @@ export default function GridPage() {
           <HabitGridTable
             month={month}
             weekStartsOn={weekStartsOn}
+            today={today}
             habits={monthHabits}
             logs={logs}
             schedules={schedules}
@@ -176,6 +177,7 @@ export default function GridPage() {
       )}
       <GridCheckInDialog
         userId={userId}
+        today={today}
         selection={cell && selectedHabit ? { habit: selectedHabit, date: cell.date } : null}
         logs={logs} schedules={schedules} exceptions={exceptions}
         opener={opener} fallbackFocus={heading} onClose={() => setCell(null)}
