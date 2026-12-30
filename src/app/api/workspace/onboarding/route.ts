@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { onboardingModeSchema } from "@/domain/validation";
 import { recordAction } from "@/server/platform-usage/collection";
 import { requireSession } from "@/server/dal/auth-guard";
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
       mode,
       weekStartsOn
     );
-    if (newlyCompleted) await recordAction(request, "onboarding_completed");
+    if (newlyCompleted) after(() => recordAction(request, "onboarding_completed"));
     return Response.json({ habits });
   } catch (error) {
     return routeErrorResponse(error);

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import {
   weeklyNoteSchema,
   weeklyReviewQuerySchema,
@@ -35,7 +36,7 @@ export async function PUT(request: Request) {
       input.week,
       input.note
     );
-    if (input.note) await recordAction(request, "weekly_review_completed");
+    if (input.note) after(() => recordAction(request, "weekly_review_completed"));
     return Response.json({ weekStart, note: input.note || null });
   } catch (error) {
     return routeErrorResponse(error);
