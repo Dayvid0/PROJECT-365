@@ -30,6 +30,7 @@ function openGrid(options: {
   prevLogs?: HabitLog[];
   readWhileOffline?: () => HabitLog[];
   waitForSave?: Promise<void>;
+  failSave?: boolean;
 } = {}) {
   let logs = options.logs ?? [];
   let exceptions: ScheduleException[] = [];
@@ -47,6 +48,9 @@ function openGrid(options: {
     }
     if (path === "/api/workspace/logs" && init?.method === "PUT") {
       if (options.waitForSave) await options.waitForSave;
+      if (options.failSave) {
+        return Response.json({ error: { code: "REQUEST_FAILED", message: "Could not save." } }, { status: 400 });
+      }
       for (const edit of JSON.parse(String(init.body)) as HabitLogEdit[]) {
         writes.push(edit);
         const index = logs.findIndex((log) => log.habitId === edit.habitId && log.date === edit.date &&
@@ -145,24 +149,32 @@ it("edits only the selected occurrence and aggregates both occurrences in the ce
   expect(third.cell).toHaveAccessibleName(cellName("Done"));
 });
 
-it("disables Close while a check-in saves and restores focus when the dialog closes", async () => {
+it("closes immediately while the check-in save is still in flight and restores focus", async () => {
   let finishSave!: () => void;
-  openGrid({ waitForSave: new Promise<void>((resolve) => { finishSave = resolve; }) });
+  const { writes } = openGrid({ waitForSave: new Promise<void>((resolve) => { finishSave = resolve; }) });
   const { cell, dialog } = await openCell("No log");
-  const close = dialog.getByRole("button", { name: "Close" });
-  expect(close).toBeEnabled();
   fireEvent.click(dialog.getByRole("button", { name: "Done" }));
   fireEvent.click(dialog.getByRole("button", { name: "Save check-in" }));
-  try {
-    await waitFor(() => expect(dialog.getByRole("textbox", { name: "Note" })).toBeDisabled());
-    expect(close).toBeDisabled();
-  } finally {
-    finishSave();
-  }
-  // QA D10: completing the save auto-closes and returns focus to the cell.
+
+  // The dialog closes and the grid updates optimistically before the delayed PUT resolves.
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
   await waitFor(() => expect(cell).toHaveFocus());
-  expect(cell).toHaveAccessibleName(cellName("Partial"));
+  await waitFor(() => expect(cell).toHaveAccessibleName(cellName("Partial")));
+  expect(writes).toHaveLength(0);
+
+  finishSave();
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toMatchObject({ occurrence: 1, status: 1 });
+});
+
+it("rolls back the optimistic check-in if a background save fails", async () => {
+  openGrid({ failSave: true });
+  const { cell, dialog } = await openCell("No log");
+  fireEvent.click(dialog.getByRole("button", { name: "Done" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Save check-in" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
+  await waitFor(() => expect(cell).toHaveAccessibleName(cellName("No log")));
 });
 
 it("uses the scheduled target, and changing a note does not rewrite the count", async () => {
