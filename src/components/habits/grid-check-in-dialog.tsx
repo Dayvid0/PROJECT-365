@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent, type RefObject } from "react";
+import { useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -252,6 +252,7 @@ function CheckInForm({
 }) {
   const id = useId();
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const saving = useRef(false);
   const measured = habit.kind !== "check_in";
   const timer = habit.kind === "timer";
   const amount = draft.amount ?? (log?.value == null ? "" : String(log.value));
@@ -266,12 +267,25 @@ function CheckInForm({
   const noteEdit = draft.note !== undefined && note.trim() !== (log?.note ?? "") ? { note: note.trim() || null } : {};
   const ready = (changedStatus || changedAmount || "note" in noteEdit) && status !== undefined && (!changedAmount || validAmount);
 
+  async function save(fields: CheckInFields): Promise<boolean> {
+    // Synchronous in-flight guard: React has not re-rendered `busy` yet when
+    // two saves land in the same tick, so block the second one here. The timer
+    // Finish path shares this guard with the form Save submit.
+    if (saving.current) return false;
+    saving.current = true;
+    try {
+      return await onSave(fields);
+    } finally {
+      saving.current = false;
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || busy) return;
+    if (!ready || busy || saving.current) return;
     const statusEdit = changedStatus || changedAmount ? { status } : {};
     const valueEdit = changedAmount ? { value, unit: timer ? "seconds" : habit.unit ?? log?.unit ?? null } : {};
-    void onSave({ ...statusEdit, ...valueEdit, ...noteEdit });
+    void save({ ...statusEdit, ...valueEdit, ...noteEdit });
   }
 
   return (
@@ -291,7 +305,7 @@ function CheckInForm({
             </p>
             {timer && (
               <TimerControls habitId={habit.id} date={date} occurrence={occurrence} busy={busy} finish={
-                (seconds, startedAt, endedAt) => onSave({
+                (seconds, startedAt, endedAt) => save({
                   ...noteEdit, value: seconds, status: statusFromValue(habit, seconds), unit: "seconds", source: "timer", startedAt, endedAt,
                 })
               } />

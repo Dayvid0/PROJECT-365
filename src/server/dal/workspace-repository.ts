@@ -47,6 +47,7 @@ import type {
   UpsertLogsInput,
 } from "@/domain/validation";
 import { db, type DbExecutor } from "@/server/db";
+import { timed } from "@/server/timing";
 import {
   accounts,
   calendarEvents,
@@ -421,16 +422,18 @@ async function listLogsForMonth(
   month: string,
   executor: DbExecutor = db
 ): Promise<HabitLog[]> {
-  const rows = await executor
-    .select()
-    .from(habitLogs)
-    .where(
-      and(
-        eq(habitLogs.userId, userId),
-        gte(habitLogs.date, `${month}-01`),
-        lte(habitLogs.date, `${month}-31`)
+  const rows = await timed("db:listLogsForMonth", () =>
+    executor
+      .select()
+      .from(habitLogs)
+      .where(
+        and(
+          eq(habitLogs.userId, userId),
+          gte(habitLogs.date, `${month}-01`),
+          lte(habitLogs.date, `${month}-31`)
+        )
       )
-    );
+  );
   return rows.map(toLog);
 }
 
@@ -726,13 +729,15 @@ export const workspaceRepository = {
 
   async getBootstrap(userId: string): Promise<BootstrapData> {
     const [user, habitList, exceptionList, reminderList] = await Promise.all([
-      getProfile(userId),
-      listHabits(userId),
-      listExceptions(userId),
-      listReminders(userId),
+      timed("db:getProfile", () => getProfile(userId)),
+      timed("db:listHabits", () => listHabits(userId)),
+      timed("db:listExceptions", () => listExceptions(userId)),
+      timed("db:listReminders", () => listReminders(userId)),
     ]);
     const today = localDateForInstant(new Date(), user.timezone, 0);
-    const scheduleList = await schedulesWithCarryover(userId, today, habitList, user.timezone);
+    const scheduleList = await timed("db:schedulesWithCarryover", () =>
+      schedulesWithCarryover(userId, today, habitList, user.timezone)
+    );
 
     return {
       user,
@@ -888,7 +893,7 @@ export const workspaceRepository = {
   },
 
   async upsertLogs(userId: string, logs: UpsertLogsInput): Promise<{ completed: number; results: UpsertLogResult[] }> {
-    const timezone = await getUserTimezone(userId);
+    const timezone = await timed("db:getUserTimezone", () => getUserTimezone(userId));
     const latestAllowed = latestAllowedLogDate(timezone);
     for (const log of logs) {
       if (log.date > latestAllowed) {
@@ -897,10 +902,12 @@ export const workspaceRepository = {
     }
     return db.transaction(async (tx) => {
       const habitIds = [...new Set(logs.map((log) => log.habitId))];
-      const ownedRows = await tx
-        .select()
-        .from(habits)
-        .where(and(eq(habits.userId, userId), inArray(habits.id, habitIds)));
+      const ownedRows = await timed("db:upsertLogs:selectHabits", () =>
+        tx
+          .select()
+          .from(habits)
+          .where(and(eq(habits.userId, userId), inArray(habits.id, habitIds)))
+      );
       if (ownedRows.length !== habitIds.length) {
         throw new ValidationError("One or more habits are not available for this account.");
       }
@@ -919,10 +926,12 @@ export const workspaceRepository = {
       for (let index = 0; index < writes.length; index += 50) {
         const batch = writes.slice(index, index + 50);
         const keys = batch.map(({ habitId, date, occurrence }) => sql`(${habitId}, ${date}, ${occurrence ?? 1})`);
-        const existing = await tx.select().from(habitLogs).where(and(
-          eq(habitLogs.userId, userId),
-          sql`(${habitLogs.habitId}, ${habitLogs.date}, ${habitLogs.occurrence}) IN (VALUES ${sql.join(keys, sql`, `)})`,
-        ));
+        const existing = await timed("db:upsertLogs:selectExistingBatch", () =>
+          tx.select().from(habitLogs).where(and(
+            eq(habitLogs.userId, userId),
+            sql`(${habitLogs.habitId}, ${habitLogs.date}, ${habitLogs.occurrence}) IN (VALUES ${sql.join(keys, sql`, `)})`,
+          ))
+        );
         const previous = new Map(existing.map((row) => [logKey(row), row]));
         const appliedRows: Array<{
           log: UpsertLogsInput[number];
@@ -1002,49 +1011,56 @@ export const workspaceRepository = {
         }
 
         if (appliedRows.length) {
-          await tx.insert(habitLogs).values(
-            appliedRows.map((row) => ({
-              id: row.id,
-              userId,
-              habitId: row.log.habitId,
-              date: row.log.date,
-              status: row.status,
-              occurrence: row.log.occurrence ?? 1,
-              value: row.value,
-              unit: row.unit,
-              note: row.note,
-              source: row.source,
-              startedAt: row.startedAt,
-              endedAt: row.endedAt,
-              createdAt: previous.get(logKey(row.log))?.createdAt ?? (row.log.createdAt ? new Date(row.log.createdAt) : now),
-              updatedAt: row.updatedAt,
-              editedAt: previous.get(logKey(row.log)) ? now : row.log.editedAt ? new Date(row.log.editedAt) : null,
-              isSkip: false,
-              plannedBreak: false,
-              version: row.version,
-            }))
-          ).onConflictDoUpdate({
-            target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
-            set: {
-              status: sql`excluded.status`,
-              occurrence: sql`excluded.occurrence`,
-              value: sql`excluded.value`,
-              unit: sql`excluded.unit`,
-              note: sql`excluded.note`,
-              source: sql`excluded.source`,
-              startedAt: sql`excluded.started_at`,
-              endedAt: sql`excluded.ended_at`,
-              updatedAt: sql`excluded.updated_at`,
-              editedAt: sql`excluded.edited_at`,
-              version: sql`excluded.version`,
-            },
-          });
+          await timed("db:upsertLogs:insertBatch", () =>
+            tx
+              .insert(habitLogs)
+              .values(
+                appliedRows.map((row) => ({
+                  id: row.id,
+                  userId,
+                  habitId: row.log.habitId,
+                  date: row.log.date,
+                  status: row.status,
+                  occurrence: row.log.occurrence ?? 1,
+                  value: row.value,
+                  unit: row.unit,
+                  note: row.note,
+                  source: row.source,
+                  startedAt: row.startedAt,
+                  endedAt: row.endedAt,
+                  createdAt: previous.get(logKey(row.log))?.createdAt ?? (row.log.createdAt ? new Date(row.log.createdAt) : now),
+                  updatedAt: row.updatedAt,
+                  editedAt: previous.get(logKey(row.log)) ? now : row.log.editedAt ? new Date(row.log.editedAt) : null,
+                  isSkip: false,
+                  plannedBreak: false,
+                  version: row.version,
+                }))
+              )
+              .onConflictDoUpdate({
+                target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
+                set: {
+                  status: sql`excluded.status`,
+                  occurrence: sql`excluded.occurrence`,
+                  value: sql`excluded.value`,
+                  unit: sql`excluded.unit`,
+                  note: sql`excluded.note`,
+                  source: sql`excluded.source`,
+                  startedAt: sql`excluded.started_at`,
+                  endedAt: sql`excluded.ended_at`,
+                  updatedAt: sql`excluded.updated_at`,
+                  editedAt: sql`excluded.edited_at`,
+                  version: sql`excluded.version`,
+                },
+              })
+          );
           const appliedKeys = appliedRows
             .map(({ log }) => sql`(${log.habitId}, ${log.date}, ${log.occurrence ?? 1})`);
-          const savedRows = await tx.select().from(habitLogs).where(and(
-            eq(habitLogs.userId, userId),
-            sql`(${habitLogs.habitId}, ${habitLogs.date}, ${habitLogs.occurrence}) IN (VALUES ${sql.join(appliedKeys, sql`, `)})`,
-          ));
+          const savedRows = await timed("db:upsertLogs:readBackBatch", () =>
+            tx.select().from(habitLogs).where(and(
+              eq(habitLogs.userId, userId),
+              sql`(${habitLogs.habitId}, ${habitLogs.date}, ${habitLogs.occurrence}) IN (VALUES ${sql.join(appliedKeys, sql`, `)})`,
+            ))
+          );
           const savedByKey = new Map(savedRows.map((row) => [logKey(row), row]));
           for (const row of appliedRows) {
             const result = outcomeByKey.get(logKey(row.log));
@@ -1059,7 +1075,9 @@ export const workspaceRepository = {
         }
       }
 
-      await deleteSnapshots(userId, [...new Set(logs.map((log) => log.date.slice(0, 7)))], tx);
+      await timed("db:upsertLogs:deleteSnapshots", () =>
+        deleteSnapshots(userId, [...new Set(logs.map((log) => log.date.slice(0, 7)))], tx)
+      );
       return { completed: newlyCompleted.size, results };
     });
   },

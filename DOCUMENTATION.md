@@ -235,6 +235,7 @@ Privacy page available. Usage reports opt-in: `DAYMARK_OWNER_ID` and `DAYMARK_US
 | MODERATOR_CONTACT_EMAIL | Optional; contact address shown in community rules |
 | DAYMARK_OWNER_ID | Optional; first-party usage reports exact Better Auth users.id in THIS database |
 | DAYMARK_USAGE_ENABLED | Optional; defaults "false", enables usage reports when set "true" |
+| DAYMARK_SERVER_TIMING | Optional; defaults "false", allows opt-in server timing (`X-Workbench-Timing`) when set "true"; still requires `?timing=true` per request |
 | VAPID_PUBLIC_KEY | Optional; Web Push VAPID public key for habit reminders |
 | VAPID_PRIVATE_KEY | Optional; Web Push VAPID private key |
 | VAPID_SUBJECT | Optional; Web Push VAPID subject mailto:ethos@ethos-habits.vercel.app |

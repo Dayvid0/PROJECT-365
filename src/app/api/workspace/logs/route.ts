@@ -4,32 +4,37 @@ import { requireLiveSession, requireSession } from "@/server/dal/auth-guard";
 import { workspaceRepository } from "@/server/dal/workspace-repository";
 import { readJson, routeErrorResponse } from "@/server/http/responses";
 import { assertExpectedWorkspace, workspaceJson } from "@/server/http/workspace-scope";
+import { runWithServerTiming, timed } from "@/server/timing";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+async function GETImpl(request: Request) {
   try {
-    const { user } = await requireSession();
+    const { user } = await timed("auth", () => requireSession());
     assertExpectedWorkspace(request, user.id);
     const month = monthSchema.parse(new URL(request.url).searchParams.get("month"));
-    return workspaceJson(user.id, { logs: await workspaceRepository.listLogs(user.id, month) });
+    return workspaceJson(user.id, { logs: await timed("db:listLogs", () => workspaceRepository.listLogs(user.id, month)) });
   } catch (error) {
     return routeErrorResponse(error);
   }
 }
 
-export async function PUT(request: Request) {
+export const GET = runWithServerTiming(GETImpl);
+
+async function PUTImpl(request: Request) {
   try {
-    const { user } = await requireLiveSession();
+    const { user } = await timed("auth", () => requireLiveSession());
     assertExpectedWorkspace(request, user.id);
     const logs = await readJson(request, upsertLogsSchema);
-    const { completed, results } = await workspaceRepository.upsertLogs(user.id, logs);
-    if (completed) await recordAction(request, "check_in_completed", completed);
+    const { completed, results } = await timed("db:upsertLogs", () => workspaceRepository.upsertLogs(user.id, logs));
+    if (completed) await timed("recordAction", () => recordAction(request, "check_in_completed", completed));
     return Response.json({ saved: logs.length, results });
   } catch (error) {
     return routeErrorResponse(error);
   }
 }
+
+export const PUT = runWithServerTiming(PUTImpl);
 
 export async function DELETE(request: Request) {
   try {

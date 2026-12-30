@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceQueryProvider } from "@/components/providers/query-provider";
 import { WorkspaceProvider } from "@/components/providers/workspace-context";
@@ -34,6 +34,7 @@ function openGrid(options: {
   let logs = options.logs ?? [];
   let exceptions: ScheduleException[] = [];
   const writes: HabitLogEdit[] = [];
+  const putRequests: HabitLogEdit[][] = [];
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     if (path === "/api/workspace/bootstrap") return Response.json({
       user: { timezone: "UTC", weekStartsOn: 1 }, habits: [{ ...habit, ...options.habit }], schedules: [{ ...schedule, ...options.schedule }], exceptions,
@@ -46,8 +47,10 @@ function openGrid(options: {
       return Response.json({ logs: options.prevLogs ?? [] });
     }
     if (path === "/api/workspace/logs" && init?.method === "PUT") {
+      const edits = JSON.parse(String(init.body)) as HabitLogEdit[];
+      putRequests.push(edits);
       if (options.waitForSave) await options.waitForSave;
-      for (const edit of JSON.parse(String(init.body)) as HabitLogEdit[]) {
+      for (const edit of edits) {
         writes.push(edit);
         const index = logs.findIndex((log) => log.habitId === edit.habitId && log.date === edit.date &&
           (log.occurrence ?? 1) === (edit.occurrence ?? 1));
@@ -79,7 +82,7 @@ function openGrid(options: {
     </WorkspaceProvider>
   );
   mount();
-  return { writes, mount };
+  return { writes, putRequests, mount };
 }
 
 function cellName(status: string) {
@@ -163,6 +166,30 @@ it("disables Close while a check-in saves and restores focus when the dialog clo
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
   await waitFor(() => expect(cell).toHaveFocus());
   expect(cell).toHaveAccessibleName(cellName("Partial"));
+});
+
+it("blocks a same-tick double save while the first PUT is in flight", async () => {
+  let finishSave!: () => void;
+  const { writes, putRequests } = openGrid({
+    waitForSave: new Promise<void>((resolve) => { finishSave = resolve; }),
+  });
+  const { dialog } = await openCell("No log");
+  fireEvent.click(dialog.getByRole("button", { name: "Done" }));
+  const form = dialog.getByRole("button", { name: "Save check-in" }).closest("form");
+  expect(form).not.toBeNull();
+  act(() => {
+    form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await waitFor(() => expect(putRequests).toHaveLength(1));
+  // Let any queued microtasks run so an unguarded second save would surface.
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(putRequests).toHaveLength(1);
+  expect(screen.getByRole("dialog", { name: "Walk" })).toBeInTheDocument();
+  finishSave();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Walk" })).toBeNull());
+  expect(writes).toHaveLength(1);
+  expect(putRequests).toHaveLength(1);
 });
 
 it("uses the scheduled target, and changing a note does not rewrite the count", async () => {

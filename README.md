@@ -78,6 +78,7 @@ Never commit `.env.local`, real secrets, local databases, or database backups.
 | `MODERATOR_CONTACT_EMAIL` | Public contact address shown in community rules; leave empty to keep discovery closed |
 | `DAYMARK_OWNER_ID` | Exact immutable `users.id` of the sole dashboard owner in this database (account directory and usage reports). No email, moderator or shared-workspace fallback. |
 | `DAYMARK_USAGE_ENABLED` | Set to `true` to offer first-party measurement. Defaults off; also requires the owner ID and a random auth secret of at least 32 characters. |
+| `DAYMARK_SERVER_TIMING` | Set to `true` to allow opt-in server timing (`X-Workbench-Timing`); still requires `?timing=true` on each request. Defaults off. |
 
 ### Google sign-in (optional)
 
