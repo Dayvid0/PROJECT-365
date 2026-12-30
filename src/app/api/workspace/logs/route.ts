@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { deleteLogSchema, monthSchema, upsertLogsSchema } from "@/domain/validation";
 import { recordAction } from "@/server/platform-usage/collection";
 import { requireLiveSession, requireSession } from "@/server/dal/auth-guard";
@@ -24,7 +25,7 @@ export async function PUT(request: Request) {
     assertExpectedWorkspace(request, user.id);
     const logs = await readJson(request, upsertLogsSchema);
     const { completed, results } = await workspaceRepository.upsertLogs(user.id, logs);
-    if (completed) await recordAction(request, "check_in_completed", completed);
+    if (completed) after(() => recordAction(request, "check_in_completed", completed));
     return Response.json({ saved: logs.length, results });
   } catch (error) {
     return routeErrorResponse(error);

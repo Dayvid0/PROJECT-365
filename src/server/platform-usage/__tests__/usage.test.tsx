@@ -15,6 +15,16 @@ const fixture = await vi.hoisted(async () => {
   return { dir, session: vi.fn() };
 });
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+const afterTasks = vi.hoisted(() => [] as Array<(() => unknown) | Promise<unknown>>);
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: (task: (() => unknown) | Promise<unknown>) => {
+      afterTasks.push(task);
+    },
+  };
+});
 vi.mock("@/server/auth", () => ({ auth: { api: { getSession: fixture.session } } }));
 
 import { DAY, usageWindow, utcDay } from "@/domain/platform-analytics";
@@ -67,6 +77,10 @@ async function optIn() {
 }
 const eventCount = async () =>
   (await client.execute("SELECT count(*) AS n FROM platform_events")).rows[0]?.n;
+async function flushAfterTasks() {
+  const tasks = afterTasks.splice(0);
+  await Promise.all(tasks.map((task) => Promise.resolve(typeof task === "function" ? task() : task)));
+}
 
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path.resolve("drizzle") });
@@ -399,6 +413,9 @@ it("measures successful workspace mutations without importing personal content i
   await saveReview(request({ week: date, note: "Private reflection" }, cookie));
   await saveReview(request({ week: date, note: "  " }, cookie));
   await createHabit(request(habitBody, cookie, { dnt: "1" }));
+  // Every route deferred recordAction via after(); nothing is written before the response closes.
+  expect(await eventCount()).toBe(0);
+  await flushAfterTasks();
   expect(await eventCount()).toBe(4);
   authAs(owner);
   const report = await csv();
