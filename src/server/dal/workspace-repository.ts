@@ -19,11 +19,13 @@ import type {
   HabitLog,
   HabitReminder,
   HabitSchedule,
+  HabitStatus,
   MonthlySnapshot,
   ReadingBook,
   ReadingBookDetail,
   ReadingNote,
   ReadingSession,
+  ResolveSummaryEntry,
   ScheduleException,
   ScheduledOpportunity,
   UpsertLogResult,
@@ -75,6 +77,11 @@ import {
   readingBooks,
   readingNotes,
   readingSessions,
+  resolveCompletionAwards,
+  resolveTransactions,
+  resolveWallets,
+  restoreBaseline,
+  restoreHistory,
   safetyControls,
   safetyReports,
   sessions,
@@ -82,6 +89,7 @@ import {
   taskEvents,
   taskRecurrenceRules,
   tasks,
+  userAchievements,
   userPreferences,
   users,
   verifications,
@@ -104,6 +112,16 @@ import {
 } from "@/server/db/schema";
 import { insertInBatches } from "./batch";
 import { financeRepository } from "./finance-repository";
+import {
+  applyResolveTransitions,
+  captureDayStatus,
+  captureDayStatuses,
+} from "./resolve-repository";
+import {
+  evaluateHabitsAchievements,
+  type EarnedAchievementNotice,
+} from "./achievement-repository";
+
 import { NotFoundError, ValidationError } from "./errors";
 
 function toHabit(row: HabitRow): Habit {
@@ -649,6 +667,8 @@ async function schedulesWithCarryover(
 }
 
 async function appendScheduleCarryovers(userId: string, today: string, timezone: string): Promise<HabitSchedule[]> {
+  // RESOLVE intentionally does not reconcile on schedule carryover/healing:
+  // schedule repair never reverses awards or backfills retroactive awards.
   return db.transaction(async (tx) => {
     // Re-read under the write transaction so an archive or manual schedule edit
     // that won the race is respected, and snapshots cannot keep the old schedule.
@@ -708,6 +728,43 @@ async function appendScheduleCarryovers(userId: string, today: string, timezone:
   });
 }
 
+/**
+ * RESOLVE mutation reconciliation matrix (Phase 1.2).
+ *
+ * Every path that writes or deletes habit logs, and how it affects RESOLVE:
+ * - `upsertLogs` (Grid/Today PUT, workbook import, focus/timer sync): captures
+ *   each affected day's status before writing, then runs
+ *   `applyResolveTransitions` inside the same transaction. Import logs use
+ *   `source: "import"` and fail closed (no award); focus/timer logs are eligible.
+ * - `deleteLog` (explicit undo): captures before, deletes, reconciles in the
+ *   same transaction (a completed awarded day reverses).
+ * - `createException` (plain skip/planned break): schedule change only; does
+ *   NOT reconcile (never reverses or backfills awards).
+ * - `createException` with `clearBareMisses`: deletes plain miss logs, inserts
+ *   the exception, and reconciles only when the day status changes.
+ * - `deleteException`: captures affected dates before removal and reconciles
+ *   only dates whose day status changed.
+ * - `upsertReadingSession` / `deleteReadingSession`: writes/removes the linked
+ *   reading habit log (`source: "reading"`) and reconciles in the same
+ *   transaction.
+ * - Journal linked check-in (`journalRepository.checkInLinkedJournalHabit`):
+ *   writes the linked journal habit log (`source: "journal"`) and reconciles in
+ *   the same transaction. Journal deletion does not remove habit logs.
+ * - Focus/timer sync (`focusRepository` -> `upsertLogs`): reconciles via
+ *   `upsertLogs` with `source: "focus"` / `"timer"`.
+ * - Schedule-only edits (`updateHabit` schedule, `createScheduleVersion`):
+ *   intentionally do NOT reconcile; existing awards are never reversed and
+ *   past days are not retroactively awarded (first award's schedule snapshot
+ *   stays frozen).
+ * - `restoreWorkspace`: PRESERVES the existing RESOLVE ledger, wallet and
+ *   completion-award rows; restored logs do NOT create awards (no retroactive
+ *   Resolve, no farming via restore). Habit ids are remapped, so preserved
+ *   award/transaction rows may reference old habit ids (dangling references);
+ *   habit names remain available through the frozen `habitNameSnapshot`.
+ * - `deleteAccount`: intentionally ERASES the user's RESOLVE ledger,
+ *   completion-award and wallet rows (account deletion). Global rule versions
+ *   are shared configuration and are retained.
+ */
 export const workspaceRepository = {
   getProfile,
   listHabits,
@@ -774,6 +831,10 @@ export const workspaceRepository = {
   },
 
   async updateHabit(userId: string, habitId: string, input: UpdateHabitInput): Promise<Habit> {
+    // RESOLVE intentionally does not reconcile awards when a habit or schedule
+    // changes: existing awards are never reversed and past days are not
+    // retroactively awarded (no backfill). The first award's schedule snapshot
+    // stays frozen; future log edits reconcile against current qualification.
     const [existing] = await db
       .select()
       .from(habits)
@@ -815,6 +876,8 @@ export const workspaceRepository = {
     habitId: string,
     input: CreateScheduleVersionInput
   ): Promise<HabitSchedule> {
+    // RESOLVE intentionally does not reconcile on schedule edits: changing the
+    // schedule neither reverses existing awards nor creates retroactive ones.
     const habit = (await listHabits(userId)).find((candidate) => candidate.id === habitId);
     if (!habit) throw new NotFoundError("Habit not found.");
     const schedule = await insertScheduleVersion(userId, habit, input);
@@ -840,6 +903,12 @@ export const workspaceRepository = {
         .limit(1);
       if (!owned) throw new NotFoundError("Habit not found.");
 
+      // RESOLVE: a plain exception (skip/planned break) is a schedule change and
+      // intentionally does not reconcile awards. Only the clearBareMisses path
+      // removes logs, so only that path checks for a day-status change and runs
+      // reward transitions; inserting an exception alone never reverses an award.
+      let reconcileBefore: HabitStatus | undefined;
+      let shouldReconcile = false;
       if (clearBareMisses) {
         const [existing] = await tx.select().from(habitScheduleExceptions).where(and(
           eq(habitScheduleExceptions.userId, userId),
@@ -848,6 +917,9 @@ export const workspaceRepository = {
           gte(habitScheduleExceptions.endDate, input.endDate),
         )).limit(1);
         if (existing) return toException(existing);
+
+        reconcileBefore = await captureDayStatus(tx, userId, habitId, input.startDate);
+        shouldReconcile = true;
 
         // Only a plain miss is disposable. A saved note, count, timer, or linked
         // check-in is still there when the user puts the day back on the schedule.
@@ -869,30 +941,103 @@ export const workspaceRepository = {
         userId, habitId, ...input, reason: input.reason ?? null,
       }).returning();
       if (!exception) throw new Error("Exception insert returned no row.");
+
+      if (shouldReconcile) {
+        const after = await captureDayStatus(tx, userId, habitId, input.startDate);
+        if (reconcileBefore !== after) {
+          await applyResolveTransitions(tx, userId, [
+            {
+              habitId,
+              date: input.startDate,
+              before: reconcileBefore,
+              source: "manual",
+            },
+          ]);
+        }
+        // Achievements reuse the same schedule domain: excusing a day removes a
+        // scheduled opportunity, so it neither breaks a run nor counts as a session.
+        await evaluateHabitsAchievements(tx, userId, [habitId]);
+      }
+
       await deleteAllSnapshots(userId, tx);
       return toException(exception);
     });
   },
 
   async deleteException(userId: string, exceptionId: string): Promise<void> {
-    const result = await db
-      .delete(habitScheduleExceptions)
-      .where(
-        and(
-          eq(habitScheduleExceptions.id, exceptionId),
-          eq(habitScheduleExceptions.userId, userId)
+    await db.transaction(async (tx) => {
+      const [target] = await tx
+        .select()
+        .from(habitScheduleExceptions)
+        .where(
+          and(
+            eq(habitScheduleExceptions.id, exceptionId),
+            eq(habitScheduleExceptions.userId, userId)
+          )
         )
-      )
-      .returning({ id: habitScheduleExceptions.id });
-    if (!result.length) throw new NotFoundError("Exception not found.");
-    await deleteAllSnapshots(userId);
+        .limit(1);
+      if (!target) throw new NotFoundError("Exception not found.");
+
+      // Removing an exception can put previously excused dates back on the
+      // schedule. Recompute only those affected dates: capture the status under
+      // the exception state, delete, then reconcile only where the status
+      // actually changed (an already-awarded complete day stays awarded).
+      const [schedules, exceptions] = await Promise.all([
+        listSchedules(userId, tx),
+        listExceptions(userId, tx),
+      ]);
+      const habitSchedules = schedules.filter(
+        (schedule) => schedule.habitId === target.habitId
+      );
+      const remainingExceptions = exceptions.filter(
+        (exception) => exception.id !== exceptionId && exception.habitId === target.habitId
+      );
+      const affectedKeys = [
+        ...new Set(
+          scheduledOpportunitiesForRange(
+            habitSchedules,
+            remainingExceptions,
+            target.startDate,
+            target.endDate,
+            target.habitId
+          ).map((opportunity) => opportunity.date)
+        ),
+      ].map((date) => ({ habitId: target.habitId, date }));
+      const beforeStatuses = await captureDayStatuses(tx, userId, affectedKeys);
+
+      await tx
+        .delete(habitScheduleExceptions)
+        .where(
+          and(
+            eq(habitScheduleExceptions.id, exceptionId),
+            eq(habitScheduleExceptions.userId, userId)
+          )
+        );
+      await deleteAllSnapshots(userId, tx);
+
+      if (!affectedKeys.length) return;
+      const afterStatuses = await captureDayStatuses(tx, userId, affectedKeys);
+      const changed = affectedKeys.flatMap(({ habitId, date }) => {
+        const key = `${habitId}|${date}`;
+        const before = beforeStatuses.get(key);
+        const after = afterStatuses.get(key);
+        if (before === after) return [];
+        return [{ habitId, date, before, source: "manual" as const }];
+      });
+      if (changed.length) {
+        await applyResolveTransitions(tx, userId, changed);
+      }
+      // Removing an exception can put completed dates back on the schedule, so
+      // re-evaluate that habit's sessions (idempotent; never rewrites records).
+      await evaluateHabitsAchievements(tx, userId, [target.habitId]);
+    });
   },
 
   async listLogs(userId: string, month: string): Promise<HabitLog[]> {
     return listLogsForMonth(userId, month);
   },
 
-  async upsertLogs(userId: string, logs: UpsertLogsInput): Promise<{ completed: number; results: UpsertLogResult[] }> {
+  async upsertLogs(userId: string, logs: UpsertLogsInput): Promise<{ completed: number; results: UpsertLogResult[]; resolve: ResolveSummaryEntry[]; achievements: EarnedAchievementNotice[] }> {
     const timezone = await timed("db:getUserTimezone", () => getUserTimezone(userId));
     const latestAllowed = latestAllowedLogDate(timezone);
     for (const log of logs) {
@@ -918,6 +1063,18 @@ export const workspaceRepository = {
       const byKey = new Map<string, UpsertLogsInput[number]>();
       for (const log of logs) byKey.set(logKey(log), { ...byKey.get(logKey(log)), ...log });
       const writes = [...byKey.values()];
+
+      // RESOLVE: capture each affected habit-day's status before writing, then
+      // let the reward state machine run inside this same transaction.
+      const affectedDays = new Map<string, { habitId: string; date: string }>();
+      for (const log of writes) {
+        affectedDays.set(`${log.habitId}|${log.date}`, { habitId: log.habitId, date: log.date });
+      }
+      const affectedKeys = [...affectedDays.values()];
+      const beforeStatuses = affectedKeys.length
+        ? await captureDayStatuses(tx, userId, affectedKeys)
+        : new Map();
+
       const newlyCompleted = new Set<string>();
       const now = new Date();
       const clampHorizon = now.getTime() + 5 * 60_000;
@@ -1078,25 +1235,67 @@ export const workspaceRepository = {
       await timed("db:upsertLogs:deleteSnapshots", () =>
         deleteSnapshots(userId, [...new Set(logs.map((log) => log.date.slice(0, 7)))], tx)
       );
-      return { completed: newlyCompleted.size, results };
+
+      const resolve = await timed("db:upsertLogs:resolve", () =>
+        applyResolveTransitions(
+          tx,
+          userId,
+          affectedKeys.map(({ habitId, date }) => ({
+            habitId,
+            date,
+            before: beforeStatuses.get(`${habitId}|${date}`),
+            // RESOLVE eligibility and ledger source are computed from the
+            // stored day logs inside applyResolveTransitions, not from batch order.
+            source: "manual",
+          }))
+        )
+      );
+      // ETHOS Phase 2: achievements are evaluated in the same transaction as the
+      // habit-log write, so a milestone and its qualifying session commit or roll
+      // back together. Idempotent: already-recorded milestones are never rewritten.
+      const achievements = await timed("db:upsertLogs:achievements", () =>
+        evaluateHabitsAchievements(
+          tx,
+          userId,
+          affectedKeys.map(({ habitId }) => habitId)
+        )
+      );
+      return { completed: newlyCompleted.size, results, resolve, achievements };
     });
   },
 
   /** Explicit undo: removes a check-in so the scheduled day returns to pending. */
-  async deleteLog(userId: string, input: DeleteLogInput): Promise<void> {
-    const result = await db
-      .delete(habitLogs)
-      .where(
-        and(
-          eq(habitLogs.userId, userId),
-          eq(habitLogs.habitId, input.habitId),
-          eq(habitLogs.date, input.date),
-          eq(habitLogs.occurrence, input.occurrence ?? 1)
+  async deleteLog(userId: string, input: DeleteLogInput): Promise<ResolveSummaryEntry[]> {
+    const occurrence = input.occurrence ?? 1;
+    return db.transaction(async (tx) => {
+      const before = await captureDayStatus(tx, userId, input.habitId, input.date);
+      const result = await tx
+        .delete(habitLogs)
+        .where(
+          and(
+            eq(habitLogs.userId, userId),
+            eq(habitLogs.habitId, input.habitId),
+            eq(habitLogs.date, input.date),
+            eq(habitLogs.occurrence, occurrence)
+          )
         )
-      )
-      .returning({ id: habitLogs.id });
-    if (!result.length) throw new NotFoundError("Check-in not found.");
-    await deleteSnapshots(userId, [input.date.slice(0, 7)]);
+        .returning({ id: habitLogs.id, source: habitLogs.source });
+      if (!result.length) throw new NotFoundError("Check-in not found.");
+      const resolve = await applyResolveTransitions(tx, userId, [
+        {
+          habitId: input.habitId,
+          date: input.date,
+          before,
+          source: result[0]?.source ?? "manual",
+        },
+      ]);
+      // Achievements are permanent, so undoing a completion never removes a
+      // milestone — but the recomputed streak/total must be reflected, and a
+      // day that stops qualifying can never newly qualify.
+      await evaluateHabitsAchievements(tx, userId, [input.habitId]);
+      await deleteSnapshots(userId, [input.date.slice(0, 7)], tx);
+      return resolve;
+    });
   },
 
   async upsertReminder(
@@ -1541,6 +1740,29 @@ export const workspaceRepository = {
   /**
    * Full restore replaces the current workspace. All writes happen in one
    * transaction and habit ids are remapped so no stale references survive.
+   *
+   * RESOLVE policy (Phase 1.2): restoration replaces workspace habit data
+   * (habits, schedules, exceptions, reminders, logs, snapshots, reviews and
+   * other workspace sections present in the backup) only. It PRESERVES the
+   * existing RESOLVE ledger (`resolve_transactions`), wallet projection
+   * (`resolve_wallets`), completion-award rows (`resolve_completion_awards`)
+   * and rule versions (`resolve_rule_versions`). Restored logs never run
+   * `applyResolveTransitions`, so restoring a backup cannot create new awards
+   * (no retroactive Resolve and no farming via restore); this is consistent
+   * with import exclusion and the invariant that already-earned Resolve is
+   * never removed by a restore. Consequences: because habit ids are remapped
+   * on restore, preserved award and transaction rows can reference old habit
+   * ids that no longer exist (dangling references); wallet/ledger history and
+   * the award's frozen habit-name snapshot remain intact.
+   *
+   * RESOLVE policy (Phase 1.3): every habit-day present in the backup logs is
+   * recorded in `restore_history` under the REMAPPED habit id and the log's
+   * local date. `applyResolveTransitions` treats those keys as historical and
+   * forces provenance ineligible, so later edits, re-sourcing, deletion or
+   * recreation of a restored log can never create RESOLVE for that day. Rows
+   * are inserted with onConflictDoNothing so repeated restores stay idempotent,
+   * and keys are derived from the logs themselves, so older backups without
+   * any provenance fields are covered identically.
    */
   async restoreWorkspace(userId: string, backup: WorkspaceBackupInput): Promise<void> {
     await ensurePreferences(userId);
@@ -1555,6 +1777,10 @@ export const workspaceRepository = {
       await tx.delete(monthlySnapshots).where(eq(monthlySnapshots.userId, userId));
       await tx.delete(weeklyReviews).where(eq(weeklyReviews.userId, userId));
       await tx.delete(habits).where(eq(habits.userId, userId));
+      // ETHOS Phase 2: habits are replaced by the restore, so the previous
+      // per-habit restore baselines (keyed by the old remapped habit ids) no
+      // longer describe anything. The new ones are written below.
+      await tx.delete(restoreBaseline).where(eq(restoreBaseline.userId, userId));
 
       const hasTaskSections = backup.taskRecurrenceRules !== undefined || backup.tasks !== undefined || backup.taskEvents !== undefined || backup.calendarEvents !== undefined;
       if (hasTaskSections) {
@@ -1631,6 +1857,9 @@ export const workspaceRepository = {
       });
 
       const now = new Date();
+      // The restore writes the backup's profile timezone, so the baseline date is
+      // computed in that same timezone (falling back to the stored account one).
+      const restoreTimezone = backup.profile.timezone || (await getUserTimezone(userId, tx));
       await insertInBatches(backup.logs, async (batch) => {
         await tx.insert(habitLogs).values(
           batch.map((log) => {
@@ -1658,6 +1887,59 @@ export const workspaceRepository = {
           }),
         );
       });
+
+      // RESOLVE Phase 1.3: mark every restored habit-day as historical using
+      // the remapped habit id. Derived from the logs so legacy backups behave
+      // the same; onConflictDoNothing keeps repeated restores idempotent.
+      const restoredDays = new Map<string, { habitId: string; date: string }>();
+      for (const log of backup.logs) {
+        const habitId = habitIdMap.get(log.habitId);
+        if (!habitId) continue; // integrity validation already rejects unknown habits
+        restoredDays.set(`${habitId}|${log.date}`, { habitId, date: log.date });
+      }
+      await insertInBatches([...restoredDays.values()], async (batch) => {
+        await tx
+          .insert(restoreHistory)
+          .values(
+            batch.map((day) => ({
+              id: ulid(),
+              userId,
+              habitId: day.habitId,
+              date: day.date,
+            }))
+          )
+          .onConflictDoNothing({
+            target: [restoreHistory.userId, restoreHistory.habitId, restoreHistory.date],
+          });
+      });
+
+      // ETHOS Phase 2: per-habit restore baseline. Achievements and streaks for
+      // a restored habit exclude every date before the user-local restore date,
+      // so historical backup sessions can never count toward a new streak or
+      // milestone — including for habits with no logs at all. Rows are inserted
+      // for every habit in the backup (remapped ids) and repeated restores are
+      // idempotent (one baseline per user + habit).
+      const restoredDate = localDateForInstant(now, restoreTimezone, 0);
+      await insertInBatches(
+        [...habitIdMap.values()],
+        async (batch) => {
+          await tx
+            .insert(restoreBaseline)
+            .values(
+              batch.map((habitId) => ({
+                id: ulid(),
+                userId,
+                habitId,
+                restoredAt: now,
+                restoredDate,
+              }))
+            )
+            .onConflictDoUpdate({
+              target: [restoreBaseline.userId, restoreBaseline.habitId],
+              set: { restoredAt: now, restoredDate },
+            });
+        }
+      );
 
       await insertInBatches(backup.reminders, async (batch) => {
         await tx.insert(habitReminders).values(
@@ -1970,6 +2252,8 @@ export const workspaceRepository = {
   /**
    * Permanently removes one account and every row tied to it. Explicit deletes
    * keep the order deterministic even where foreign keys would also cascade.
+   * RESOLVE: account deletion intentionally erases the user's ledger,
+   * completion awards and wallet projection (global rule versions remain).
    */
   async deleteAccount(userId: string, email: string): Promise<void> {
     await db.transaction(async (tx) => {
@@ -2009,6 +2293,14 @@ export const workspaceRepository = {
       await tx.delete(readingBooks).where(eq(readingBooks.userId, userId));
       await tx.delete(quoteFavorites).where(eq(quoteFavorites.userId, userId));
       await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
+      // RESOLVE ledger/wallet/awards/restore history: explicit erasure alongside FK cascades.
+      await tx.delete(resolveTransactions).where(eq(resolveTransactions.userId, userId));
+      await tx.delete(resolveCompletionAwards).where(eq(resolveCompletionAwards.userId, userId));
+      await tx.delete(resolveWallets).where(eq(resolveWallets.userId, userId));
+      await tx.delete(restoreHistory).where(eq(restoreHistory.userId, userId));
+      // ETHOS Phase 2: earned milestones and restore baselines are account data too.
+      await tx.delete(userAchievements).where(eq(userAchievements.userId, userId));
+      await tx.delete(restoreBaseline).where(eq(restoreBaseline.userId, userId));
 
       await tx.delete(publicChallengeParticipants).where(
         eq(publicChallengeParticipants.userId, userId)
@@ -2318,6 +2610,8 @@ export const workspaceRepository = {
       }).where(and(eq(readingBooks.userId, userId), eq(readingBooks.id, input.bookId)));
 
       if (book.habitId) {
+        // RESOLVE: reading-linked habit completions use the same reward service.
+        const before = await captureDayStatus(tx, userId, book.habitId, input.date);
         if (qualifies) {
           await tx.insert(habitLogs).values({
             id: logId(userId, book.habitId, input.date, 1),
@@ -2358,6 +2652,11 @@ export const workspaceRepository = {
             eq(habitLogs.source, "reading"),
           ));
         }
+        await applyResolveTransitions(tx, userId, [
+          { habitId: book.habitId, date: input.date, before, source: "reading" },
+        ]);
+        // Achievements follow the same completion write in the same transaction.
+        await evaluateHabitsAchievements(tx, userId, [book.habitId]);
       }
     });
 
@@ -2371,6 +2670,7 @@ export const workspaceRepository = {
     await db.transaction(async (tx) => {
       await tx.delete(readingSessions).where(and(eq(readingSessions.userId, userId), eq(readingSessions.bookId, bookId), eq(readingSessions.date, date)));
       if (book.habitId) {
+        const before = await captureDayStatus(tx, userId, book.habitId, date);
         await tx.delete(habitLogs).where(and(
           eq(habitLogs.userId, userId),
           eq(habitLogs.habitId, book.habitId),
@@ -2378,6 +2678,11 @@ export const workspaceRepository = {
           eq(habitLogs.occurrence, 1),
           eq(habitLogs.source, "reading"),
         ));
+        await applyResolveTransitions(tx, userId, [
+          { habitId: book.habitId, date, before, source: "reading" },
+        ]);
+        // Undoing a reading session can end a streak; records stay permanent.
+        await evaluateHabitsAchievements(tx, userId, [book.habitId]);
       }
       // Recompute current page from remaining sessions; never inflate above existing.
       const [remaining] = await tx.select({ maxEnd: max(readingSessions.endPage) }).from(readingSessions).where(and(eq(readingSessions.userId, userId), eq(readingSessions.bookId, bookId)));

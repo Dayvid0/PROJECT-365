@@ -51,6 +51,13 @@ export const workspaceKeys = {
   journalLetters: (userId: string) =>
     ["workspace", userId, "journal", "letters"] as const,
   goals: (userId: string) => ["workspace", userId, "goals"] as const,
+  resolveWallet: (userId: string, limit: number, offset: number) =>
+    ["workspace", userId, "resolve-wallet", limit, offset] as const,
+  achievements: (userId: string) =>
+    ["workspace", userId, "achievements"] as const,
+  vault: (userId: string) => ["workspace", userId, "vault"] as const,
+  newYearCampaign: (userId: string) =>
+    ["workspace", userId, "new-year-campaign"] as const,
   focus: (userId: string) => ["workspace", userId, "focus"] as const,
   insights: (userId: string) => ["workspace", userId, "insights"] as const,
   yearReview: (userId: string, year: number) =>

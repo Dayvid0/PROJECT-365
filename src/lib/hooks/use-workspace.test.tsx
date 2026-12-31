@@ -325,3 +325,112 @@ describe("useUpsertLogs cache reconciliation", () => {
     expect(result.current.logs).toEqual([expect.objectContaining({ status: 1, version: 2 })]);
   });
 });
+
+describe("RESOLVE feedback", () => {
+  it("announces only server-confirmed awards and ignores ineligible or reversed entries", async () => {
+    const client = setup();
+    const confirmed: HabitLog = {
+      ...existing,
+      status: 1,
+      version: 2,
+      updatedAt: `${date}T09:00:00.000Z`,
+    };
+    client.setQueryData(workspaceKeys.logs(userId, month), { logs: [existing] });
+    api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/workspace/logs" && init?.method === "PUT") {
+        return {
+          saved: 1,
+          results: [resultFor(confirmed)],
+          resolve: [
+            {
+              outcome: "awarded",
+              habitId: confirmed.habitId,
+              habitDate: confirmed.date,
+              habitName: "Morning pages",
+              amount: 10,
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const { result } = renderHook(() => useUpsertLogs(userId), { wrapper: wrapperFor(client) });
+    const edit: HabitLogEdit = {
+      habitId: existing.habitId,
+      date,
+      occurrence: 1,
+      updatedAt: confirmed.updatedAt,
+      status: 1,
+      baseVersion: 1,
+    };
+    await act(async () => {
+      await result.current.mutateAsync({
+        month,
+        updates: [{ edit, log: { ...existing, ...edit } }],
+      });
+    });
+    expect(toast.success).toHaveBeenCalledWith("+10 RESOLVE", {
+      description: "Morning pages completed.",
+    });
+
+    toast.success.mockReset();
+    api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/workspace/logs" && init?.method === "PUT") {
+        return {
+          saved: 1,
+          results: [resultFor({ ...confirmed, version: 3 })],
+          resolve: [
+            {
+              outcome: "already_rewarded",
+              habitId: confirmed.habitId,
+              habitDate: confirmed.date,
+              habitName: "Morning pages",
+              amount: 0,
+            },
+            {
+              outcome: "ineligible",
+              habitId: confirmed.habitId,
+              habitDate: confirmed.date,
+              habitName: "Morning pages",
+              amount: 0,
+              reason: "excluded_source",
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    await act(async () => {
+      await result.current.mutateAsync({
+        month,
+        updates: [{ edit, log: { ...existing, ...edit, note: "edit" } }],
+      });
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("keeps offline queued saves silent about RESOLVE", async () => {
+    const client = setup();
+    client.setQueryData(workspaceKeys.logs(userId, month), { logs: [existing] });
+    api.apiFetch.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { result } = renderHook(() => useUpsertLogs(userId), { wrapper: wrapperFor(client) });
+    const edit: HabitLogEdit = {
+      habitId: existing.habitId,
+      date,
+      occurrence: 1,
+      updatedAt: `${date}T12:00:00.000Z`,
+      status: 1,
+    };
+    await act(async () => {
+      await result.current.mutateAsync({
+        month,
+        updates: [{ edit, log: { ...existing, ...edit } }],
+      });
+    });
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith("Check-in saved on this device", {
+      description: "It will sync when ETHOS reconnects.",
+    });
+    expect(toast.success).not.toHaveBeenCalledWith("+10 RESOLVE", expect.anything());
+  });
+});

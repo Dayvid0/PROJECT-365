@@ -72,6 +72,8 @@ import {
   type JournalSettingsRow,
 } from "@/server/db/schema";
 import { NotFoundError, ValidationError, VersionConflictError } from "./errors";
+import { evaluateHabitsAchievements } from "./achievement-repository";
+import { applyResolveTransitions, captureDayStatus } from "./resolve-repository";
 
 let journalFeelingSchemaPromise: Promise<void> | null = null;
 
@@ -513,23 +515,34 @@ export class JournalRepository {
         .limit(1);
       if (!habit?.isActive) return;
       const now = new Date();
-      await db
-        .insert(habitLogs)
-        .values({
-          id: `${userId}:${habitId}:${entryDate}:1`,
-          userId,
-          habitId,
-          date: entryDate,
-          status: 1,
-          occurrence: 1,
-          source: "journal",
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
-          set: { status: 1, source: "journal", editedAt: now, updatedAt: now },
-        });
+      // RESOLVE: journal-linked completions route through the shared reward
+      // service in one transaction with the habit-log write.
+      await db.transaction(async (tx) => {
+        const before = await captureDayStatus(tx, userId, habitId, entryDate);
+        await tx
+          .insert(habitLogs)
+          .values({
+            id: `${userId}:${habitId}:${entryDate}:1`,
+            userId,
+            habitId,
+            date: entryDate,
+            status: 1,
+            occurrence: 1,
+            source: "journal",
+            createdAt: now,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [habitLogs.userId, habitLogs.habitId, habitLogs.date, habitLogs.occurrence],
+            set: { status: 1, source: "journal", editedAt: now, updatedAt: now },
+          });
+        await applyResolveTransitions(tx, userId, [
+          { habitId, date: entryDate, before, source: "journal" },
+        ]);
+        // Achievements are evaluated in the same transaction as the journal
+        // linked check-in (idempotent; records are permanent).
+        await evaluateHabitsAchievements(tx, userId, [habitId]);
+      });
     } catch (error) {
       console.warn("[journal] Linked habit check-in unavailable:", error instanceof Error ? error.name : "unknown");
     }

@@ -1261,6 +1261,7 @@ export default function OverviewPage() {
                   <Link href="/app/finance" className={styles.inlineLink}>Open Finance</Link>
                   <Link href="/app/insights" className={styles.inlineLink}>Open Insights</Link>
                   <Link href="/app/analytics" className={styles.inlineLink}>Open Analytics</Link>
+                  <Link href="/app/rewards" className={styles.inlineLink}>Open Rewards</Link>
                 </div>
               </CardContent>
             </Card>

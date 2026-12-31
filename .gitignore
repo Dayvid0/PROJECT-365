@@ -45,3 +45,5 @@ pnpm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 .backups/
+.vercel
+.env*

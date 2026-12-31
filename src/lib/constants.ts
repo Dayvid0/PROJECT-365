@@ -20,6 +20,21 @@ export const CHECKIN_SOURCES = ["manual", "import", "timer", "system", "reading"
 
 export const SCHEDULE_EXCEPTION_KINDS = ["skip", "planned_break"] as const;
 
+/**
+ * ETHOS RESOLVE ledger kinds. Phase 1 only writes `earn` and `reversal`;
+ * `adjustment`, `spend` and `refund` exist so the append-only ledger and
+ * wallet maths stay forward-compatible. No spending/redemption ships yet.
+ */
+export const RESOLVE_TRANSACTION_KINDS = [
+  "earn",
+  "reversal",
+  "adjustment",
+  "spend",
+  "refund",
+] as const;
+
+export const RESOLVE_AWARD_STATES = ["awarded", "reversed"] as const;
+
 export const STREAK_POLICIES = ["strict", "target", "off"] as const;
 
 /** Sharing is opt-in and field-level; "none" still keeps the grant for revocation history. */

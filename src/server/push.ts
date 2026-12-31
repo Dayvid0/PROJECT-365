@@ -22,6 +22,30 @@ export interface ReminderPushSendResult {
   detail?: string;
 }
 
+/** Default per-send timeout; passed to web-push and enforced defensively. */
+export const PUSH_SEND_TIMEOUT_MS = 10_000;
+
+class PushSendTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Push send timeout after ${timeoutMs}ms.`);
+    this.name = "PushSendTimeoutError";
+  }
+}
+
+async function withSendTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new PushSendTimeoutError(timeoutMs)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export interface ReminderPushOutcome {
   delivered: boolean;
   failure?: ReminderPushFailure;
@@ -50,34 +74,55 @@ export function isPushKeysValid(keys: PushKeys | null | undefined): keys is Push
 }
 
 /** Sends one payload to a single device subscription and cleans up dead endpoints. */
-async function sendToSubscription(
+export async function sendToSubscription(
   userId: string,
   subscription: { endpoint: string; keys: PushKeys | null },
-  payload: string
+  payload: string,
+  options?: { timeoutMs?: number }
 ): Promise<ReminderPushSendResult> {
+  const timeoutMs = options?.timeoutMs ?? PUSH_SEND_TIMEOUT_MS;
   setVapidDetails(
     process.env.VAPID_SUBJECT ?? "mailto:ethos@ethos-habits.vercel.app",
     process.env.VAPID_PUBLIC_KEY!,
     process.env.VAPID_PRIVATE_KEY!
   );
   try {
-    await sendNotification(
-      { endpoint: subscription.endpoint, keys: subscription.keys! },
-      payload,
-      { urgency: "high", TTL: 900 }
+    const sendOptions = {
+      urgency: "high",
+      TTL: 900,
+      timeout: timeoutMs,
+    } as unknown as Parameters<typeof sendNotification>[2];
+    await withSendTimeout(
+      sendNotification(
+        { endpoint: subscription.endpoint, keys: subscription.keys! },
+        payload,
+        sendOptions
+      ),
+      timeoutMs
     );
     return { endpoint: subscription.endpoint, ok: true };
   } catch (error) {
     const statusCode = (error as { statusCode?: number } | null)?.statusCode;
-    const detail = (error as { body?: string; message?: string } | null)?.body
-      ?? (error as { message?: string } | null)?.message
-      ?? "Unknown error.";
+    const detail = error instanceof PushSendTimeoutError
+      ? `timeout: ${error.message}`
+      : (error as { body?: string; message?: string } | null)?.body
+        ?? (error as { message?: string } | null)?.message
+        ?? "Unknown error.";
+    let cleanupDetail = "";
     if (statusCode === 404 || statusCode === 410) {
-      await db
-        .delete(pushSubscriptions)
-        .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, subscription.endpoint)));
+      try {
+        await db
+          .delete(pushSubscriptions)
+          .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, subscription.endpoint)));
+      } catch (cleanupError) {
+        const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : "Unknown error.";
+        cleanupDetail = `; cleanup failed: ${cleanupMessage}`;
+      }
     }
-    return { endpoint: subscription.endpoint, ok: false, detail: `${statusCode ?? "?"}: ${detail}` };
+    const failure = error instanceof PushSendTimeoutError
+      ? detail
+      : `${statusCode ?? "?"}: ${detail}`;
+    return { endpoint: subscription.endpoint, ok: false, detail: `${failure}${cleanupDetail}` };
   }
 }
 

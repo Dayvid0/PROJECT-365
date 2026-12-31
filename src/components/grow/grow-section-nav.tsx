@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Images, NotebookPen, Target } from "lucide-react";
+import { BookOpen, Gift, Images, NotebookPen, Target } from "lucide-react";
 import { SectionNav, type SectionNavItem } from "@/components/ui/section-nav";
 
 const ITEMS: SectionNavItem[] = [
@@ -8,6 +8,7 @@ const ITEMS: SectionNavItem[] = [
   { href: "/app/journal", label: "Journal", icon: NotebookPen },
   { href: "/app/reading", label: "Reading", icon: BookOpen },
   { href: "/app/library", label: "Library", icon: Images },
+  { href: "/app/rewards", label: "Rewards", icon: Gift },
 ];
 
 export function GrowSectionNav() {

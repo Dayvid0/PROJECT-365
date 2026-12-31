@@ -260,6 +260,48 @@
       "when": 1797160007000,
       "tag": "0036_journal_redesign",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1798650199113,
+      "tag": "0037_resolve_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798665233531,
+      "tag": "0038_restore_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798671026454,
+      "tag": "0039_restore_achievements",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798674312274,
+      "tag": "0040_rewards_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798675000000,
+      "tag": "0041_new_year_campaign_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1798719611957,
+      "tag": "0042_new_year_push_deliveries",
+      "breakpoints": true
     }
   ]
 }

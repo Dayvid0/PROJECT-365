@@ -43,7 +43,7 @@ The More sheet, accessible from the pill bar, holds Grow, Review, Community and 
 | Utilities | Privacy page | Privacy information |
 | Utilities | Owner usage dashboard (`/usage-dashboard`) | Owner-only registered-account directory, account-level activity (sign-ups, active/activated accounts in selected period from workspace records, independent of browser opt-in), opt-in browser usage reports (visits, DAU/WAU/MAU, retention, features, funnel), first-visit opt-in prompt (once per browser, suppressed by privacy signals or stored decline), first-party error monitoring (sanitized API 500s and opted-in client errors, migration 0024) |
 | Utilities | DB migrations | Run `corepack pnpm db:migrate` against target DB; verifies user_preferences.week_starts_on matches migration 0017 before recording, without changing saved preferences |
-| Utilities | Cron | Vercel cron configured for push sweep and task-recurrence maintenance (vercel.json; /api/cron/recurrence secured by CRON_SECRET) |
+| Utilities | Cron | Vercel cron/schedules configured for push sweep, task-recurrence maintenance and the New Year campaign push (`vercel.json`; `/api/cron/recurrence` and `/api/cron/new-year` secured by `CRON_SECRET`; New Year runs every 15 minutes via Vercel Schedules) |
 | Utilities | Preview routes | /app/preview is an intentional reversible concept surface; /app/preview/reading permanently redirects to /app/reading |
 
 ## Focus
@@ -202,6 +202,8 @@ Reminder center/snooze flow while using the app.
 
 Web Push subscription management, test delivery, cron delivery endpoint (`/api/cron/push`) secured by `CRON_SECRET`. Live; operational setup required.
 
+New Year 2027 campaign push (`/api/cron/new-year`, `CRON_SECRET`-protected) dispatches to users whose local date is within January 1 – January 7 2027 (never before local January 1), using the approved copy, valid-subscription checks, and push-only delivery state in `new_year_push_deliveries` (migration 0042; existing completed deliveries preserved from legacy `push_delivered = 1` rows, and push never creates in-app campaign state or `firstImpressionAt`). Delivery is at-least-once with recoverable 5-minute leases: expired claims are reclaimed automatically on later runs, a crash after provider acceptance can produce a duplicate on reclaim, stale claim tokens cannot finalize/release newer claims, and completed deliveries are never reset. Failures release the claim with exponential backoff (5m/10m/20m/40m/80m, capped at 6h) and stop after 5 attempts. Each run processes a deterministic fair batch (fresh users before retries; invalid-key users skipped and never occupying the batch) under a 45-second budget that reserves a 10-second per-send timeout; multi-device sends use `Promise.allSettled` and finalize on at least one confirmed success even if other devices or 404/410 cleanup fail. Invalid saved timezones are skipped with an actionable warning and never evaluated as UTC. Scheduled every 15 minutes via Vercel Schedules (Hobby: 15-minute jitter; late/missed runs catch up).
+
 ### Notification settings
 
 Reminder/push controls in settings.
@@ -239,7 +241,10 @@ Privacy page available. Usage reports opt-in: `DAYMARK_OWNER_ID` and `DAYMARK_US
 | VAPID_PUBLIC_KEY | Optional; Web Push VAPID public key for habit reminders |
 | VAPID_PRIVATE_KEY | Optional; Web Push VAPID private key |
 | VAPID_SUBJECT | Optional; Web Push VAPID subject mailto:ethos@ethos-habits.vercel.app |
-| CRON_SECRET | Optional; cron secret for /api/cron/push (Vercel sends Authorization: Bearer <secret>) |
+| CRON_SECRET | Optional; cron secret for /api/cron/push and /api/cron/new-year (Vercel sends Authorization: Bearer <secret>) |
+| ACHIEVEMENTS_LAUNCH_DATE | Local YYYY-MM-DD achievements launch date. Required for new achievement awards: when unset or invalid, no new achievement can be recorded (already-earned achievements remain). No default; no pre-launch backfill |
+| RESOLVE_LAUNCH_DATE | Required for new Resolve awards; local YYYY-MM-DD launch date for the default rule version. When unset or invalid, no new Resolve can be issued (already-earned entries remain). No default; no pre-launch backfill |
+| NEW_YEAR_2027_CAMPAIGN_ENABLED | Optional; defaults "false", gates the New Year 2027 campaign UI, state writes and push dispatch. Keep false until explicit activation approval |
 
 ## Known limits and follow-ups
 
@@ -252,7 +257,9 @@ Privacy page available. Usage reports opt-in: `DAYMARK_OWNER_ID` and `DAYMARK_US
 - Exact re-imports of same finance file blocked with 409 unless "Import anyway" confirmed (per feature.md Finance import/export).
 - Row matching by natural key (type + amount + date + description) flagged for review before/after commit, never auto-rejected or deleted (per feature.md Finance import/export).
 - Workbook import duplicate-name normalization exists (per feature.md recently added items).
-- Cron secret production hardening: /api/cron/push secured by CRON_SECRET (per feature.md Reminders & notifications).
+- New Year push delivery follows each recipient's local date; no scheduler guarantees exact local-midnight delivery (Vercel Schedules every 15 minutes with 15-minute jitter on Hobby; per-minute on Pro). There is no global UTC push-time variable.
+- New Year push is at-least-once: a crash after provider acceptance but before finalization can duplicate on lease reclaim (5-minute lease, 5 attempts max, exponential backoff capped at 6h). Invalid saved timezones are skipped with a warning and never evaluated as UTC.
+- Cron secret production hardening: /api/cron/push and /api/cron/new-year secured by CRON_SECRET (per feature.md Reminders & notifications).
 - Email verification codes: 6-digit, 10-minute expiry; sent on sign-up when email sending configured (per core product Authentication & account).
 - Email codes via Better Auth's emailOTP plugin (Resend sending, env-gated); existing accounts can sign in with emailed code (per recently added 2026-12-13 entries).
 - No aggregate life score in insights (per feature.md Insights).

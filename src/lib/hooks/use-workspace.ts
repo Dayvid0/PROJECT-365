@@ -12,12 +12,14 @@ import type {
   HabitLogEdit,
   HabitReminder,
   MonthlySnapshot,
+  ResolveSummaryEntry,
   ScheduleException,
   UpsertLogResult,
   UserProfile,
   WeekStart,
 } from "@/domain/types";
 import type { WorkspaceBackupInput } from "@/domain/backup";
+import type { EarnedAchievementNotice } from "@/domain/achievements";
 import type {
   CreateHabitInput,
   CreateScheduleVersionInput,
@@ -30,6 +32,7 @@ import type {
 import { apiFetch, errorMessage, WorkspaceHttpError } from "@/lib/api";
 import { postUpdatedLogsToServiceWorker } from "@/lib/offline-log-cache";
 import { workspaceKeys } from "@/lib/query/query-keys";
+import { celebrateCompletion } from "@/lib/rewards/celebrate";
 import { usePendingCheckIns, useWorkspaceUIStore } from "@/stores/workspace-ui-store";
 
 export interface LogsResponse {
@@ -118,9 +121,43 @@ export function scopedRequest(userId: string): RequestInit {
 }
 
 export function writeCheckIns(userId: string, logs: HabitLogEdit[]) {
-  return apiFetch<{ saved: number; results?: UpsertLogResult[] }>("/api/workspace/logs", {
+  return apiFetch<{
+    saved: number;
+    results?: UpsertLogResult[];
+    resolve?: ResolveSummaryEntry[];
+    achievements?: EarnedAchievementNotice[];
+  }>("/api/workspace/logs", {
     ...scopedRequest(userId), method: "PUT", body: JSON.stringify(logs),
   });
+}
+
+/**
+ * RESOLVE feedback only ever renders what the server confirmed. Awarded days
+ * get a "+N RESOLVE" toast; already-rewarded and ineligible results stay
+ * silent, and reversals are deliberately silent in Phase 1.
+ */
+function notifyResolveAwarded(entries: ResolveSummaryEntry[] | undefined) {
+  const awarded = entries?.filter((entry) => entry.outcome === "awarded" && entry.amount > 0) ?? [];
+  if (!awarded.length) return;
+  const total = awarded.reduce((sum, entry) => sum + entry.amount, 0);
+  const description = awarded.length === 1
+    ? `${awarded[0]!.habitName} completed.`
+    : `${awarded.length} habits completed.`;
+  toast.success(`+${total} RESOLVE`, { description });
+}
+
+/**
+ * Milestone feedback only ever renders what the server confirmed. A newly
+ * recorded achievement gets its own celebration and toast, in addition to the
+ * habit completion reward.
+ */
+function notifyAchievementsEarned(notices: EarnedAchievementNotice[] | undefined) {
+  for (const notice of notices ?? []) {
+    toast.success(`${notice.name} unlocked`, {
+      description: `${notice.habitName} reached a new milestone.`,
+    });
+    celebrateCompletion({ emoji: "🏆", label: `${notice.name} — ${notice.habitName}` });
+  }
 }
 
 /**
@@ -218,14 +255,14 @@ export function useUpsertLogs(userId: string) {
       const updates = withBaseVersions(queryClient, userId, month, rawUpdates);
       if (!state.pendingLogs.length) {
         try {
-          const { results } = await writeCheckIns(userId, updates.map(({ edit }) => edit));
-          return { queued: false, results };
+          const { results, resolve, achievements } = await writeCheckIns(userId, updates.map(({ edit }) => edit));
+          return { queued: false, results, resolve, achievements };
         } catch (error) {
           if (!(error instanceof TypeError || (error instanceof WorkspaceHttpError && error.code === "OFFLINE"))) throw error;
         }
       }
       if (!state.enqueueLogs(userId, updates)) throw new Error("This device could not store the check-in. Reconnect and try again.");
-      return { queued: true, results: undefined };
+      return { queued: true, results: undefined, resolve: undefined, achievements: undefined };
     },
     onMutate: async ({ month, updates }) => {
       const key = workspaceKeys.logs(userId, month);
@@ -245,11 +282,13 @@ export function useUpsertLogs(userId: string) {
       });
       toast.error("Could not save check-in", { description: errorMessage(error) });
     },
-    onSuccess: async ({ queued, results }, variables, context) => {
+    onSuccess: async ({ queued, results, resolve, achievements }, variables, context) => {
       if (queued) {
         toast.success("Check-in saved on this device", { description: "It will sync when ETHOS reconnects." });
         return;
       }
+      notifyResolveAwarded(resolve);
+      notifyAchievementsEarned(achievements);
       if (results?.some((result) => result.outcome === "stale")) {
         toast.info("Updated from another device");
       }
@@ -289,6 +328,9 @@ export function useUpsertLogs(userId: string) {
       void queryClient.invalidateQueries({
         queryKey: workspaceKeys.analytics(userId, 12),
       });
+      void queryClient.invalidateQueries({
+        queryKey: workspaceKeys.achievements(userId),
+      });
     },
   });
 }
@@ -313,11 +355,12 @@ export function useDeleteLog(userId: string) {
   return useMutation({
     mutationFn: ({ habitId, date, occurrence }: DeleteLogVariables) => {
       assertCheckInsSynced(userId, habitId, date);
-      return apiFetch<{ deleted: boolean }>(
+      return apiFetch<{ deleted: boolean; resolve?: ResolveSummaryEntry[] }>(
         `/api/workspace/logs?habitId=${encodeURIComponent(habitId)}&date=${encodeURIComponent(date)}&occurrence=${occurrence ?? 1}`,
         { ...scopedRequest(userId), method: "DELETE" }
       );
     },
+    // Reversals are intentionally silent in Phase 1 (no points toast).
     onSuccess: async (_result, variables) => {
       const { month, habitId, date, occurrence = 1 } = variables;
       const key = workspaceKeys.logs(userId, month);
@@ -329,6 +372,7 @@ export function useDeleteLog(userId: string) {
         queryKey: workspaceKeys.snapshot(userId, month),
       });
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.analytics(userId, 12) });
+      void queryClient.invalidateQueries({ queryKey: workspaceKeys.achievements(userId) });
       toast.success("Check-in removed");
       await queryClient.invalidateQueries({ queryKey: key });
     },

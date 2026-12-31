@@ -20,5 +20,12 @@
       "path": "/api/cron/recurrence",
       "schedule": "0 2 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "new-year-push": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/new-year",
+      "requestMethod": "GET"
+    }
+  }
 }

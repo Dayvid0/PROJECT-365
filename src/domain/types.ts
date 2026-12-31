@@ -156,6 +156,26 @@ export interface UpsertLogResult {
   log: HabitLog | null;
 }
 
+export type ResolveIneligibleReason =
+  | "partial"
+  | "excluded_source"
+  | "before_launch"
+  | "inactive";
+
+/**
+ * Server-computed RESOLVE feedback for one affected habit-day. The client never
+ * supplies or trusts amounts; it only renders what the server reports.
+ */
+export interface ResolveSummaryEntry {
+  outcome: "awarded" | "already_rewarded" | "reversed" | "ineligible";
+  habitId: string;
+  habitDate: string;
+  habitName: string;
+  /** Positive RESOLVE magnitude for `awarded`/`reversed`; 0 otherwise. */
+  amount: number;
+  reason?: ResolveIneligibleReason;
+}
+
 export interface ScheduledOpportunity {
   habitId: string;
   date: string;

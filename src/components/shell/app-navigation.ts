@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, BookOpen, CalendarCheck2, CalendarDays, Compass, Grid3X3,
+  BarChart3, Bell, BookOpen, CalendarCheck2, CalendarDays, Compass, Gift, Grid3X3,
   HeartHandshake, Images, LayoutDashboard, ListChecks, ListTodo, NotebookPen, Settings,
   ShieldCheck, Target, Timer, Users, WalletCards, type LucideIcon,
 } from "lucide-react";
@@ -40,6 +40,7 @@ const grow = {
     { href: "/app/journal", label: "Journal", icon: NotebookPen },
     { href: "/app/reading", label: "Reading", icon: BookOpen },
     { href: "/app/library", label: "Library", icon: Images },
+    { href: "/app/rewards", label: "Rewards", icon: Gift },
   ],
 } satisfies NavSection;
 const finance = { href: "/app/finance", label: "Finance", icon: WalletCards };

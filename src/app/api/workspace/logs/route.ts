@@ -27,9 +27,9 @@ async function PUTImpl(request: Request) {
     const { user } = await timed("auth", () => requireLiveSession());
     assertExpectedWorkspace(request, user.id);
     const logs = await readJson(request, upsertLogsSchema);
-    const { completed, results } = await timed("db:upsertLogs", () => workspaceRepository.upsertLogs(user.id, logs));
+    const { completed, results, resolve, achievements } = await timed("db:upsertLogs", () => workspaceRepository.upsertLogs(user.id, logs));
     if (completed) after(() => recordAction(request, "check_in_completed", completed));
-    return Response.json({ saved: logs.length, results });
+    return Response.json({ saved: logs.length, results, resolve, achievements });
   } catch (error) {
     return routeErrorResponse(error);
   }
@@ -44,8 +44,8 @@ export async function DELETE(request: Request) {
     const input = deleteLogSchema.parse(
       Object.fromEntries(new URL(request.url).searchParams.entries())
     );
-    await workspaceRepository.deleteLog(user.id, input);
-    return Response.json({ deleted: true });
+    const resolve = await workspaceRepository.deleteLog(user.id, input);
+    return Response.json({ deleted: true, resolve });
   } catch (error) {
     return routeErrorResponse(error);
   }
