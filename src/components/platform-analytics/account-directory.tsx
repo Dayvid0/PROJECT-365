@@ -52,10 +52,12 @@ export function AccountDirectory({
               </tr>
             </thead>
             <tbody>
-              {directory.accounts.map(({ name, signedUpOn }, index) => (
+              {directory.accounts.map(({ name, signedUpOn, ref }, index) => (
                 <tr key={index}>
                   <th scope="row">
-                    <bdi>{name.trim() || "No display name"}</bdi>
+                    <Link prefetch={false} href={`/usage-dashboard/users/${ref}`}>
+                      <bdi>{name.trim() || "No display name"}</bdi>
+                    </Link>
                   </th>
                   <td>
                     <time dateTime={signedUpOn}>{signupDate.format(new Date(signedUpOn))}</time>

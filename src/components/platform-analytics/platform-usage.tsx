@@ -35,6 +35,14 @@ import type { OwnerErrorStats } from "@/server/platform-usage/errors";
 import type { OwnerIdempotencyStats } from "@/server/platform-usage/idempotency-stats";
 import type { OwnerReport, UsageReport } from "@/server/platform-usage/report";
 import type { OwnerAccountStats, RegisteredUsers } from "@/server/dal/registered-users";
+import type {
+  ActivationFunnel,
+  HabitFollowThroughSummary,
+  RewardsSummary,
+  SignupCohort,
+} from "@/domain/account-analytics";
+import type { SectionResult } from "@/server/platform-usage/account-analytics";
+import { AccountAnalytics } from "./account-analytics";
 import { AccountDirectory } from "./account-directory";
 import s from "./platform-usage.module.css";
 
@@ -228,6 +236,10 @@ const sections = [
   ["users", "Users", Users],
   ["engagement", "Engagement", Activity],
   ["events", "Features", Zap],
+  ["activation", "Activation", UserCheck],
+  ["cohorts", "Cohorts", CalendarDays],
+  ["followthrough", "Follow-through", Repeat2],
+  ["rewards", "Rewards", Zap],
   ["measurement", "Measurement", ShieldCheck],
 ] as const;
 
@@ -238,6 +250,11 @@ export function PlatformUsage({
   accountStats,
   errorStats,
   idempotencyStats,
+  activationFunnel,
+  signupCohorts,
+  followThrough,
+  rewards,
+  cohortWeek,
 }: {
   report: OwnerReport;
   window: UsageWindow;
@@ -245,6 +262,11 @@ export function PlatformUsage({
   accountStats: OwnerAccountStats;
   errorStats: OwnerErrorStats;
   idempotencyStats?: OwnerIdempotencyStats;
+  activationFunnel: SectionResult<ActivationFunnel>;
+  signupCohorts: SectionResult<SignupCohort[]>;
+  followThrough: SectionResult<HabitFollowThroughSummary>;
+  rewards: SectionResult<RewardsSummary>;
+  cohortWeek?: string | null;
 }) {
   const d = report.state === "ready" && report.data.oldest !== null ? report.data : undefined;
   const landingVisits = d?.funnel[0] ?? 0;
@@ -730,6 +752,14 @@ export function PlatformUsage({
               unfinished step does not tell us why someone left.
             </p>
           </article>
+          <AccountAnalytics
+            activation={activationFunnel}
+            cohorts={signupCohorts}
+            followThrough={followThrough}
+            rewards={rewards}
+            window={w}
+            cohortWeek={cohortWeek}
+          />
           <section id="measurement" className={s.measure}>
             <div>
               <span className={s.label}>

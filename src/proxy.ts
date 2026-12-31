@@ -11,7 +11,13 @@ import { auth } from "@/server/auth";
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (pathname === "/app" || pathname.startsWith("/app/") || pathname === "/onboarding" || pathname === "/usage-dashboard") {
+  if (
+    pathname === "/app" ||
+    pathname.startsWith("/app/") ||
+    pathname === "/onboarding" ||
+    pathname === "/usage-dashboard" ||
+    pathname.startsWith("/usage-dashboard/")
+  ) {
     if (!getSessionCookie(request)) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set(
@@ -38,5 +44,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app", "/app/:path*", "/onboarding", "/usage-dashboard"],
+  matcher: ["/app", "/app/:path*", "/onboarding", "/usage-dashboard", "/usage-dashboard/:path*"],
 };

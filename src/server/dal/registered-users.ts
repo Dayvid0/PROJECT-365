@@ -3,6 +3,7 @@ import type { UsageWindow } from "@/domain/platform-analytics";
 import { utcDay } from "@/domain/platform-analytics";
 import { db, focusSessions, habitLogs, habits, readingSessions, tasks, users } from "@/server/db";
 import { requirePlatformOwner } from "./auth-guard";
+import { encodeAccountRef } from "@/server/platform-usage/account-ref";
 
 const PAGE_SIZE = 25;
 
@@ -13,7 +14,7 @@ export type RegisteredUsers =
       total: number;
       page: number;
       pages: number;
-      accounts: { name: string; signedUpOn: string }[];
+      accounts: { name: string; signedUpOn: string; ref: string }[];
     };
 
 /** Current accounts, independent of the reporting period and browser consent. */
@@ -29,7 +30,7 @@ export async function loadRegisteredUsers(
   try {
     const [[summary], rows] = await db.batch([
       db.select({ total: count() }).from(users),
-      db.select({ name: users.name, createdAt: users.createdAt })
+      db.select({ id: users.id, name: users.name, createdAt: users.createdAt })
         .from(users)
         .orderBy(desc(users.createdAt), desc(users.id))
         .limit(PAGE_SIZE)
@@ -41,9 +42,10 @@ export async function loadRegisteredUsers(
       total: summary.total,
       page,
       pages: Math.ceil(summary.total / PAGE_SIZE),
-      accounts: rows.map(({ name, createdAt }) => ({
+      accounts: rows.map(({ id, name, createdAt }) => ({
         name,
         signedUpOn: createdAt.toISOString().slice(0, 10),
+        ref: encodeAccountRef(id),
       })),
     };
   } catch {

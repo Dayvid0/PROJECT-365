@@ -122,6 +122,10 @@
 .shell:has([id="users"]:target) .sections a[href="#users"],
 .shell:has([id="engagement"]:target) .sections a[href="#engagement"],
 .shell:has([id="events"]:target) .sections a[href="#events"],
+.shell:has([id="activation"]:target) .sections a[href="#activation"],
+.shell:has([id="cohorts"]:target) .sections a[href="#cohorts"],
+.shell:has([id="followthrough"]:target) .sections a[href="#followthrough"],
+.shell:has([id="rewards"]:target) .sections a[href="#rewards"],
 .shell:has([id="measurement"]:target) .sections a[href="#measurement"] {
   background: var(--rail-active);
   border-color: var(--lime);
@@ -530,6 +534,13 @@
 }
 .card tbody tr:last-child > * {
   border-bottom: 0;
+}
+.accountAnalytics {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
 }
 .accountCount {
   padding: 0.25rem 0.5rem;
