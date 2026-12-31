@@ -96,6 +96,29 @@ describe("NewYearWelcomeHost", () => {
     expect(screen.queryByText(NEW_YEAR_CAMPAIGN_BANNER_COPY)).not.toBeInTheDocument();
   });
 
+  it("renders the December 31 approaching-year copy when eligible", async () => {
+    stubFetch(
+      campaign({
+        copy: newYearCampaignCopy("2026-12-31"),
+        firstImpressionAt: "2026-12-31T09:00:00.000Z",
+      })
+    );
+    renderHost();
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "365 NEW OPPORTUNITIES.",
+    });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getAllByText("2027 is almost here.").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Tomorrow, a new year begins\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Welcome to 2027\./)).not.toBeInTheDocument();
+    expect(screen.getByText("Let's make 2027 intentional")).toBeInTheDocument();
+    expect(screen.getByText("Maybe later")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Let's make 2027 intentional" })
+    ).toHaveFocus();
+  });
+
   it("renders the January welcome copy variant", async () => {
     stubFetch(
       campaign({

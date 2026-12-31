@@ -2,16 +2,18 @@
  * ETHOS 2027 New Year campaign (`new-year-2027`).
  *
  * All campaign behaviour is gated by NEW_YEAR_2027_CAMPAIGN_ENABLED (default
- * false). The campaign runs on the user's local calendar dates, January 1
- * 2027 through January 7 2027 inclusive. Push delivery also starts January 1
- * local; there is no global UTC push time.
+ * false). In-app eligibility runs on the user's local calendar dates,
+ * December 31 2026 through January 7 2027 inclusive, with date-sensitive copy
+ * (December 31 uses the approaching-year copy; January 1–7 uses the welcome
+ * copy). Push delivery starts January 1 local; there is no global UTC push
+ * time.
  */
 
 export const NEW_YEAR_CAMPAIGN_ID = "new-year-2027";
-export const NEW_YEAR_CAMPAIGN_START = "2027-01-01";
+export const NEW_YEAR_CAMPAIGN_START = "2026-12-31";
 export const NEW_YEAR_CAMPAIGN_END = "2027-01-07";
 
-export type NewYearCampaignVariant = "january";
+export type NewYearCampaignVariant = "december" | "january";
 
 export interface NewYearCampaignCopy {
   heading: string;
@@ -35,6 +37,18 @@ export const NEW_YEAR_CAMPAIGN_PRIMARY_CTA = "Let's make 2027 intentional";
 export const NEW_YEAR_CAMPAIGN_SECONDARY_CTA = "Maybe later";
 export const NEW_YEAR_CAMPAIGN_BANNER_COPY =
   "365 days. Your direction. Your journey. Make today count.";
+
+export const NEW_YEAR_CAMPAIGN_DECEMBER_SUB = "2027 is almost here.";
+export const NEW_YEAR_CAMPAIGN_DECEMBER_MAIN = [
+  "Tomorrow, a new year begins.",
+  "A new year brings new possibilities. New things to learn, habits to build, goals to pursue and moments worth remembering.",
+  "You don't have to transform your entire life overnight. You don't need to have everything figured out today.",
+  "You just need to be intentional about the day in front of you.",
+  "Make time for what matters. Keep showing up. Give yourself room to grow.",
+  "One day at a time. One decision at a time.",
+  "One life to make yours.",
+  "ETHOS — Own your days.",
+].join("\n\n");
 
 export const NEW_YEAR_CAMPAIGN_JANUARY_SUB = "One life to make yours.";
 export const NEW_YEAR_CAMPAIGN_JANUARY_MAIN = [
@@ -88,7 +102,11 @@ export function isValidTimezone(timezone: string | null | undefined): timezone i
   }
 }
 
-/** True when a local YYYY-MM-DD date falls inside the inclusive campaign window and is on/after the push start date. */
+/**
+ * True when a local YYYY-MM-DD date falls inside the inclusive campaign window
+ * and is on/after the push start date. December 31 is in-app eligible but never
+ * push eligible (the push start is local January 1).
+ */
 export function isNewYearPushDateEligible(dateKey: string): boolean {
   return isWithinNewYearCampaignWindow(dateKey) && dateKey >= NEW_YEAR_PUSH_START;
 }
@@ -109,17 +127,18 @@ export function isWithinNewYearCampaignWindow(dateKey: string): boolean {
   );
 }
 
-/** The campaign always uses the January welcome copy. */
-export function campaignCopyVariant(_today: string): NewYearCampaignVariant {
-  return "january";
+/** December 31 uses the approaching-year copy; every other in-window day uses the January welcome copy. */
+export function campaignCopyVariant(today: string): NewYearCampaignVariant {
+  return today === NEW_YEAR_CAMPAIGN_START ? "december" : "january";
 }
 
 export function newYearCampaignCopy(today: string): NewYearCampaignCopy {
   const variant = campaignCopyVariant(today);
+  const december = variant === "december";
   return {
     heading: NEW_YEAR_CAMPAIGN_HEADING,
-    sub: NEW_YEAR_CAMPAIGN_JANUARY_SUB,
-    main: NEW_YEAR_CAMPAIGN_JANUARY_MAIN,
+    sub: december ? NEW_YEAR_CAMPAIGN_DECEMBER_SUB : NEW_YEAR_CAMPAIGN_JANUARY_SUB,
+    main: december ? NEW_YEAR_CAMPAIGN_DECEMBER_MAIN : NEW_YEAR_CAMPAIGN_JANUARY_MAIN,
     variant,
   };
 }

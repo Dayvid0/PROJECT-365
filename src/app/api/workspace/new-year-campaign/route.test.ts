@@ -131,23 +131,34 @@ describe("new-year campaign API", () => {
     expect(body.copy.main).toContain("Welcome to 2027.");
   });
 
-  it("starts in-app eligibility on the user's local January 1", async () => {
+  it("starts in-app eligibility on the user's local December 31 with the approaching-year copy", async () => {
     const utcUser = "ny-route-utc-before";
     await createUser(utcUser, "UTC");
     fixture.state.userId = utcUser;
-    vi.setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-12-30T12:00:00.000Z"));
     const utcBefore = await readCampaign(await getCampaignRoute(getRequest()));
     expect(utcBefore.eligible).toBe(false);
     expect(await getCampaignState(utcUser)).toBeNull();
+
+    vi.setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
+    const utcDec31 = await readCampaign(await getCampaignRoute(getRequest()));
+    expect(utcDec31.eligible).toBe(true);
+    expect(utcDec31.copy.variant).toBe("december");
+    expect(utcDec31.copy.sub).toBe("2027 is almost here.");
+    expect(utcDec31.copy.main).toContain("Tomorrow, a new year begins.");
+    expect(utcDec31.copy.main).not.toContain("Welcome to 2027.");
+    expect(utcDec31.firstImpressionAt).toBe("2026-12-31T12:00:00.000Z");
+    expect(await getCampaignState(utcUser)).not.toBeNull();
 
     const laUser = "ny-route-la";
     await createUser(laUser, "America/Los_Angeles");
     fixture.state.userId = laUser;
     // 2027-01-01T02:00:00Z is local 2026-12-31 18:00 in Los Angeles.
     vi.setSystemTime(new Date("2027-01-01T02:00:00.000Z"));
-    const laBefore = await readCampaign(await getCampaignRoute(getRequest()));
-    expect(laBefore.eligible).toBe(false);
-    expect(await getCampaignState(laUser)).toBeNull();
+    const laDec31 = await readCampaign(await getCampaignRoute(getRequest()));
+    expect(laDec31.eligible).toBe(true);
+    expect(laDec31.copy.variant).toBe("december");
+    expect(laDec31.copy.sub).toBe("2027 is almost here.");
 
     // 2027-01-01T08:00:00Z is local 2027-01-01 00:00 in Los Angeles.
     vi.setSystemTime(new Date("2027-01-01T08:00:00.000Z"));
@@ -155,7 +166,27 @@ describe("new-year campaign API", () => {
     expect(laEligible.eligible).toBe(true);
     expect(laEligible.copy).toEqual(newYearCampaignCopy("2027-01-01"));
     expect(laEligible.copy.variant).toBe("january");
+    expect(laEligible.copy.sub).toBe("One life to make yours.");
     expect(await getCampaignState(laUser)).not.toBeNull();
+  });
+
+  it("accepts a December 31 response", async () => {
+    vi.setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
+    const userId = "ny-route-respond-dec31";
+    await createUser(userId);
+    fixture.state.userId = userId;
+
+    const deferred = await readCampaign(
+      await respondCampaignRoute(postRequest({ choice: "later" }))
+    );
+    expect(deferred.deferred).toBe(true);
+    expect(deferred.acknowledged).toBe(false);
+
+    const acknowledged = await readCampaign(
+      await respondCampaignRoute(postRequest({ choice: "primary" }))
+    );
+    expect(acknowledged.acknowledged).toBe(true);
+    expect(acknowledged.deferred).toBe(false);
   });
 
   it("acknowledges on primary and defers on later, idempotently", async () => {

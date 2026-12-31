@@ -261,6 +261,14 @@ describe("new-year campaign push", () => {
     expect(mocks.sendNotification).not.toHaveBeenCalled();
     expect(await getPushDelivery(userId)).toBeNull();
     expect(await getCampaignState(userId)).toBeNull();
+
+    // December 31 is in-app eligible with the approaching-year copy even though
+    // push delivery never starts before local January 1.
+    const overview = await getCampaignOverview(userId, now);
+    expect(overview.eligible).toBe(true);
+    expect(overview.copy.variant).toBe("december");
+    expect(overview.copy.sub).toBe("2027 is almost here.");
+    expect(await getCampaignState(userId)).not.toBeNull();
   });
 
   it("skips users outside their local campaign window", async () => {
