@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   Activity,
-  ArrowLeft,
   ArrowUpRight,
   BarChart3,
   Bug,
@@ -19,7 +18,6 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { EthosMark } from "@/components/brand/ethos-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   ACTION_LABELS,
@@ -44,6 +42,7 @@ import type {
 import type { SectionResult } from "@/server/platform-usage/account-analytics";
 import { AccountAnalytics } from "./account-analytics";
 import { AccountDirectory } from "./account-directory";
+import { OwnerTable } from "./owner-table";
 import s from "./platform-usage.module.css";
 
 const number = (n?: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
@@ -98,13 +97,13 @@ function Period({ window: w, usersPage }: { window: UsageWindow; usersPage?: num
             key={days}
             prefetch={false}
             aria-current={days === w.days ? "page" : undefined}
-            href={`/usage-dashboard?range=${days}&through=${through}${usersPage ? `&usersPage=${usersPage}` : ""}`}
+            href={`/usage-dashboard/insights?range=${days}&through=${through}${usersPage ? `&usersPage=${usersPage}` : ""}`}
           >
             {days}D
           </Link>
         ))}
       </nav>
-      <form action="/usage-dashboard" className={s.dateForm}>
+      <form action="/usage-dashboard/insights" className={s.dateForm}>
         <input type="hidden" name="range" value={w.days} />
         {usersPage && <input type="hidden" name="usersPage" value={usersPage} />}
         <label htmlFor="usage-through">
@@ -236,6 +235,8 @@ const sections = [
   ["users", "Users", Users],
   ["engagement", "Engagement", Activity],
   ["events", "Features", Zap],
+  ["errors", "Errors", Bug],
+  ["getting-started", "Getting started", Footprints],
   ["activation", "Activation", UserCheck],
   ["cohorts", "Cohorts", CalendarDays],
   ["followthrough", "Follow-through", Repeat2],
@@ -364,41 +365,11 @@ export function PlatformUsage({
       ]
     : [];
   return (
-    <div className={s.shell}>
+    <>
       <a className={s.skip} href="#overview">
         Skip to report
       </a>
-      <aside className={s.rail}>
-        <Link className={s.brand} href="/app">
-          <EthosMark /> ETHOS
-        </Link>
-        <div className={s.ownerLabel}>Owner workspace</div>
-        <div className={s.workspace}>
-          <b>D</b>
-          <div>
-            <strong>ETHOS</strong>
-            <small>Product overview</small>
-          </div>
-          <LockKeyhole size={15} />
-        </div>
-        <nav className={s.sections} aria-label="Usage dashboard sections">
-          {sections.map(([id, name, Icon]) => (
-            <a key={id} href={`#${id}`}>
-              <Icon size={16} />
-              {name}
-            </a>
-          ))}
-        </nav>
-        <div className={s.railFoot}>
-          <span>
-            <ShieldCheck size={14} /> Private owner dashboard
-          </span>
-          <Link href="/app">
-            <ArrowLeft size={14} /> Back to workspace
-          </Link>
-        </div>
-      </aside>
-      <div className={s.column}>
+      <div>
         <header className={s.topbar}>
           <span>
             ETHOS <i>/</i> <b>Platform usage</b>
@@ -410,7 +381,7 @@ export function PlatformUsage({
             <ThemeToggle compact />
           </div>
         </header>
-        <main id="overview" className={s.content}>
+        <main id="overview" className={s.consoleContent}>
           <div className={s.intro}>
             <div>
               <span className={s.label}>
@@ -421,6 +392,13 @@ export function PlatformUsage({
             </div>
             <Period window={w} usersPage={usersPage} />
           </div>
+          <nav className={s.filterChips} aria-label="Usage dashboard sections">
+            {sections.map(([id, name, Icon]) => (
+              <a className={s.chip} key={id} href={`#${id}`}>
+                <Icon size={15} /> {name}
+              </a>
+            ))}
+          </nav>
           <div className={s.notice} role="note">
             <Activity size={18} />
             <p>
@@ -672,7 +650,7 @@ export function PlatformUsage({
               <p className={s.empty}>No feature actions recorded in this period yet.</p>
             )}
           </article>
-          <article className={s.card}>
+          <article id="errors" className={s.card}>
             <Heading
               label="Error monitoring"
               title="What broke?"
@@ -692,7 +670,7 @@ export function PlatformUsage({
                   <b>{number(errorStats.totalInRange)}</b> errors in range ·{" "}
                   {number(errorStats.serverInRange)} server · {number(errorStats.clientInRange)} client
                 </p>
-                <table className={s.events}>
+                <OwnerTable label="Errors in this period" className={s.events}>
                   <thead>
                     <tr>
                       <th>Error</th>
@@ -713,11 +691,11 @@ export function PlatformUsage({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </OwnerTable>
               </>
             )}
           </article>
-          <article className={s.card}>
+          <article id="getting-started" className={s.card}>
             <Heading
               label="Getting started"
               title="From landing to check-in"
@@ -804,6 +782,6 @@ export function PlatformUsage({
           </footer>
         </main>
       </div>
-    </div>
+    </>
   );
 }

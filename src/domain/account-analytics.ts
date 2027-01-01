@@ -698,6 +698,7 @@ export function mergeFollowThrough(
 
 export interface RewardTransactionInput {
   kind: string;
+  source?: string | null;
   amount: number;
   day: string;
 }
@@ -736,10 +737,8 @@ export interface RewardsSummary {
 }
 
 /**
- * Read-only rewards reporting. Only authoritative ledger kinds that describe
- * habit earning are interpreted; spending/refund rows are not inferred and
- * milestone RESOLVE is explicitly not instrumented (achievements never write
- * RESOLVE).
+ * Read-only rewards reporting. Owner perk credits appear in ledger activity
+ * but are not habit earnings. Spending/refunds and milestones are not inferred.
  */
 export function summarizeRewards(input: {
   transactions: readonly RewardTransactionInput[];
@@ -794,16 +793,23 @@ export function summarizeRewards(input: {
         });
         ensureDay(transaction.day).habitNet += transaction.amount;
         break;
-      case "adjustment":
-        adjustments += transaction.amount;
+      case "adjustment": {
+        const isPerkCredit = transaction.source === "owner_perk";
         ledgerRows.push({
           day: transaction.day,
           kind: "adjustment",
-          description: "Balance adjustment",
+          description: isPerkCredit
+            ? "Owner perk credit (not habit earnings)"
+            : "Balance adjustment",
           amount: transaction.amount,
         });
-        ensureDay(transaction.day).habitNet += transaction.amount;
+        const day = ensureDay(transaction.day);
+        if (!isPerkCredit) {
+          adjustments += transaction.amount;
+          day.habitNet += transaction.amount;
+        }
         break;
+      }
       default:
         // Spending/refund and future kinds are not interpreted as habit earning.
         ensureDay(transaction.day);
@@ -880,7 +886,7 @@ export const ACCOUNT_METRIC_DEFINITIONS = {
   followThrough:
     "Follow-through compares completed scheduled opportunities with planned ones using effective-dated schedules and exceptions. Rest days, skips and planned breaks are never missed; week boundaries follow each account's local week start. Only fully elapsed account-local days can be missed: opportunities on the current local day stay pending until that day ends. Archived habits are excluded because the habits table records no archival date, so an archived habit's schedule cannot be bounded without inventing planned days; the excluded habit count is reported next to the figures. Log-level skips, planned breaks, restored history and ineligible-source records are excluded from both planned and missed opportunities.",
   accountRef:
-    "Account references are URL-safe Base64URL encodings of a user id. They are reversible, not encrypted: they keep raw user ids and emails out of URLs and HTML and provide no confidentiality or authorization. Every profile read is still gated by requirePlatformOwner() on the server.",
+    "Account references are URL-safe Base64URL encodings of a user id. They are reversible, not encrypted: they keep raw user ids out of URLs and provide no confidentiality or authorization. The owner console may show account name/email/avatar to the authorized owner, but never raw user ids or secrets. Every profile read is still gated by requirePlatformOwner() on the server and audit-logged.",
   rewards:
-    "Rewards report read-only authoritative ledger and achievement records. Milestones do not write RESOLVE, and spending or redemption is not instrumented, so those values are never inferred. Ledger activity lists only the interpreted habit-earning rows (earn, reversal, adjustment) and excludes spend/refund because spending is not instrumented.",
+    "Rewards report read-only authoritative ledger and achievement records. Milestones do not write RESOLVE, and spending or redemption is not instrumented, so those values are never inferred. Habit net earnings include signed balance adjustments. Owner perk credits appear in ledger activity and the wallet but do not count toward habit adjustments or earnings.",
 } as const;

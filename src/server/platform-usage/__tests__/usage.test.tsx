@@ -38,7 +38,7 @@ import { POST as onboard } from "@/app/api/workspace/onboarding/route";
 import { POST as createHabit } from "@/app/api/workspace/habits/route";
 import { PUT as saveLogs } from "@/app/api/workspace/logs/route";
 import { PUT as saveReview } from "@/app/api/workspace/weekly-review/route";
-import OwnerPage from "@/app/usage-dashboard/page";
+import OwnerPage from "@/app/usage-dashboard/insights/page";
 import { routeErrorResponse } from "@/server/http/responses";
 import { POST as reportError } from "@/app/api/platform/errors/route";
 import { appendEvent, consentingVisitor } from "../collection";

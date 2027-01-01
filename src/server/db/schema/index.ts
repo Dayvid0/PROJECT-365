@@ -11,4 +11,5 @@ export * from "./quotes";
 export * from "./resolve";
 export * from "./tasks";
 export * from "./vault";
+export * from "./perks";
 export * from "./workspace";

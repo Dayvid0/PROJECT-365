@@ -10,6 +10,7 @@ import {
 import { utcDay, type UsageWindow } from "@/domain/platform-analytics";
 import type { SectionResult } from "@/server/platform-usage/account-analytics";
 import s from "./platform-usage.module.css";
+import { OwnerTable } from "./owner-table";
 
 const number = (value?: number | null) => (value == null ? "—" : value.toLocaleString("en-US"));
 const percent = (rate?: number | null) =>
@@ -58,13 +59,13 @@ function ActivationSection({
               Filtered to signup week {cohortWeek}.{" "}
               <Link
                 prefetch={false}
-                href={`/usage-dashboard?range=${w.days}&through=${utcDay(w.lastDay)}#activation`}
+                href={`/usage-dashboard/insights?range=${w.days}&through=${utcDay(w.lastDay)}#activation`}
               >
                 Clear filter
               </Link>
             </p>
           ) : null}
-          <table>
+          <OwnerTable label="Activation funnel">
             <thead>
               <tr>
                 <th>Step</th>
@@ -121,7 +122,7 @@ function ActivationSection({
                 <td>{percent(result.data.return30.rate)}</td>
               </tr>
             </tbody>
-          </table>
+          </OwnerTable>
           <p className={s.hint}>
             {ACCOUNT_METRIC_DEFINITIONS.validCheckIn} {ACCOUNT_METRIC_DEFINITIONS.activationTerminology}{" "}
             {ACCOUNT_METRIC_DEFINITIONS.meaningfulActivity}{" "}
@@ -162,7 +163,7 @@ function CohortsSection({
             Cumulative through {asOf} (UTC). In-progress cohorts are shown separately from mature
             cohorts and are never counted as churn.
           </p>
-          <table>
+          <OwnerTable label="Signup cohort retention">
             <thead>
               <tr>
                 <th>Week (UTC)</th>
@@ -178,7 +179,7 @@ function CohortsSection({
                   <th>
                     <Link
                       prefetch={false}
-                      href={`/usage-dashboard?range=${w.days}&through=${utcDay(w.lastDay)}&cohort=${cohort.weekStart}#activation`}
+                      href={`/usage-dashboard/insights?range=${w.days}&through=${utcDay(w.lastDay)}&cohort=${cohort.weekStart}#activation`}
                     >
                       {cohort.weekStart}
                     </Link>
@@ -196,7 +197,7 @@ function CohortsSection({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </OwnerTable>
           <p className={s.hint}>
             {ACCOUNT_METRIC_DEFINITIONS.cohortWindow} {ACCOUNT_METRIC_DEFINITIONS.cumulative}
           </p>
@@ -241,7 +242,7 @@ function FollowThroughSection({
               ? ` · ${number(result.data.totals.pending)} pending today`
               : ""}
           </p>
-          <table>
+          <OwnerTable label="Weekly follow-through">
             <thead>
               <tr>
                 <th>Week start</th>
@@ -262,7 +263,7 @@ function FollowThroughSection({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </OwnerTable>
           {weeks.length > 12 ? (
             <p className={s.hint}>
               Showing the most recent 12 of {number(weeks.length)} weeks.

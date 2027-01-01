@@ -13,7 +13,7 @@ export function AccountDirectory({
   window: UsageWindow;
 }) {
   const pageHref = (page: number) =>
-    `/usage-dashboard?range=${window.days}&through=${utcDay(window.lastDay)}&usersPage=${page}#users`;
+    `/usage-dashboard/insights?range=${window.days}&through=${utcDay(window.lastDay)}&usersPage=${page}#users`;
 
   return (
     <section id="users" aria-labelledby="registered-users-title" className={s.card} tabIndex={-1}>

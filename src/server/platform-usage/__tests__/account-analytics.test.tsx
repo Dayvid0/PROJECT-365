@@ -25,11 +25,13 @@ vi.mock("next/server", async (importOriginal) => {
 vi.mock("@/server/auth", () => ({ auth: { api: { getSession: fixture.session } } }));
 
 import { DAY, HISTORY_DAYS, utcDay, type UsageWindow } from "@/domain/platform-analytics";
-import OwnerUsagePage from "@/app/usage-dashboard/page";
+import OwnerUsagePage from "@/app/usage-dashboard/insights/page";
 import OwnerAccountProfilePage from "@/app/usage-dashboard/users/[id]/page";
 import { AccountDirectory } from "@/components/platform-analytics/account-directory";
 import { ForbiddenError, UnauthorizedError } from "@/server/dal/errors";
+import { grantPerk } from "@/server/dal/perks-repository";
 import { loadRegisteredUsers } from "@/server/dal/registered-users";
+import { getWalletActivity } from "@/server/dal/resolve-repository";
 import {
   db,
   accounts,
@@ -664,8 +666,8 @@ describe("owner-only access", () => {
 
     const html = renderToStaticMarkup(await profilePage(ref));
     expect(html).toContain("Route Target");
-    expect(html).not.toContain("route-target@example.test");
-    expect(html).not.toContain(target);
+    expect(html).toContain("route-target@example.test");
+    expect(html.replaceAll("route-target@example.test", "")).not.toContain(target);
   });
 });
 
@@ -790,8 +792,8 @@ describe("account profile", () => {
     ]) {
       expect(profileHtml).toContain(expected);
     }
-    for (const secret of [target, "profile-target@example.test", "secret-access-token-value"]) {
-      expect(profileHtml).not.toContain(secret);
+    for (const secret of [target, "secret-access-token-value"]) {
+      expect(profileHtml.replaceAll("profile-target@example.test", "")).not.toContain(secret);
     }
 
     const directory = await loadRegisteredUsers();
@@ -1415,6 +1417,62 @@ describe("archived-habit disclosure", () => {
 });
 
 describe("profile rewards adjustments and ledger rows", () => {
+  it("keeps an owner perk credit in the wallet and history but out of both habit reports", async () => {
+    await seedOwnerAndMember();
+    authAs(owner);
+    vi.stubEnv("RESOLVE_LAUNCH_DATE", "2020-01-01");
+    const grant = await grantPerk({
+      userId: member,
+      actorId: owner,
+      perkKey: "resolve_currency",
+      durationDays: null,
+      amount: 25,
+      idempotencyKey: "analytics-credit",
+    });
+    const day = grant.grantedAt.slice(0, 10);
+    const ref = encodeAccountRef(member);
+    const insights = await loadResolveRewards(fixedWindow(day, 7));
+    const profile = await loadOwnerAccountProfile(ref);
+    expect(await getWalletActivity(member)).toMatchObject({
+      summary: { availableBalance: 25, lifetimeEarned: 25 },
+      activity: [{ type: "adjustment", amount: 25, explanation: "Balance adjustment" }],
+    });
+    if (insights.state !== "ready" || profile.state !== "ready") {
+      throw new Error("Expected both rewards reports to be ready");
+    }
+    expect(insights.data).toEqual(profile.data.rewards);
+    expect(insights.data.habitEarn).toEqual({
+      grossEarned: 0,
+      reversed: 0,
+      adjustments: 0,
+      netEarned: 0,
+      earnCount: 0,
+      reversalCount: 0,
+    });
+    expect(insights.data.trend).toEqual([{ day, habitNet: 0, achievements: 0 }]);
+    expect(insights.data.transactions).toEqual([
+      { day, kind: "adjustment", description: "Owner perk credit (not habit earnings)", amount: 25 },
+    ]);
+
+    const html = renderToStaticMarkup(
+      await OwnerAccountProfilePage({
+        params: Promise.resolve({ id: ref }),
+        searchParams: Promise.resolve({ tab: "rewards" }),
+      })
+    );
+    expect(html).toMatch(/>\s*Resolve Balance\s*(?:<[^>]+>\s*)+25\s*</);
+    expect(html).toContain("<th>Adjustments</th><td>0</td>");
+    expect(html).toContain("<th>Net earned</th><td>0</td>");
+    expect(html).toContain(
+      "<td>Adjustment</td><td>Owner perk credit (not habit earnings)</td><td>+25</td>"
+    );
+    const output = JSON.stringify([insights, profile, html]);
+    for (const id of [owner, member, grant.id, grant.resolveTxId, "analytics-credit"]) {
+      expect(id).toBeTruthy();
+      expect(output).not.toContain(id);
+    }
+  });
+
   it("reports signed adjustments and renders habit RESOLVE ledger activity", async () => {
     await seedOwnerAndMember();
     const target = "adjustment-user";

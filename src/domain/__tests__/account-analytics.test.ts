@@ -1393,6 +1393,37 @@ describe("rewards reporting", () => {
     expect(summary.spending.state).toBe("not_instrumented");
   });
 
+  it("lists owner perk credits without changing same-day habit earnings or adjustments", () => {
+    const day = "2026-01-04";
+    const summary = summarizeRewards({
+      startDay: day,
+      endDay: day,
+      transactions: [
+        { kind: "earn", source: "manual", amount: 10, day },
+        { kind: "adjustment", source: null, amount: 5, day },
+        { kind: "adjustment", source: "owner_perk", amount: 25, day },
+        { kind: "adjustment", amount: -3, day },
+      ],
+      achievements: [],
+    });
+
+    expect(summary.habitEarn).toEqual({
+      grossEarned: 10,
+      reversed: 0,
+      adjustments: 2,
+      netEarned: 12,
+      earnCount: 1,
+      reversalCount: 0,
+    });
+    expect(summary.trend).toEqual([{ day, habitNet: 12, achievements: 0 }]);
+    expect(summary.transactions).toEqual([
+      { day, kind: "earn", description: "Habit completed", amount: 10 },
+      { day, kind: "adjustment", description: "Balance adjustment", amount: 5 },
+      { day, kind: "adjustment", description: "Owner perk credit (not habit earnings)", amount: 25 },
+      { day, kind: "adjustment", description: "Balance adjustment", amount: -3 },
+    ]);
+  });
+
   it("records positive and negative adjustments as signed ledger rows", () => {
     const positive = summarizeRewards({
       startDay: "2026-01-01",

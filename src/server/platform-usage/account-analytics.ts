@@ -137,7 +137,7 @@ type LogSelect = Pick<
   | "updatedAt"
 >;
 
-interface HabitBase {
+export interface HabitBase {
   id: string;
   userId: string;
   name: string;
@@ -173,7 +173,7 @@ const userSelection = {
   createdAt: users.createdAt,
 };
 
-const habitSelection = {
+export const habitSelection = {
   id: habits.id,
   userId: habits.userId,
   name: habits.name,
@@ -181,7 +181,7 @@ const habitSelection = {
   createdAt: habits.createdAt,
 };
 
-const scheduleSelection = {
+export const scheduleSelection = {
   id: habitScheduleVersions.id,
   userId: habitScheduleVersions.userId,
   habitId: habitScheduleVersions.habitId,
@@ -200,7 +200,7 @@ const scheduleSelection = {
   createdAt: habitScheduleVersions.createdAt,
 };
 
-const exceptionSelection = {
+export const exceptionSelection = {
   id: habitScheduleExceptions.id,
   userId: habitScheduleExceptions.userId,
   habitId: habitScheduleExceptions.habitId,
@@ -211,7 +211,7 @@ const exceptionSelection = {
   createdAt: habitScheduleExceptions.createdAt,
 };
 
-const logSelection = {
+export const logSelection = {
   userId: habitLogs.userId,
   habitId: habitLogs.habitId,
   date: habitLogs.date,
@@ -271,13 +271,13 @@ function toAccountLog(row: LogSelect): AccountHabitLog {
   };
 }
 
-function pushItem<T>(map: Map<string, T[]>, key: string, value: T): void {
+export function pushItem<T>(map: Map<string, T[]>, key: string, value: T): void {
   const list = map.get(key);
   if (list) list.push(value);
   else map.set(key, [value]);
 }
 
-function groupHabitData(
+export function groupHabitData(
   scheduleRows: readonly ScheduleSelect[],
   exceptionRows: readonly ExceptionSelect[],
   logRows: readonly LogSelect[],
@@ -306,7 +306,7 @@ function groupHabitData(
 }
 
 /** Validate a stored timezone once; an invalid value falls back to UTC for that account only. */
-function resolveTimezone(timezone: string | null | undefined): string {
+export function resolveTimezone(timezone: string | null | undefined): string {
   const value = timezone?.trim() || "UTC";
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
@@ -424,7 +424,7 @@ async function loadFollowThroughBase(
   };
 }
 
-function validDatesForHabits(
+export function validDatesForHabits(
   userHabits: readonly HabitBase[],
   data: HabitData,
   throughLocal?: string
@@ -613,6 +613,7 @@ export async function loadResolveRewards(
       db
         .select({
           kind: resolveTransactions.kind,
+          source: resolveTransactions.source,
           amountResolve: resolveTransactions.amountResolve,
           createdAt: resolveTransactions.createdAt,
         })
@@ -637,6 +638,7 @@ export async function loadResolveRewards(
       data: summarizeRewards({
         transactions: transactionRows.map((row) => ({
           kind: row.kind,
+          source: row.source,
           amount: row.amountResolve,
           day: utcDay(row.createdAt.getTime()),
         })),
@@ -737,6 +739,7 @@ export async function loadOwnerAccountProfile(
       db
         .select({
           kind: resolveTransactions.kind,
+          source: resolveTransactions.source,
           amountResolve: resolveTransactions.amountResolve,
           createdAt: resolveTransactions.createdAt,
         })
@@ -829,6 +832,7 @@ export async function loadOwnerAccountProfile(
     const rewards = summarizeRewards({
       transactions: transactionRows.map((row) => ({
         kind: row.kind,
+        source: row.source,
         amount: row.amountResolve,
         day: utcDay(row.createdAt.getTime()),
       })),
