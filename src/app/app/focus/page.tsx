@@ -32,6 +32,7 @@ import {
 import { addDays, localDateForInstant } from "@/domain/schedule";
 import { apiFetch } from "@/lib/api";
 import { useFocus, useFocusAction, useStartFocus } from "@/lib/hooks/use-focus";
+import { useKeepScreenAwake } from "@/lib/hooks/use-keep-screen-awake";
 import { LinkedEntityPicker } from "@/components/focus/linked-entity-picker";
 import { scopedRequest, useHabits } from "@/lib/hooks/use-workspace";
 import { cn } from "@/lib/utils";
@@ -231,6 +232,9 @@ export default function FocusPage() {
   const handoffHref = handoffIntent ? (handoffIntent.type === "task" ? `/app/tasks/${handoffIntent.id}` : handoffIntent.type === "goal" ? `/app/goals/${handoffIntent.id}` : `/app/habits/${handoffIntent.id}`) : null;
   const handoffName = handoffIntent ? (effectiveLinkValidation.resolvedLabel || handoffIntent.label || handoffIntent.type) : null;
   const running = active?.status === "running";
+
+  // Keep the screen awake while a focus session is actively running.
+  useKeepScreenAwake(running);
 
   const timezone = user?.timezone ?? "UTC";
   const todayLocal = localDateForInstant(now, timezone, 0);

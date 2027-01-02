@@ -13,6 +13,7 @@ import {
   saveReaderPrefs,
   type ReaderPrefs,
 } from "@/components/reading/mobile-reader-sheets";
+import { useKeepScreenAwake } from "@/lib/hooks/use-keep-screen-awake";
 
 function formatClock(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -42,8 +43,6 @@ export interface ReaderCloseSummary {
   activeSeconds: number;
 }
 
-const subscribeNoop = () => () => {};
-
 function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -55,18 +54,6 @@ function useMediaQuery(query: string): boolean {
   );
   const getSnapshot = () => (typeof window !== "undefined" ? window.matchMedia(query).matches : false);
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
-}
-
-type WakeLockSentinelLike = { release: () => Promise<void> };
-
-function wakeLockApi(): { request: (type: "screen") => Promise<WakeLockSentinelLike> } | null {
-  if (typeof navigator === "undefined") return null;
-  const nav = navigator as Navigator & {
-    wakeLock?: { request?: (type: "screen") => Promise<WakeLockSentinelLike> };
-  };
-  return nav.wakeLock && typeof nav.wakeLock.request === "function"
-    ? (nav.wakeLock as { request: (type: "screen") => Promise<WakeLockSentinelLike> })
-    : null;
 }
 
 function positionKey(bookId: string) {
@@ -160,11 +147,7 @@ export function PdfReader({
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => loadReaderPrefs());
   const [renderedSize, setRenderedSize] = useState<{ width: number; height: number } | null>(null);
   const [keepScreenOn, setKeepScreenOn] = useState(false);
-  const wakeLockSupported = useSyncExternalStore(
-    subscribeNoop,
-    () => wakeLockApi() !== null,
-    () => false,
-  );
+  const { supported: wakeLockSupported } = useKeepScreenAwake(keepScreenOn);
 
   const updatePrefs = useCallback((next: ReaderPrefs) => {
     setPrefs(next);
@@ -179,46 +162,6 @@ export function PdfReader({
       delete document.documentElement.dataset.readerOpen;
     };
   }, []);
-
-  // Keep screen on (optional): acquire a screen wake lock while visible,
-  // release on hidden/off/unmount. Unsupported browsers simply expose the
-  // switch as disabled.
-  useEffect(() => {
-    if (!keepScreenOn) return;
-    const api = wakeLockApi();
-    if (!api) return;
-    let cancelled = false;
-    let sentinel: WakeLockSentinelLike | null = null;
-    const acquire = async () => {
-      if (cancelled || document.visibilityState !== "visible") return;
-      try {
-        const lock = await api.request("screen");
-        if (cancelled) {
-          void lock.release().catch(() => {});
-          return;
-        }
-        sentinel = lock;
-      } catch {
-        // Denied or unavailable — the reader stays usable.
-      }
-    };
-    const release = () => {
-      if (!sentinel) return;
-      void sentinel.release().catch(() => {});
-      sentinel = null;
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void acquire();
-      else release();
-    };
-    void acquire();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", onVisibility);
-      release();
-    };
-  }, [keepScreenOn]);
 
   const flush = useCallback(() => {
     const furthest = furthestRef.current;
